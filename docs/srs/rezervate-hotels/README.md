@@ -1,6 +1,6 @@
 # Rezervate Hotels software requirements specification
 
-Revision K, 23 December 2026. Draft. Not approved. No code exists.
+Revision L, 23 December 2026. Draft. Not approved. No code exists.
 
 | File | Content |
 | --- | --- |
