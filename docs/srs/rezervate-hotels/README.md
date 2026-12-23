@@ -1,14 +1,23 @@
 # Rezervate Hotels software requirements specification
 
-Revision E, 23 December 2026. Draft. Not approved. No code exists.
+Revision F, 23 December 2026. Draft. Not approved. No code exists.
 
 | File | Content |
 | --- | --- |
-| `srs.html` | Sections 1 to 12, section 26 and Appendix A. Open it in a browser. |
-| `section-3-new-tables.sql` | New tables of section 3 (open items A-04 and A-06). They run after the base schema. |
-| `sections-11-12-new-tables.sql` | New tables and columns for bills, cash shifts, day closing and cleaning. They run after the base schema. |
+| `srs.html` | Sections 1 to 14, 23, 26 and Appendix A. Open it in a browser. |
 
-Sections 13 to 25 and 27 to 33 are not written. Table 2.4 in the document lists them.
+The SQL files run after the base schema (document 02 of the founder), in this order.
+
+| Order | File | Content |
+| --- | --- | --- |
+| 1 | `sections-3-to-8-new-tables.sql` | New tables and columns of sections 3 to 8 and 26. |
+| 2 | `section-3-new-tables.sql` | Booking steps and saved carts (open items A-04 and A-06). |
+| 3 | `sections-11-12-new-tables.sql` | Bills, cash shifts, day closing and cleaning. |
+| 4 | `sections-13-23-new-columns.sql` | Booking sites, chat and messages. |
+
+All 4 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
+
+Sections 15 to 22, 24, 25 and 27 to 33 are not written. Table 2.4 in the document lists them.
 
 ## How to write the next section
 
