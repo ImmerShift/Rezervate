@@ -1,6 +1,6 @@
 # Rezervate Hotels software requirements specification
 
-Revision O, 23 December 2026. Draft. Not approved. No code exists.
+Revision P, 23 December 2026. Draft. Not approved. No code exists.
 
 | File | Content |
 | --- | --- |
@@ -19,8 +19,9 @@ The SQL files run after the base schema (document 02 of the founder), in this or
 | 7 | `sections-24-25-new-tables.sql` | Data safety, servers and operation. |
 | 8 | `sections-27-33-new-tables.sql` | Booking box, accounting, history, offline desk, maintenance, AI summaries and connections. |
 | 9 | `revision-k-new-columns.sql` | 1 column from the consistency check (16.1). |
+| 10 | `revision-p-new-columns.sql` | Consent for offers, contact details and offers by email (15.9, 23.7). |
 
-All 9 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
+All 10 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
 
 Table 2.4 in the document lists all sections. Appendix A lists the decisions that are not approved.
 
