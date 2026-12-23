@@ -1,0 +1,26 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.ppk
+*ssh*key*
+*ssh*access*
+secrets/
+
+# personal settings
+CLAUDE.local.md
+.claude/settings.local.json
+
+# design source files stay outside git
+*.ai
+*.eps
+*.psd

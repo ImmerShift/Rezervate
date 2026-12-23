@@ -1,0 +1,11 @@
+# infra
+
+Files to run services.
+
+`docker-compose.dev.yml` starts PostgreSQL 16 and Redis 7 on your computer. The passwords in it are for local use only.
+
+```bash
+docker compose -f infra/docker-compose.dev.yml up -d
+```
+
+Server setup for production comes later.
