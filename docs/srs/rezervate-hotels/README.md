@@ -1,10 +1,10 @@
 # Rezervate Hotels software requirements specification
 
-Revision I, 23 December 2026. Draft. Not approved. No code exists.
+Revision J, 23 December 2026. Draft. Not approved. No code exists.
 
 | File | Content |
 | --- | --- |
-| `srs.html` | Sections 1 to 26 and Appendix A. Open it in a browser. |
+| `srs.html` | Sections 1 to 33 and Appendix A. Open it in a browser. |
 
 The SQL files run after the base schema (document 02 of the founder), in this order.
 
@@ -17,11 +17,12 @@ The SQL files run after the base schema (document 02 of the founder), in this or
 | 5 | `sections-15-17-new-tables.sql` | Guest records, reviews and reports. |
 | 6 | `sections-18-22-new-tables.sql` | Groups, room owners, guest guide, data import and platform. |
 | 7 | `sections-24-25-new-tables.sql` | Data safety, servers and operation. |
+| 8 | `sections-27-33-new-tables.sql` | Booking box, accounting, history, offline desk, maintenance, AI summaries and connections. |
 
-All 7 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
+All 8 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
 
-Sections 27 to 33 are not written. Table 2.4 in the document lists them.
+Table 2.4 in the document lists all sections. Appendix A lists the decisions that are not approved.
 
-## How to write the next section
+## How to change a section
 
 Each rule has a number, one action and one meaning, so that a developer can build it and a tester can test it. Use plain headings, the word "must" and no story. Each requirement needs at least one test. The language rules are in github.com/AminBlg/SimpleEnglish and ASD-STE100.
