@@ -1,5 +1,7 @@
 # Rezervate Hotels blueprint
 
+Replaced by `docs/srs/rezervate-hotels/`. Do not build from this draft.
+
 Status: draft. Enos has not approved it. No code exists yet.
 
 | Chapter | Subject | File |

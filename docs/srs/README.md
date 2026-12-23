@@ -1,7 +1,8 @@
 # System requirements (SRS) for Rezervate Hotels
 
-Start with [Volume 1: Booking engine](booking-engine/README.md). It has the full detail for stage 1.
-The files below are the shorter first draft. For the booking engine, Volume 1 replaces them.
+Start with [the requirements specification](rezervate-hotels/README.md), Revision B. It covers the web booking engine.
+
+The files below and `booking-engine/` are earlier drafts, written before the language of Revision B was approved. Where they differ from Revision B, Revision B applies.
 
 Read the part you need. Each requirement row has an ID, a pass check, a screen, the data and a source.
 
