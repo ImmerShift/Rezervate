@@ -137,7 +137,7 @@ CREATE TABLE support_access (
     account_id BIGINT NOT NULL REFERENCES accounts(id),
     platform_user_id BIGINT NOT NULL REFERENCES platform_users(id),
     reason VARCHAR(500) NOT NULL,
-    status VARCHAR(16) NOT NULL DEFAULT 'asked' CHECK (status IN ('asked','approved','refused','ended')),
+    status VARCHAR(16) NOT NULL DEFAULT 'asked' CHECK (status IN ('asked','approved','refused','ended','lapsed')),
     approved_by BIGINT REFERENCES users(id),
     approved_at TIMESTAMPTZ,
     ends_at TIMESTAMPTZ,
@@ -172,3 +172,9 @@ ALTER TABLE staff_alerts DROP CONSTRAINT staff_alerts_kind_check;
 ALTER TABLE staff_alerts ADD CONSTRAINT staff_alerts_kind_check CHECK (kind IN ('guest_request','paid_needs_rebooking','amount_mismatch',
     'late_payment','unknown_payment','balance_overdue','data_check','closed_room_booked','day_not_closed','booking_site_problem','chat_handover',
     'low_rating','data_request_due','offer_room_taken','group_release','guest_order','guest_report','support_access_request'));
+
+-- A withdrawn offer (18.1) and a pay now order that waits for money (20.4).
+ALTER TABLE proposals DROP CONSTRAINT proposals_status_check;
+ALTER TABLE proposals ADD CONSTRAINT proposals_status_check CHECK (status IN ('draft','sent','viewed','accepted','expired','declined','withdrawn'));
+ALTER TABLE guest_service_orders DROP CONSTRAINT guest_service_orders_status_check;
+ALTER TABLE guest_service_orders ADD CONSTRAINT guest_service_orders_status_check CHECK (status IN ('awaiting_payment','requested','confirmed','in_preparation','delivered','cancelled'));

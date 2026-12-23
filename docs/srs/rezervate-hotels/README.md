@@ -1,6 +1,6 @@
 # Rezervate Hotels software requirements specification
 
-Revision L, 23 December 2026. Draft. Not approved. No code exists.
+Revision M, 23 December 2026. Draft. Not approved. No code exists.
 
 | File | Content |
 | --- | --- |
@@ -14,8 +14,8 @@ The SQL files run after the base schema (document 02 of the founder), in this or
 | 2 | `section-3-new-tables.sql` | Booking steps and saved carts (open items A-04 and A-06). |
 | 3 | `sections-11-12-new-tables.sql` | Bills, cash shifts, day closing and cleaning. |
 | 4 | `sections-13-23-new-columns.sql` | Booking sites, chat and messages. |
-| 5 | `sections-15-17-new-tables.sql` | Guest records, reviews and reports. |
-| 6 | `sections-18-22-new-tables.sql` | Groups, room owners, guest guide, data import and platform. |
+| 5 | `sections-15-17-new-tables.sql` | Guest records, reviews and reports. Also the stored Google permission (16.3). |
+| 6 | `sections-18-22-new-tables.sql` | Groups, room owners, guest guide, data import and platform. Also the new states of offers, orders and support access. |
 | 7 | `sections-24-25-new-tables.sql` | Data safety, servers and operation. |
 | 8 | `sections-27-33-new-tables.sql` | Booking box, accounting, history, offline desk, maintenance, AI summaries and connections. |
 | 9 | `revision-k-new-columns.sql` | 1 column from the consistency check (16.1). |

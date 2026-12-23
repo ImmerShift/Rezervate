@@ -91,3 +91,6 @@ ALTER TABLE staff_alerts DROP CONSTRAINT staff_alerts_kind_check;
 ALTER TABLE staff_alerts ADD CONSTRAINT staff_alerts_kind_check CHECK (kind IN ('guest_request','paid_needs_rebooking','amount_mismatch',
     'late_payment','unknown_payment','balance_overdue','data_check','closed_room_booked','day_not_closed','booking_site_problem','chat_handover',
     'low_rating','data_request_due'));
+
+-- Google permission of a review source, encrypted (16.3).
+ALTER TABLE review_sources ADD COLUMN google_token_enc TEXT;

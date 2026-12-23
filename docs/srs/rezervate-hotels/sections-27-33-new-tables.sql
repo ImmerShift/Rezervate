@@ -32,7 +32,7 @@ CREATE TABLE company_invoices (
     account_id BIGINT NOT NULL REFERENCES accounts(id),
     property_id BIGINT NOT NULL REFERENCES properties(id),
     company_id BIGINT NOT NULL REFERENCES companies(id),
-    number VARCHAR(32) NOT NULL,
+    number VARCHAR(32), -- empty for a draft
     issue_date DATE NOT NULL,
     due_date DATE NOT NULL,
     total_idr BIGINT NOT NULL,
