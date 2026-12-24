@@ -44,6 +44,7 @@ Do not add a different framework without a written decision in `docs/decisions/`
 ## How to work
 
 - Read the requirement in `docs/` before you write code. Put its ID in the commit message.
+- Build Release 1 in the order of `docs/build/README.md`. Follow `docs/build/CHECKLIST.md`.
 - Write a test with each change to money, availability or access.
 - Run `pnpm check` before you finish.
 - Keep changes small. Open one pull request for one purpose.

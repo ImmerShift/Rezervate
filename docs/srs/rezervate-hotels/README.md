@@ -1,10 +1,10 @@
 # Rezervate Hotels software requirements specification
 
-Revision Q, 23 December 2026. Draft. Not approved. No code exists.
+Revision R, 24 December 2026. Draft. Not approved. No code exists.
 
 | File | Content |
 | --- | --- |
-| `srs.html` | Sections 1 to 33 and Appendix A. Open it in a browser. |
+| `srs.html` | Sections 1 to 34 and Appendix A. Open it in a browser. |
 
 The SQL files run after the base schema (document 02 of the founder), in this order.
 
@@ -21,8 +21,11 @@ The SQL files run after the base schema (document 02 of the founder), in this or
 | 9 | `revision-k-new-columns.sql` | 1 column from the consistency check (16.1). |
 | 10 | `revision-p-new-columns.sql` | Consent for offers, contact details and offers by email (15.9, 23.7). |
 | 11 | `revision-q-new-tables.sql` | Saved guest groups, loyalty levels, automatic offers, Google hotel search, Xendit, staff phone alerts, nearby hotel prices, more languages and review files. |
+| 12 | `revision-r-new-tables.sql` | Linked rooms, fault records, budgets, assistant tests and the front desk discount limit. |
 
-All 11 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
+All 12 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
+
+Section 34 marks each requirement as Release 1, later or parked. The build files of Release 1 are in [`../../build/`](../../build/README.md). They come from the same source as `srs.html`, so change the two together.
 
 Table 2.4 in the document lists all sections. Appendix A lists the decisions that are not approved.
 
