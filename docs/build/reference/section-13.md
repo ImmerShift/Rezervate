@@ -352,7 +352,7 @@ Adds a calendar link to one room. Access: Staff: owner, manager. Limit: 60 each 
 |---|---|---|
 | `id` | integer | New link. |
 
-- Errors: LINK_NOT_ALLOWED, CALENDAR_NOT_VALID, FORBIDDEN
+- Errors: LINK_NOT_ALLOWED, LINK_ROOM_COUNT, CALENDAR_NOT_VALID, FORBIDDEN
 
 - Reads: units, channel_listings
 
@@ -543,6 +543,7 @@ The builder must read the current Channex documents before the work starts. The 
 | KEY_REFUSED | The channel service refuses the key | The service does not accept this key. | Not saved. |
 | LINK_NOT_ALLOWED | The calendar link is not https or not an approved site | Use a link from an approved booking site. | Not saved. |
 | CALENDAR_NOT_VALID | The address gives no calendar | This address does not give a calendar. | Not saved. |
+| LINK_ROOM_COUNT | A Booking.com link for a room type with 2 or more rooms | Booking.com allows this link only for a type with 1 room. | Not saved. \| |
 | CHANGE_ON_SITE | Staff try to change dates or cancel a booking of a site | Make this change on the booking site. | Refused. |
 | GOOGLE_DATA_MISSING | Turn on with empty hotel data | Fill the listed items first. | Stays off. |
 | SEND_TOO_SOON | A second full send within 24 hours | Wait until the time shown. | Not started. |

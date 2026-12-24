@@ -1,6 +1,6 @@
 # Build files of Release 1
 
-Release 1 lets 1 hotel take live bookings. It has 832 requirements in 23 build files.
+Release 1 lets 1 hotel take live bookings. It has 835 requirements in 23 build files.
 The full document is `../srs/rezervate-hotels/srs.html`. These files come from the same source.
 
 ## How to use them
@@ -32,7 +32,7 @@ Build only Release 1 requirements. Some name a function of a later release. That
 | 13 | [Staff cancellation, money and refunds](release-1/13-refunds.md) | 30 | 10 |
 | 14 | [Calendar and staff bookings](release-1/14-calendar.md) | 38 | 11 |
 | 15 | [Room moves and date changes](release-1/15-changes.md) | 28 | 9 |
-| 16 | [Calendar links and conflicts](release-1/16-calendar-links.md) | 27 | 8 |
+| 16 | [Calendar links and conflicts](release-1/16-calendar-links.md) | 30 | 9 |
 | 17 | [Guest records and data requests](release-1/17-guest-records.md) | 29 | 8 |
 | 18 | [Cart recovery and booking path records](release-1/18-cart-recovery.md) | 24 | 8 |
 | 19 | [Booking box, links, brand and search engines](release-1/19-box-and-search-engines.md) | 44 | 10 |

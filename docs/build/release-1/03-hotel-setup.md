@@ -327,7 +327,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-416
+### T-417
 
 - Set up: A new account and a new company on the list
 - Do: Open booking, accept, open booking, send data
@@ -336,7 +336,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-427
+### T-428
 
 - Set up: A hotel that accepted version 2
 - Do: Add version 3 with a new company, open booking and the privacy notice
@@ -345,7 +345,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-521
+### T-522
 
 - Set up: A new server
 - Do: Create a hotel by command, then open online booking without the tick

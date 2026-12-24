@@ -23,7 +23,7 @@ These rules apply to each screen of each section.
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-522
+### T-523
 
 - Set up: A slow request and then a failed request
 - Do: Open the booking list and press Save 2 times
@@ -32,7 +32,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-523
+### T-524
 
 - Set up: A wrong address and a forced fault
 - Do: Open both
@@ -41,7 +41,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-524
+### T-525
 
 - Set up: Phones 320 and 360 pixels wide and 4 browsers
 - Do: Complete a guest booking and a staff booking
@@ -50,7 +50,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-525
+### T-526
 
 - Set up: Release build
 - Do: Run an accessibility tool, then use a keyboard alone

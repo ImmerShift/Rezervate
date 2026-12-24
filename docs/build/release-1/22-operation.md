@@ -196,7 +196,7 @@ Screen or flow: Staff screen during a failure
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-435
+### T-436
 
 - Set up: 40 days of backups
 - Do: Look at the storage and run the weekly job
@@ -205,7 +205,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-436
+### T-437
 
 - Set up: A lost server at 14:00 with a payment at 13:55
 - Do: Restore on a new server
@@ -214,7 +214,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-437
+### T-438
 
 - Set up: Stop the API and fill the disk
 - Do: Wait
@@ -223,7 +223,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-438
+### T-439
 
 - Set up: The load test
 - Do: Run it
@@ -232,7 +232,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-439
+### T-440
 
 - Set up: The server is off from 10:55 to 11:05
 - Do: Start it
@@ -241,7 +241,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-440
+### T-441
 
 - Set up: A level 1 failure in the night
 - Do: Run the drill
@@ -250,7 +250,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-441
+### T-442
 
 - Set up: A release and a server clock set 40 seconds wrong
 - Do: Release, call the health address, wait
@@ -259,7 +259,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-442
+### T-443
 
 - Set up: A job with a calendar link that fails
 - Do: Wait for the retries, then press Run again
@@ -268,7 +268,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-443
+### T-444
 
 - Set up: Stop each part one at a time, with a level 2 notice open
 - Do: Use the booking page and the staff screens
@@ -277,7 +277,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-444
+### T-445
 
 - Set up: 20 messages wait and Redis stops
 - Do: Start Redis again
@@ -286,7 +286,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-445
+### T-446
 
 - Set up: The live server
 - Do: Scan it from outside, sign in without a key, read the update record
@@ -295,7 +295,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-446
+### T-447
 
 - Set up: An AI budget of 100 with a hard limit
 - Do: Record costs of 80, then 100, then 1 very high day
@@ -304,7 +304,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-447
+### T-448
 
 - Set up: A release with a fault on the cart page
 - Do: Open the page 50 times with a name in the form
@@ -313,7 +313,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-448
+### T-449
 
 - Set up: A delay on the room search
 - Do: Run searches for 15 minutes

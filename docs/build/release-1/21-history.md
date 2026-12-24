@@ -44,7 +44,7 @@ Release 1, build file 21 of 23. Give the AI this file, `../CHECKLIST.md` and `..
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-344
+### T-345
 
 - Set up: Saved figures of 7 days, then 3 new bookings
 - Do: Open future bookings
@@ -53,7 +53,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-487
+### T-488
 
 - Set up: A price change, a key change and a refused change
 - Do: Look at the records
@@ -62,7 +62,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-488
+### T-489
 
 - Set up: The application database account and records of 25 months
 - Do: Try to delete a record, run the job
@@ -71,7 +71,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-490
+### T-491
 
 - Set up: A price change of 2 rooms for 30 nights, a refused change and a wrong password
 - Do: Read the records of the hotel and of one booking
@@ -80,7 +80,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-491
+### T-492
 
 - Set up: A guest whose data the system removes and a user who left
 - Do: Run the two jobs, open the History screen
@@ -89,7 +89,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-494
+### T-495
 
 - Set up: 500,000 records
 - Do: Open the screen 100 times, then use it with a keyboard

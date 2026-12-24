@@ -67,7 +67,7 @@ Release 1, build file 1 of 23. Give the AI this file, `../CHECKLIST.md` and `../
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-417
+### T-418
 
 - Set up: Staff of hotel A
 - Do: Read rows and files of hotel B, change the hotel number in a request, query without a hotel
@@ -76,7 +76,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-418
+### T-419
 
 - Set up: A database dump and the code
 - Do: Search for secrets, connect with TLS 1.1, change a key
@@ -85,7 +85,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-428
+### T-429
 
 - Set up: 1,000 encrypted values
 - Do: Add a key, stop the job half way, start it, then remove a key that is in use
@@ -94,7 +94,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-432
+### T-433
 
 - Set up: The first server
 - Do: Look at the set limits, stop the chat desk, watch a payment call
@@ -103,7 +103,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-433
+### T-434
 
 - Set up: Test and production setups
 - Do: Compare them
@@ -112,7 +112,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-434
+### T-435
 
 - Set up: A release with a database change and one with a failing test
 - Do: Release both, then go back
@@ -121,7 +121,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-441
+### T-442
 
 - Set up: A release and a server clock set 40 seconds wrong
 - Do: Release, call the health address, wait

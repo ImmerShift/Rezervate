@@ -30,6 +30,9 @@ A calendar link gives only dates that are taken. It does not give prices or gues
 - **13.6.14** If the last good read is older than 60 minutes, the system must read the link before it makes a payment page.
 - **13.6.15** The screen must say that a booking site can need hours to read a calendar, so a double booking is possible.
 - **13.6.16** After a direct booking on a room with a link, the system must show "block now" until a user confirms it.
+- **13.6.17** The system must refuse a Booking.com calendar link for a room type that has 2 or more rooms. (Open item A-127)
+- **13.6.18** The screen must say that a Booking.com link needs at most 20 room types and no channel service.
+- **13.6.19** The system must alert the owner when a room type with a Booking.com link gets a second room.
 
 Screen or flow: Calendar links of a room
 
@@ -117,6 +120,15 @@ A second person runs each test by hand and marks the result. The next build file
 
 ### T-264
 
+- Set up: A room type with 3 rooms and a type with 1 room
+- Do: Add a Booking.com link to each, then add a second room to the second type
+- Expect: The system refuses the first link and saves the second. The screen shows the limits, and the owner gets an alert.
+- Requirements: 13.6.17, 13.6.18, 13.6.19
+- [ ] Pass
+- [ ] Fail, because:
+
+### T-265
+
 - Set up: One double booking and one failed send
 - Do: Open the screen and resolve one
 - Expect: Both show with dates and sources, M22 went out, and the resolved one keeps the note.
@@ -124,7 +136,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-265
+### T-266
 
 - Set up: A working connection with 3 future bookings
 - Do: Stop it, then remove a room type on the test server and save the links again
@@ -133,7 +145,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-266
+### T-267
 
 - Set up: Channel service down, then a booking in US dollars
 - Do: Restart the server, wait 40 minutes, send the booking and close a conflict
