@@ -36,7 +36,7 @@ test('an unknown language gives English (34.4.18)', () => {
   assert.equal(toLanguage('fr'), 'en');
   assert.equal(toLanguage('id'), 'id');
   assert.equal(messages(toLanguage('xx')).menuItems.bookings, 'Bookings');
-  assert.equal(messages('id').menuItems.bookings, 'Pemesanan');
+  assert.equal(messages('id').menuItems.bookings, 'Reservasi');
 });
 
 test('fills the places of a text', () => {
