@@ -10,7 +10,8 @@ Modules for other business types come later, on the same shared core.
 
 ## Status
 
-We build Section A, the foundation. Step A.1 (project start) is in the code: a website, a server and a background worker that start.
+We build Section A, the foundation. Steps A.1 and A.2 are in the code: a website, a server and a background worker that start,
+and a database that keeps each business apart.
 The product has no booking features yet.
 
 ## Where to find things
@@ -30,6 +31,7 @@ Start with [docs/README.md](docs/README.md). To set up a computer, read [docs/se
 ```bash
 pnpm install     # get the tools and libraries
 pnpm services    # start the database and the queue (needs Docker)
+pnpm db:migrate  # make or update the tables
 pnpm dev         # start the website, the server and the worker
 pnpm check       # run all checks (needs the database and the queue)
 pnpm build       # build the website

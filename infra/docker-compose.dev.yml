@@ -10,6 +10,8 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Makes the database users. It runs only when the database is new.
+      - ./postgres:/docker-entrypoint-initdb.d:ro
     # Each part has a memory limit, so one part cannot stop the others (25.1.2).
     mem_limit: 512m
     healthcheck:

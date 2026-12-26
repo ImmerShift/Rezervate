@@ -1,4 +1,4 @@
-import { createPool, pingDatabase } from '@rezervate/db';
+import { assertSafeDatabaseUser, createPool, pingDatabase } from '@rezervate/db';
 import { databaseUrl, port, readSettings, redisUrl, SettingsError } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import * as z from 'zod';
@@ -22,6 +22,12 @@ function settings() {
 
 const config = settings();
 const pool = createPool(config.DATABASE_URL);
+try {
+  await assertSafeDatabaseUser(pool);
+} catch (error) {
+  console.error(`The server cannot start. ${(error as Error).message}`);
+  process.exit(1);
+}
 const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: 1 });
 redis.on('error', (error) => console.error(`Redis connection lost: ${error.message}`));
 

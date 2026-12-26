@@ -18,14 +18,16 @@ Keep SSH keys and passwords in a password manager or in `C:\Users\<you>\.ssh`. N
 2. Run `git clone https://github.com/ImmerShift/Rezervate.git`.
 3. In the new folder, run `pnpm install`.
 4. Copy the file `.env.example` to `.env`.
-5. In `.env`, fill in these 2 lines. The values work only on your own computer.
+5. In `.env`, fill in these 3 lines. The values work only on your own computer.
 
    ```text
-   DATABASE_URL=postgres://rezervate:local-only@127.0.0.1:5432/rezervate_dev
+   DATABASE_URL=postgres://rezervate_app:local-only@127.0.0.1:5432/rezervate_dev
+   DATABASE_MIGRATION_URL=postgres://rezervate_migrator:local-only@127.0.0.1:5432/rezervate_dev
    REDIS_URL=redis://127.0.0.1:6379
    ```
 
 6. Start Docker Desktop, then run `pnpm services`.
+   Then run `pnpm db:migrate`. Run it again after each update of the code.
 7. Run `pnpm check`. All checks must pass.
 8. Run `pnpm dev`.
 9. Open `http://127.0.0.1:3000`. The page says that the website is running.
@@ -40,4 +42,5 @@ To stop, press Ctrl+C. Then run `pnpm services:stop`. The data stays on your com
 |---|---|
 | `... is missing` or `... is wrong` | Correct that line in `.env`. |
 | `ECONNREFUSED ... 5432` or `6379` | Start Docker Desktop, then run `pnpm services`. |
+| `password authentication failed for user "rezervate_app"` | The database is older than the database users. Run `docker compose -f infra/docker-compose.dev.yml down -v`, which deletes your local test data. Then do step 6 again. |
 | Port 3000 or 3001 in use | Close the program that uses the port, or set `API_PORT` in `.env`. |

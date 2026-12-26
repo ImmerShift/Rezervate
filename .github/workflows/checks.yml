@@ -9,7 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Test database and queue of this run only. They hold no real data.
-      DATABASE_URL: postgres://rezervate:local-only@127.0.0.1:5432/rezervate_dev
+      DATABASE_URL: postgres://rezervate_app:local-only@127.0.0.1:5432/rezervate_dev
+      DATABASE_MIGRATION_URL: postgres://rezervate_migrator:local-only@127.0.0.1:5432/rezervate_dev
       REDIS_URL: redis://127.0.0.1:6379
       TURBO_TELEMETRY_DISABLED: '1'
       NEXT_TELEMETRY_DISABLED: '1'
@@ -40,6 +41,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Make the database users
+        run: psql -v ON_ERROR_STOP=1 -f infra/postgres/01-users.sql postgres://rezervate:local-only@127.0.0.1:5432/rezervate_dev
+      - run: pnpm db:migrate
       - run: pnpm check
       - run: pnpm build
       # Stops the change when a library has a high or critical known fault.
