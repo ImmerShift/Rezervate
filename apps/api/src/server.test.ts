@@ -37,3 +37,31 @@ test('the health address answers within 2 seconds when a part hangs', async () =
   assert.equal(response.statusCode, 503);
   assert.ok(Date.now() - started < 2000);
 });
+
+test('an error reaches the caller and the log as a code, without its message', async () => {
+  const lines: string[] = [];
+  const server = buildServer({
+    version: 'dev',
+    checks: [],
+    logger: { level: 'error', stream: { write: (line: string) => lines.push(line) } },
+  });
+  server.get('/broken', async () => {
+    throw new Error('Failed query: insert into guests\nparams: invented.guest@example.com');
+  });
+  server.post('/echo', async () => 'ok');
+
+  const broken = await server.inject('/broken');
+  assert.equal(broken.statusCode, 500);
+  assert.deepEqual(broken.json(), { code: 'INTERNAL_ERROR' });
+  assert.ok(lines.length > 0);
+  assert.doesNotMatch(lines.join(''), /invented\.guest|insert into/);
+
+  const bad = await server.inject({
+    method: 'POST',
+    url: '/echo',
+    headers: { 'content-type': 'application/json' },
+    payload: '{not json',
+  });
+  assert.equal(bad.statusCode, 400);
+  assert.deepEqual(bad.json(), { code: 'VALIDATION_FAILED' });
+});

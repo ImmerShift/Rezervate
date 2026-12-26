@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { getTableColumns, getTableName } from 'drizzle-orm';
-import { assertSafeDatabaseUser } from './pool.ts';
+import { assertSafeDatabaseUser, canPassRowRules } from './pool.ts';
 import { accounts, properties } from './schema.ts';
 import { findAccountByHost, parseHost, withAccount } from './tenant.ts';
 import { createTestDatabase } from './testing.ts';
@@ -9,9 +9,18 @@ import { createTestDatabase } from './testing.ts';
 // Tables that hold no hotel data. Add a table here only with the reason.
 const NOT_HOTEL_DATA = new Map([['schema_migrations', 'the record of database changes']]);
 
-// For each table with hotel data, a change that hotel A tries on the rows of hotel B.
-// A new table needs a line here, or the test fails (24.2.4).
-const HARMLESS_CHANGE: Record<string, string> = { accounts: 'name = name', properties: 'name = name' };
+// For each table with hotel data: a change with a fixed value, and a new row for a given business.
+// A new table needs an entry here, or the test fails (24.2.4).
+const ATTACKS: Record<string, { change: string; add: (business: number) => string }> = {
+  accounts: {
+    change: "name = 'changed'",
+    add: (business) => `INSERT INTO accounts (id, slug, name) VALUES (${business + 1000}, 'new', 'New')`,
+  },
+  properties: {
+    change: "name = 'changed'",
+    add: (business) => `INSERT INTO properties (account_id, code, name, slug) VALUES (${business}, 'X', 'X', 'x')`,
+  },
+};
 
 const ownerColumn = (table: string) => (table === 'accounts' ? 'id' : 'account_id');
 
@@ -32,9 +41,12 @@ describe('separation of hotels', () => {
   });
   after(() => database.drop());
 
-  /** Runs 1 statement as the program user with the given business, and always undoes it. */
-  async function as(accountId: number | null, statement: string) {
-    const client = await database.pool.connect();
+  /**
+   * Runs 1 statement with the given business, and always undoes it. `owner` runs it as the table owner:
+   * the owner has each right and the row rules are forced on it, so this tests the rules without the rights.
+   */
+  async function as(accountId: number | null, statement: string, who: 'program' | 'owner' = 'program') {
+    const client = await (who === 'program' ? database.pool : database.migrator).connect();
     try {
       await client.query('BEGIN');
       if (accountId !== null) {
@@ -48,9 +60,9 @@ describe('separation of hotels', () => {
   }
 
   /** The number of rows that changed, or 0 when the database refuses the statement. */
-  async function changedRows(accountId: number | null, statement: string): Promise<number> {
+  async function changedRows(...run: Parameters<typeof as>): Promise<number> {
     try {
-      return (await as(accountId, statement)).rowCount ?? 0;
+      return (await as(...run)).rowCount ?? 0;
     } catch (error) {
       // 42501: no right to do this, or the new row breaks the row rule.
       assert.equal((error as { code?: string }).code, '42501', (error as Error).message);
@@ -86,6 +98,12 @@ describe('separation of hotels', () => {
     await assertSafeDatabaseUser(database.pool);
     await assert.rejects(assertSafeDatabaseUser(database.migrator), /can pass the row rules/);
 
+    const superuser = await database.migrator.query('SELECT rolname FROM pg_roles WHERE rolsuper LIMIT 1');
+    assert.equal(await canPassRowRules(database.pool, superuser.rows[0].rolname), true, 'superuser');
+    assert.equal(await canPassRowRules(database.pool, 'rezervate_test_bypass'), true, 'BYPASSRLS');
+    assert.equal(await canPassRowRules(database.pool, 'rezervate_test_member'), true, 'member of such a role');
+    assert.equal(await canPassRowRules(database.pool, 'rezervate_app'), false);
+
     const { rows } = await database.migrator.query(`
       SELECT table_name, privilege_type FROM information_schema.role_table_grants
       WHERE grantee IN ('rezervate_app', 'PUBLIC') AND table_schema = 'public'
@@ -102,37 +120,42 @@ describe('separation of hotels', () => {
   });
 
   test('24.2.4 hotel A cannot read, change, delete or add rows of hotel B in any table', async () => {
-    assert.deepEqual(tables, Object.keys(HARMLESS_CHANGE).sort(), 'add the new table to HARMLESS_CHANGE');
+    assert.deepEqual(tables, Object.keys(ATTACKS).sort(), 'add the new table to ATTACKS');
 
     for (const table of tables) {
+      const attack = ATTACKS[table] as (typeof ATTACKS)[string];
       const owner = ownerColumn(table);
       const ofB = `${owner} = ${b.accountId}`;
+      assert.ok((await as(b.accountId, `SELECT 1 FROM ${table} WHERE ${ofB}`)).rowCount, `${table}: B needs a row`);
+      const mine = (await as(a.accountId, `SELECT 1 FROM ${table}`)).rowCount ?? 0;
 
-      const own = await as(b.accountId, `SELECT 1 FROM ${table} WHERE ${ofB}`);
-      assert.ok(own.rowCount, `${table}: the test needs a row of hotel B`);
-      assert.equal((await as(a.accountId, `SELECT 1 FROM ${table} WHERE ${ofB}`)).rowCount, 0, `${table}: read`);
-
-      const update = `UPDATE ${table} SET ${HARMLESS_CHANGE[table]} WHERE ${ofB}`;
-      assert.equal(await changedRows(a.accountId, update), 0, `${table}: change`);
-      assert.equal(await changedRows(a.accountId, `DELETE FROM ${table} WHERE ${ofB}`), 0, `${table}: delete`);
-
-      // Hotel A tries to give one of its own rows to hotel B.
-      const move = `UPDATE ${table} SET ${owner} = ${b.accountId} WHERE ${owner} = ${a.accountId}`;
-      assert.equal(await changedRows(a.accountId, move), 0, `${table}: move`);
+      for (const who of ['program', 'owner'] as const) {
+        const at = `${table} as ${who}`;
+        assert.equal((await as(a.accountId, `SELECT 1 FROM ${table} WHERE ${ofB}`, who)).rowCount, 0, `${at}: read`);
+        // No WHERE and a fixed value: the database then uses only the rule for this kind of change.
+        const changed = await changedRows(a.accountId, `UPDATE ${table} SET ${attack.change}`, who);
+        assert.ok(changed <= mine, `${at}: change reached ${changed} rows`);
+        const deleted = await changedRows(a.accountId, `DELETE FROM ${table}`, who);
+        assert.ok(deleted <= mine, `${at}: delete reached ${deleted} rows`);
+        // Hotel A tries to give its own rows to hotel B.
+        const move = `UPDATE ${table} SET ${owner} = ${b.accountId}`;
+        assert.equal(await changedRows(a.accountId, move, who), 0, `${at}: move`);
+        await assert.rejects(as(a.accountId, attack.add(b.accountId), who), { code: '42501' }, `${at}: add`);
+      }
     }
-
-    const add = `INSERT INTO properties (account_id, code, name, slug) VALUES (${b.accountId}, 'X', 'X', 'x')`;
-    await assert.rejects(as(a.accountId, add), { code: '42501' });
   });
 
   test('24.2.3 a query without a hotel returns no rows and writes nothing', async () => {
     for (const table of tables) {
-      assert.equal((await as(null, `SELECT 1 FROM ${table}`)).rowCount, 0, `${table}: read`);
-      const update = `UPDATE ${table} SET ${HARMLESS_CHANGE[table]}`;
-      assert.equal(await changedRows(null, update), 0, `${table}: change`);
+      const attack = ATTACKS[table] as (typeof ATTACKS)[string];
+      for (const who of ['program', 'owner'] as const) {
+        const at = `${table} as ${who}`;
+        assert.equal((await as(null, `SELECT 1 FROM ${table}`, who)).rowCount, 0, `${at}: read`);
+        assert.equal(await changedRows(null, `UPDATE ${table} SET ${attack.change}`, who), 0, `${at}: change`);
+        assert.equal(await changedRows(null, `DELETE FROM ${table}`, who), 0, `${at}: delete`);
+        await assert.rejects(as(null, attack.add(a.accountId), who), { code: '42501' }, `${at}: add`);
+      }
     }
-    const add = `INSERT INTO properties (account_id, code, name, slug) VALUES (${a.accountId}, 'X', 'X', 'x')`;
-    await assert.rejects(as(null, add), { code: '42501' });
   });
 
   test('24.2.3 the business of one request does not stay on the database connection', async () => {
@@ -147,6 +170,29 @@ describe('separation of hotels', () => {
     } finally {
       await one.end();
     }
+  });
+
+  test('a query after the end of its transaction is refused', async () => {
+    let kept: Parameters<Parameters<typeof withAccount>[2]>[0] | undefined;
+    await withAccount(database.pool, a.accountId, async (tx) => {
+      kept = tx;
+    });
+    await assert.rejects(
+      async () => kept?.select().from(properties),
+      (error: Error) => String(error.cause ?? error).includes('transaction ended'),
+    );
+  });
+
+  test('a failed transaction leaves no change behind', async () => {
+    await assert.rejects(
+      withAccount(database.pool, a.accountId, async (tx) => {
+        await tx.insert(properties).values({ accountId: a.accountId, code: 'H9', name: 'Nine', slug: 'nine' });
+        throw new Error('stop');
+      }),
+      /stop/,
+    );
+    const hotels = await withAccount(database.pool, a.accountId, (tx) => tx.select().from(properties));
+    assert.equal(hotels.length, 1);
   });
 
   test('withAccount refuses a missing business number', () => {
@@ -177,8 +223,9 @@ describe('separation of hotels', () => {
       await client.query('BEGIN');
       await client.query(`SELECT set_config('app.lookup_slug', 'hotel-a', true)`);
       assert.deepEqual((await client.query('SELECT slug FROM accounts')).rows, [{ slug: 'hotel-a' }]);
-      assert.equal((await client.query('UPDATE accounts SET name = name')).rowCount, 0);
       assert.equal((await client.query('SELECT 1 FROM properties')).rowCount, 0);
+      // Last, because a refused statement ends the work of this transaction.
+      await assert.rejects(client.query("UPDATE accounts SET name = 'x'"), { code: '42501' });
     } finally {
       await client.query('ROLLBACK');
       client.release();

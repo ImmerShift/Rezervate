@@ -19,6 +19,9 @@ Date: 2026-12-26. Asked by: Enos approved step A.2 of the Section A plan.
 
 ## Later work
 
+- A staff request must compare the business of the session with the business of the web address (step B).
+- The server code must not use `globalThis.fetch` or `node:http` inside a transaction. The guard covers
+  `fetch` and the lint rule covers the imports.
 - The base schema of handover document 02 has payment columns for 1 gateway. Each business chooses its
   own gateway, so build file 08 makes these columns.
 - A signed link and a connection key also name a business (24.2.2). They come with the features that make them.

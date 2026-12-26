@@ -39,3 +39,11 @@ test('25.1.3 a call to another service fails while a database transaction is ope
   // After the transaction, the same call works.
   await store.put(accountId, Buffer.from('x'));
 });
+
+test('25.1.3 the standard fetch also fails while a database transaction is open', async () => {
+  const { accountId } = await database.addBusiness('hotel-d');
+  await assert.rejects(
+    withAccount(database.pool, accountId, () => fetch('http://127.0.0.1:1')),
+    /transaction is open/,
+  );
+});

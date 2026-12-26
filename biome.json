@@ -22,7 +22,16 @@
               "options": {
                 "paths": {
                   "node:http": "Call other services from packages/integrations only (25.1.3).",
-                  "node:https": "Call other services from packages/integrations only (25.1.3)."
+                  "node:https": "Call other services from packages/integrations only (25.1.3).",
+                  "node:http2": "Call other services from packages/integrations only (25.1.3).",
+                  "node:net": "Call other services from packages/integrations only (25.1.3).",
+                  "node:tls": "Call other services from packages/integrations only (25.1.3).",
+                  "http": "Call other services from packages/integrations only (25.1.3).",
+                  "https": "Call other services from packages/integrations only (25.1.3).",
+                  "http2": "Call other services from packages/integrations only (25.1.3).",
+                  "net": "Call other services from packages/integrations only (25.1.3).",
+                  "tls": "Call other services from packages/integrations only (25.1.3).",
+                  "undici": "Call other services from packages/integrations only (25.1.3)."
                 }
               }
             }

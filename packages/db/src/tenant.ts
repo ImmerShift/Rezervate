@@ -7,13 +7,40 @@ import { inTransaction } from './transaction-scope.ts';
 export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
 
 /**
+ * Runs 1 transaction on a connection of its own. Code that keeps `tx` and uses it later gets an error,
+ * so a late query can never run inside the transaction of another business.
+ */
+async function transactionOnOwnConnection<T>(pool: pg.Pool, work: (tx: Transaction) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  let ended = false;
+  let failed = true;
+  // pg reads `this` inside query, so it is bound to the connection.
+  const query = client.query.bind(client) as (...all: unknown[]) => unknown;
+  const guarded = {
+    query: (...args: unknown[]) =>
+      ended
+        ? Promise.reject(new Error('This transaction ended. Do not keep tx or leave a query running.'))
+        : query(...args),
+  };
+  try {
+    const result = await drizzle({ client: guarded as unknown as pg.PoolClient }).transaction(work);
+    failed = false;
+    return result;
+  } finally {
+    ended = true;
+    // After a failure the connection is closed, not used again.
+    client.release(failed);
+  }
+}
+
+/**
  * The only way to read or write hotel data. The row rules show only the rows of this business.
  * The business number must come from the web address, a signed link or a key (24.2.2), never from typed input.
  */
 export function withAccount<T>(pool: pg.Pool, accountId: number, work: (tx: Transaction) => Promise<T>): Promise<T> {
   if (!Number.isSafeInteger(accountId) || accountId <= 0) throw new Error('A business number is required.');
   return inTransaction(() =>
-    drizzle(pool).transaction(async (tx) => {
+    transactionOnOwnConnection(pool, async (tx) => {
       // true: the value ends with this transaction, so the next user of the connection does not get it.
       await tx.execute(sql`select set_config('app.current_account_id', ${String(accountId)}, true)`);
       return work(tx);
@@ -43,7 +70,7 @@ export async function findAccountByHost(pool: pg.Pool, hostname: string, baseDom
       : (['app.lookup_domain', address.domain, accounts.customDomain] as const);
 
   return inTransaction(() =>
-    drizzle(pool).transaction(async (tx) => {
+    transactionOnOwnConnection(pool, async (tx) => {
       await tx.execute(sql`select set_config(${setting}, ${value}, true)`);
       const [account] = await tx
         .select({ id: accounts.id })

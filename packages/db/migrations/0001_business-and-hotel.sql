@@ -52,6 +52,7 @@ CREATE POLICY tenant_isolation_policy ON properties FOR ALL
   WITH CHECK (account_id = NULLIF(current_setting('app.current_account_id', true), '')::BIGINT);
 
 -- Give the programs only what they need. No DELETE and never TRUNCATE, which passes row rules.
-GRANT SELECT, UPDATE ON accounts TO rezervate_app;
+-- Section C adds UPDATE for the settings columns only, never for slug, custom_domain or is_active.
+GRANT SELECT ON accounts TO rezervate_app;
 GRANT SELECT, INSERT, UPDATE ON properties TO rezervate_app;
 GRANT USAGE ON SEQUENCE properties_id_seq TO rezervate_app;

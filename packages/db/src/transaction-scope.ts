@@ -13,3 +13,10 @@ export function assertNoOpenTransaction(what: string): void {
     throw new Error(`${what} was called while a database transaction is open (requirement 25.1.3).`);
   }
 }
+
+// The standard fetch is guarded too, so a direct call or a library cannot skip the check.
+const standardFetch = globalThis.fetch;
+globalThis.fetch = async (...args: Parameters<typeof standardFetch>) => {
+  assertNoOpenTransaction('fetch');
+  return standardFetch(...args);
+};
