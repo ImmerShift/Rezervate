@@ -1,0 +1,185 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Cancel a booking and refund",
+    "locale": "en",
+    "output": "cancel-and-refund.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "lanes": [
+    {
+      "id": "guest",
+      "label": "Guest"
+    },
+    {
+      "id": "staff",
+      "label": "Hotel staff"
+    },
+    {
+      "id": "sys",
+      "label": "Rezervate"
+    }
+  ],
+  "mainPath": [
+    "ask",
+    "review",
+    "preview",
+    "cancel",
+    "open",
+    "approve",
+    "send",
+    "record",
+    "done"
+  ],
+  "nodes": [
+    {
+      "id": "ask",
+      "lane": "guest",
+      "col": 0,
+      "type": "external",
+      "label": "Ask to cancel",
+      "sublabel": "booking page"
+    },
+    {
+      "id": "review",
+      "lane": "staff",
+      "col": 0,
+      "type": "frontend",
+      "label": "Read request",
+      "sublabel": "front desk"
+    },
+    {
+      "id": "preview",
+      "lane": "sys",
+      "col": 1,
+      "type": "backend",
+      "label": "Show refund",
+      "sublabel": "saved rule"
+    },
+    {
+      "id": "cancel",
+      "lane": "staff",
+      "col": 1,
+      "type": "frontend",
+      "label": "Cancel booking",
+      "sublabel": "front desk"
+    },
+    {
+      "id": "open",
+      "lane": "sys",
+      "col": 2,
+      "type": "backend",
+      "label": "Free nights",
+      "sublabel": "open refund"
+    },
+    {
+      "id": "approve",
+      "lane": "staff",
+      "col": 2,
+      "type": "security",
+      "label": "Approve",
+      "sublabel": "not front desk"
+    },
+    {
+      "id": "send",
+      "lane": "staff",
+      "col": 3,
+      "type": "frontend",
+      "label": "Send money",
+      "sublabel": "hotel pays"
+    },
+    {
+      "id": "record",
+      "lane": "staff",
+      "col": 4,
+      "type": "frontend",
+      "label": "Record sent",
+      "sublabel": "date and way"
+    },
+    {
+      "id": "done",
+      "lane": "sys",
+      "col": 5,
+      "type": "database",
+      "label": "Refunded",
+      "sublabel": "payment status"
+    }
+  ],
+  "edges": [
+    {
+      "id": "ask-review",
+      "from": "ask",
+      "to": "review",
+      "variant": "emphasis"
+    },
+    {
+      "id": "review-preview",
+      "from": "review",
+      "to": "preview",
+      "variant": "default"
+    },
+    {
+      "id": "preview-cancel",
+      "from": "preview",
+      "to": "cancel",
+      "variant": "default"
+    },
+    {
+      "id": "cancel-open",
+      "from": "cancel",
+      "to": "open",
+      "variant": "emphasis"
+    },
+    {
+      "id": "open-approve",
+      "from": "open",
+      "to": "approve",
+      "variant": "default"
+    },
+    {
+      "id": "approve-send",
+      "from": "approve",
+      "to": "send",
+      "variant": "security"
+    },
+    {
+      "id": "send-record",
+      "from": "send",
+      "to": "record",
+      "variant": "default"
+    },
+    {
+      "id": "record-done",
+      "from": "record",
+      "to": "done",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Guards",
+      "items": [
+        "Money cannot be recorded as sent before approval.",
+        "Approved refunds cannot be more than the amount paid."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Who can act",
+      "items": [
+        "Owner and manager can change the amount or reject it.",
+        "Owner, manager and accountant can approve."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Date that counts",
+      "items": [
+        "The refund rule uses the date on which the guest asked."
+      ]
+    }
+  ]
+}

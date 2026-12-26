@@ -4,6 +4,7 @@
 |---|---|---|
 | `product/` | Product requirements (PRD): what we build and for whom | In writing |
 | `srs/` | System requirements (SRS): exact behaviour, data and tests | In writing |
+| `diagrams/` | Drawings of the system, the main flows and the core tables | Ready to review |
 | `build/` | Release 1 in small files for the builder and the tester | Ready to review |
 | `decisions/` | One file for each important decision, with the reason | Started |
 | `handover/` | Original documents from the start of the project | Do not edit |

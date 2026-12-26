@@ -1,0 +1,400 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Core tables of a booking",
+    "locale": "en",
+    "output": "database.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "grid",
+    "gapY": 40,
+    "gapX": 90
+  },
+  "entities": [
+    {
+      "id": "accounts",
+      "label": "accounts",
+      "tag": "hotel",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "slug",
+          "type": "varchar(63)"
+        },
+        {
+          "name": "payment_provider",
+          "type": "varchar(24)"
+        }
+      ]
+    },
+    {
+      "id": "properties",
+      "label": "properties",
+      "tag": "hotel",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "account_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "accounts.id"
+        },
+        {
+          "name": "name",
+          "type": "varchar(160)"
+        }
+      ]
+    },
+    {
+      "id": "unit_types",
+      "label": "unit_types",
+      "tag": "rooms",
+      "row": 2,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "property_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "properties.id"
+        },
+        {
+          "name": "name",
+          "type": "varchar(160)"
+        }
+      ]
+    },
+    {
+      "id": "units",
+      "label": "units",
+      "tag": "rooms",
+      "row": 3,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "unit_type_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "unit_types.id"
+        },
+        {
+          "name": "name",
+          "type": "varchar(160)"
+        }
+      ]
+    },
+    {
+      "id": "unit_nights",
+      "label": "unit_nights",
+      "tag": "booking",
+      "row": 3,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "unit_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "units.id"
+        },
+        {
+          "name": "reservation_item_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "reservation_items.id"
+        },
+        {
+          "name": "night_date",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "id": "reservations",
+      "label": "reservations",
+      "tag": "booking",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "property_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "properties.id"
+        },
+        {
+          "name": "guest_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "guests.id"
+        },
+        {
+          "name": "status",
+          "type": "varchar(32)"
+        },
+        {
+          "name": "payment_status",
+          "type": "varchar(24)"
+        },
+        {
+          "name": "total_idr",
+          "type": "bigint"
+        }
+      ]
+    },
+    {
+      "id": "reservation_items",
+      "label": "reservation_items",
+      "tag": "booking",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "reservation_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "reservations.id"
+        },
+        {
+          "name": "unit_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "units.id"
+        },
+        {
+          "name": "check_in",
+          "type": "date"
+        },
+        {
+          "name": "check_out",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "id": "guests",
+      "label": "guests",
+      "tag": "guest",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "account_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "accounts.id"
+        },
+        {
+          "name": "email",
+          "type": "varchar(190)"
+        }
+      ]
+    },
+    {
+      "id": "payments",
+      "label": "payments",
+      "tag": "money",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "reservation_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "reservations.id"
+        },
+        {
+          "name": "provider",
+          "type": "varchar(24)"
+        },
+        {
+          "name": "amount_idr",
+          "type": "bigint"
+        },
+        {
+          "name": "status",
+          "type": "varchar(24)"
+        }
+      ]
+    },
+    {
+      "id": "refunds",
+      "label": "refunds",
+      "tag": "money",
+      "row": 1,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "reservation_id",
+          "type": "bigint"
+        },
+        {
+          "name": "payment_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "payments.id"
+        },
+        {
+          "name": "status",
+          "type": "varchar(24)"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "properties_account_id",
+      "from": "properties",
+      "to": "accounts",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "unit_types_property_id",
+      "from": "unit_types",
+      "to": "properties",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "units_unit_type_id",
+      "from": "units",
+      "to": "unit_types",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "unit_nights_unit_id",
+      "from": "unit_nights",
+      "to": "units",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "unit_nights_reservation_item_id",
+      "from": "unit_nights",
+      "to": "reservation_items",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "reservations_property_id",
+      "from": "reservations",
+      "to": "properties",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "reservations_guest_id",
+      "from": "reservations",
+      "to": "guests",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "reservation_items_reservation_id",
+      "from": "reservation_items",
+      "to": "reservations",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "reservation_items_unit_id",
+      "from": "reservation_items",
+      "to": "units",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "guests_account_id",
+      "from": "guests",
+      "to": "accounts",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "payments_reservation_id",
+      "from": "payments",
+      "to": "reservations",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "refunds_payment_id",
+      "from": "refunds",
+      "to": "payments",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "slate",
+      "title": "Selected columns",
+      "items": [
+        "Keys and a few fields only. The data dictionary in the SRS lists every column."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Separate hotels",
+      "items": [
+        "Each table with hotel data also has account_id and forced row security."
+      ]
+    }
+  ]
+}

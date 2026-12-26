@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Rezervate Hotels, Release 1 system",
+    "locale": "en",
+    "output": "system.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "guest",
+      "type": "external",
+      "label": "Guest",
+      "sublabel": "phone or computer"
+    },
+    {
+      "id": "staff",
+      "type": "external",
+      "label": "Hotel staff",
+      "sublabel": "owner and team"
+    },
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Web app",
+      "sublabel": "Next.js"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "API",
+      "sublabel": "Fastify rules",
+      "href": "book-and-pay.html"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL 16",
+      "sublabel": "rows split by hotel",
+      "href": "database.html"
+    },
+    {
+      "id": "queue",
+      "type": "messagebus",
+      "label": "Job queue",
+      "sublabel": "Redis and BullMQ"
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Worker",
+      "sublabel": "timed jobs"
+    },
+    {
+      "id": "gateway",
+      "type": "external",
+      "label": "Payment gateway",
+      "sublabel": "account of the hotel",
+      "href": "data-and-money.html"
+    },
+    {
+      "id": "files",
+      "type": "cloud",
+      "label": "File storage",
+      "sublabel": "Cloudflare R2"
+    },
+    {
+      "id": "mail",
+      "type": "external",
+      "label": "Email service",
+      "sublabel": "booking messages"
+    },
+    {
+      "id": "sites",
+      "type": "external",
+      "label": "Booking sites",
+      "sublabel": "calendar links"
+    }
+  ],
+  "connections": [
+    {
+      "from": "guest",
+      "to": "web",
+      "label": "book",
+      "variant": "emphasis"
+    },
+    {
+      "from": "staff",
+      "to": "web",
+      "label": "manage"
+    },
+    {
+      "from": "web",
+      "to": "api",
+      "label": "requests",
+      "variant": "emphasis"
+    },
+    {
+      "from": "api",
+      "to": "db",
+      "label": "save",
+      "variant": "emphasis"
+    },
+    {
+      "from": "api",
+      "to": "gateway",
+      "label": "payment link"
+    },
+    {
+      "from": "gateway",
+      "to": "api",
+      "label": "paid message",
+      "variant": "security"
+    },
+    {
+      "from": "api",
+      "to": "files",
+      "label": "photos"
+    },
+    {
+      "from": "api",
+      "to": "queue",
+      "label": "add job",
+      "variant": "dashed"
+    },
+    {
+      "from": "queue",
+      "to": "worker",
+      "label": "take job",
+      "variant": "dashed"
+    },
+    {
+      "from": "worker",
+      "to": "mail",
+      "label": "send"
+    },
+    {
+      "from": "worker",
+      "to": "sites",
+      "label": "sync dates",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Money",
+      "items": [
+        "A guest pays into the account of the hotel.",
+        "Rezervate never receives or holds that money."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Two rules for code",
+      "items": [
+        "No outside call while a database transaction is open.",
+        "A payment message is trusted only after its signature is checked."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "After Release 1",
+      "items": [
+        "Guest chat, direct channel connection, check-in and reports."
+      ]
+    }
+  ]
+}
