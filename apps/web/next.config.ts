@@ -8,8 +8,9 @@ const config: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: root,
   turbopack: { root },
-  transpilePackages: ['@rezervate/i18n'],
+  transpilePackages: ['@rezervate/i18n', '@rezervate/ui'],
   poweredByHeader: false,
+  devIndicators: false,
   // Stops `next dev` from writing its own AGENTS.md. The shared rules are in /AGENTS.md.
   agentRules: false,
   experimental: { agentUpgrade: false },

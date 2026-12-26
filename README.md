@@ -10,9 +10,9 @@ Modules for other business types come later, on the same shared core.
 
 ## Status
 
-We build Section A, the foundation. Steps A.1 and A.2 are in the code: a website, a server and a background worker that start,
-and a database that keeps each business apart.
-The product has no booking features yet.
+We build Section A, the foundation. Steps A.1 to A.4 are in the code: a website, a server and a background worker that start,
+a database that keeps each business apart, encrypted fields, and the parts of the screens.
+The look of the screens waits for approval. The product has no booking features yet.
 
 ## Where to find things
 

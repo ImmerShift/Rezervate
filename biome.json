@@ -1,7 +1,10 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["apps/**", "packages/**", "scripts/**", "*.json", "!**/next-env.d.ts", "!**/*.md"] },
+  "files": {
+    "includes": ["apps/**", "packages/**", "scripts/**", "*.json", "!**/next-env.d.ts", "!**/*.md", "!**/*.svg"]
+  },
+  "css": { "parser": { "tailwindDirectives": true } },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "javascript": { "formatter": { "quoteStyle": "single" } },
   "linter": { "enabled": true, "rules": { "preset": "recommended" } },

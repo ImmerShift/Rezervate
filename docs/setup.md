@@ -31,6 +31,7 @@ Keep SSH keys and passwords in a password manager or in `C:\Users\<you>\.ssh`. N
 7. Run `pnpm check`. All checks must pass.
 8. Run `pnpm dev`.
 9. Open `http://127.0.0.1:3000`. The page says that the website is running.
+   Open `http://localhost:3000/review` to see the parts of the screens. This page does not exist in a live system.
 10. Open `http://127.0.0.1:3001/health`. The answer has `"status":"ok"`.
 11. Open the `Rezervate` folder in Claude Code or your editor.
 

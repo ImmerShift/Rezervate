@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "@rezervate/ui/theme.css";
+
+/* The parts live in packages/ui. Tailwind must read their class names too. */
+@source "../../../../packages/ui/src";

@@ -1,0 +1,107 @@
+/*
+ * Colors, type and shapes of the Rezervate screens, from the Stitch design.
+ * Staff screens use these values (27.6). Guest pages replace the action colors and the font
+ * with the values of the hotel. See theme.ts.
+ */
+
+@font-face {
+  font-family: "Sora";
+  font-style: normal;
+  font-weight: 100 800;
+  /* The text shows before the font is ready (27.6.3). */
+  font-display: swap;
+  src: url("./fonts/sora-latin-wght-normal.woff2") format("woff2");
+}
+
+@theme {
+  --color-*: initial;
+
+  --color-primary: #2a5adb;
+  --color-navy: #0c2475;
+  --color-light-blue: #95c2dc;
+  --color-lime: #c7ff00;
+  --color-white: #ffffff;
+  --color-background: #f1f1f2;
+  --color-surface: #ffffff;
+  --color-ink: #0c2475;
+  --color-muted: #4a567f;
+  --color-outline: #c4dcea;
+  --color-info-soft: #eaf3f9;
+  --color-success: #11704a;
+  --color-success-soft: #e2f4ea;
+  --color-warning: #7a4b00;
+  --color-warning-soft: #fdf0d2;
+  --color-error: #b42318;
+  --color-error-soft: #fce5e3;
+
+  /* The main action color. A hotel replaces these 3 values on its guest pages. */
+  --color-action: #2a5adb;
+  --color-on-action: #ffffff;
+  --color-link: #2a5adb;
+
+  --font-sans: "Sora", ui-sans-serif, system-ui, sans-serif;
+
+  --text-*: initial;
+  --text-small: 12px;
+  --text-small--line-height: 16px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-large: 16px;
+  --text-large--line-height: 24px;
+  --text-section: 18px;
+  --text-section--line-height: 26px;
+  --text-title: 24px;
+  --text-title--line-height: 32px;
+  --text-display: 28px;
+  --text-display--line-height: 36px;
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --shadow-*: initial;
+  /* A shadow is only for a layer above the page: a menu, a dialog or a side panel. */
+  --shadow-floating: 0 8px 24px rgb(12 36 117 / 16%);
+}
+
+@layer base {
+  html {
+    background-color: var(--color-background);
+    color: var(--color-ink);
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+
+  /* Every control shows where the keyboard is. */
+  :focus-visible {
+    outline: 2px solid var(--color-link);
+    outline-offset: 2px;
+  }
+
+  .on-navy :focus-visible {
+    outline-color: var(--color-lime);
+  }
+
+  dialog::backdrop {
+    background: rgb(12 36 117 / 45%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      /* biome-ignore lint/complexity/noImportantStyles: the setting of the person must win. */
+      animation-duration: 0.01ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: the setting of the person must win. */
+      animation-iteration-count: 1 !important;
+      /* biome-ignore lint/complexity/noImportantStyles: the setting of the person must win. */
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
