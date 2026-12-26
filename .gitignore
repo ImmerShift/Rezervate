@@ -24,3 +24,7 @@ CLAUDE.local.md
 *.ai
 *.eps
 *.psd
+
+# Diagram tool and its pages
+.tools/
+docs/diagrams/out/

@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Where guest data and money go",
+    "locale": "en",
+    "output": "data-and-money.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "parentHref": "system.html"
+  },
+  "stages": [
+    {
+      "label": "Guest"
+    },
+    {
+      "label": "Rezervate"
+    },
+    {
+      "label": "Services"
+    },
+    {
+      "label": "Hotel"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "guest",
+      "type": "external",
+      "label": "Guest",
+      "sublabel": "name and contact",
+      "stage": 0,
+      "row": 1
+    },
+    {
+      "id": "app",
+      "type": "backend",
+      "label": "Web and API",
+      "sublabel": "processor",
+      "stage": 1,
+      "row": 1
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Database",
+      "sublabel": "Singapore",
+      "stage": 1,
+      "row": 2
+    },
+    {
+      "id": "gate",
+      "type": "external",
+      "label": "Gateway",
+      "sublabel": "takes payment",
+      "stage": 2,
+      "row": 0
+    },
+    {
+      "id": "mail",
+      "type": "external",
+      "label": "Email",
+      "sublabel": "messages",
+      "stage": 2,
+      "row": 1
+    },
+    {
+      "id": "staff",
+      "type": "frontend",
+      "label": "Staff screens",
+      "sublabel": "data owner",
+      "stage": 3,
+      "row": 1
+    },
+    {
+      "id": "bank",
+      "type": "external",
+      "label": "Hotel account",
+      "sublabel": "guest money",
+      "stage": 3,
+      "row": 0
+    }
+  ],
+  "flows": [
+    {
+      "id": "guest-gate",
+      "from": "guest",
+      "to": "gate",
+      "label": "money, card",
+      "variant": "security"
+    },
+    {
+      "id": "gate-bank",
+      "from": "gate",
+      "to": "bank",
+      "label": "money",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gate-app",
+      "from": "gate",
+      "to": "app",
+      "label": "paid or not",
+      "variant": "default"
+    },
+    {
+      "id": "guest-app",
+      "from": "guest",
+      "to": "app",
+      "label": "details",
+      "variant": "emphasis"
+    },
+    {
+      "id": "app-db",
+      "from": "app",
+      "to": "db",
+      "label": "booking",
+      "variant": "default"
+    },
+    {
+      "id": "app-mail",
+      "from": "app",
+      "to": "mail",
+      "label": "name, email",
+      "variant": "default"
+    },
+    {
+      "id": "app-staff",
+      "from": "app",
+      "to": "staff",
+      "label": "bookings",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Money",
+      "items": [
+        "Guest money goes to the gateway account of the hotel.",
+        "Card numbers are typed on the gateway page only."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Roles",
+      "items": [
+        "The hotel decides how guest data is used.",
+        "Rezervate processes it for the hotel."
+      ]
+    }
+  ]
+}

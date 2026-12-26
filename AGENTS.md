@@ -11,11 +11,24 @@ This file is for Claude Code and for other AI tools. People can read it too.
 
 ## Stack
 
-pnpm and Turborepo. TypeScript 5 in strict mode. Node.js 22.
+pnpm and Turborepo. TypeScript 5 in strict mode. Node.js 24.
 Next.js (App Router) for the website. Fastify, Drizzle and Zod for the server.
 PostgreSQL 16, Redis 7 and BullMQ.
 
 Do not add a different framework without a written decision in `docs/decisions/`.
+
+## Where to go
+
+Open only what your task needs.
+
+| Task | Read first |
+|---|---|
+| Build the next step of Release 1 | `docs/build/README.md` |
+| See how the parts connect | `docs/diagrams/README.md` |
+| Check one requirement | `docs/srs/rezervate-hotels/srs.html`, search the number |
+| Change the database | `.claude/skills/db-change/SKILL.md` |
+| Add a feature | `.claude/skills/add-feature/SKILL.md` |
+| Learn why a choice was made | `docs/decisions/` |
 
 ## Layout
 
@@ -44,7 +57,10 @@ Do not add a different framework without a written decision in `docs/decisions/`
 ## How to work
 
 - Read the requirement in `docs/` before you write code. Put its ID in the commit message.
+- Build 1 build file at a time. Follow its "Before you start" table and `docs/build/CHECKLIST.md`.
+- Never write `pass` in `docs/build/checks/`. The person who runs the tests writes it.
 - Write a test with each change to money, availability or access.
+- If a change alters a drawn flow or table, edit `docs/diagrams/src/` and run `pnpm diagrams`.
 - Run `pnpm check` before you finish.
 - Keep changes small. Open one pull request for one purpose.
 - Do not edit `docs/handover/`. Those files are the original documents.

@@ -1,0 +1,142 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "States of a booking",
+    "locale": "en",
+    "output": "booking-states.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "mainPath": [
+    "hold",
+    "confirmed",
+    "checked_in",
+    "checked_out"
+  ],
+  "states": [
+    {
+      "id": "hold",
+      "type": "start",
+      "label": "Hold",
+      "sublabel": "room kept 45 min"
+    },
+    {
+      "id": "confirmed",
+      "type": "active",
+      "label": "Confirmed",
+      "sublabel": "room is sold"
+    },
+    {
+      "id": "checked_in",
+      "type": "neutral",
+      "label": "Checked in",
+      "sublabel": "after Release 1"
+    },
+    {
+      "id": "checked_out",
+      "type": "success",
+      "label": "Checked out",
+      "sublabel": "after Release 1"
+    },
+    {
+      "id": "expired",
+      "type": "waiting",
+      "label": "Expired",
+      "sublabel": "room released"
+    },
+    {
+      "id": "needs_room",
+      "type": "decision",
+      "label": "Needs a room",
+      "sublabel": "paid too late"
+    },
+    {
+      "id": "cancelled",
+      "type": "failure",
+      "label": "Cancelled",
+      "sublabel": "end"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "hold-confirmed",
+      "from": "hold",
+      "to": "confirmed",
+      "label": "paid in time",
+      "variant": "emphasis"
+    },
+    {
+      "id": "confirmed-checked_in",
+      "from": "confirmed",
+      "to": "checked_in",
+      "label": "arrival"
+    },
+    {
+      "id": "checked_in-checked_out",
+      "from": "checked_in",
+      "to": "checked_out",
+      "label": "departure"
+    },
+    {
+      "id": "hold-expired",
+      "from": "hold",
+      "to": "expired",
+      "label": "no payment"
+    },
+    {
+      "id": "expired-confirmed",
+      "from": "expired",
+      "to": "confirmed",
+      "label": "late, free"
+    },
+    {
+      "id": "expired-needs_room",
+      "from": "expired",
+      "to": "needs_room",
+      "label": "late, taken",
+      "variant": "security"
+    },
+    {
+      "id": "needs_room-confirmed",
+      "from": "needs_room",
+      "to": "confirmed",
+      "label": "staff give room"
+    },
+    {
+      "id": "needs_room-cancelled",
+      "from": "needs_room",
+      "to": "cancelled",
+      "label": "full refund"
+    },
+    {
+      "id": "confirmed-cancelled",
+      "from": "confirmed",
+      "to": "cancelled",
+      "label": "staff cancel"
+    },
+    {
+      "id": "hold-cancelled",
+      "from": "hold",
+      "to": "cancelled",
+      "label": "cancel unpaid"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "slate",
+      "title": "Pay at the hotel",
+      "items": [
+        "A booking with no online payment starts as Confirmed."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Who cancels",
+      "items": [
+        "A guest can cancel an unpaid hold.",
+        "After payment, the guest asks and hotel staff cancel."
+      ]
+    }
+  ]
+}

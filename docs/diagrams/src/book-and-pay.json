@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "A guest books and pays",
+    "locale": "en",
+    "output": "book-and-pay.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "parentHref": "system.html"
+  },
+  "participants": [
+    {
+      "id": "guest",
+      "type": "external",
+      "label": "Guest",
+      "sublabel": "browser"
+    },
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Web app",
+      "sublabel": "Next.js"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "API",
+      "sublabel": "rules"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Database",
+      "sublabel": "night rows"
+    },
+    {
+      "id": "gate",
+      "type": "external",
+      "label": "Gateway",
+      "sublabel": "hotel account"
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Worker",
+      "sublabel": "jobs"
+    }
+  ],
+  "segments": [
+    {
+      "from": 160,
+      "to": 312,
+      "label": "Hold the room"
+    },
+    {
+      "from": 322,
+      "to": 480,
+      "label": "Pay"
+    },
+    {
+      "from": 495,
+      "to": 685,
+      "label": "Confirm"
+    }
+  ],
+  "messages": [
+    {
+      "id": "press",
+      "from": "guest",
+      "to": "web",
+      "y": 190,
+      "label": "press Pay",
+      "variant": "default"
+    },
+    {
+      "id": "create",
+      "from": "web",
+      "to": "api",
+      "y": 225,
+      "label": "new booking",
+      "variant": "emphasis"
+    },
+    {
+      "id": "hold",
+      "from": "api",
+      "to": "db",
+      "y": 260,
+      "label": "hold nights",
+      "variant": "emphasis"
+    },
+    {
+      "id": "commit",
+      "from": "db",
+      "to": "api",
+      "y": 295,
+      "label": "saved",
+      "variant": "return"
+    },
+    {
+      "id": "link",
+      "from": "api",
+      "to": "gate",
+      "y": 340,
+      "label": "ask for payment link",
+      "variant": "default"
+    },
+    {
+      "id": "url",
+      "from": "gate",
+      "to": "api",
+      "y": 375,
+      "label": "payment page",
+      "variant": "return"
+    },
+    {
+      "id": "open",
+      "from": "api",
+      "to": "web",
+      "y": 410,
+      "label": "page address",
+      "variant": "return"
+    },
+    {
+      "id": "pay",
+      "from": "guest",
+      "to": "gate",
+      "y": 450,
+      "label": "pay the hotel",
+      "variant": "emphasis"
+    },
+    {
+      "id": "paid",
+      "from": "gate",
+      "to": "api",
+      "y": 525,
+      "label": "paid message",
+      "variant": "security"
+    },
+    {
+      "id": "confirm",
+      "from": "api",
+      "to": "db",
+      "y": 560,
+      "label": "confirm and receipt",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ok",
+      "from": "api",
+      "to": "gate",
+      "y": 595,
+      "label": "200 in 5 s",
+      "variant": "return"
+    },
+    {
+      "id": "job",
+      "from": "api",
+      "to": "worker",
+      "y": 630,
+      "label": "queue emails",
+      "variant": "dashed"
+    },
+    {
+      "id": "mail",
+      "from": "worker",
+      "to": "guest",
+      "y": 665,
+      "label": "confirmation email",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "No payment",
+      "items": [
+        "The room is held for 45 minutes, then released.",
+        "A payment link lives 30 minutes at most."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Late payment",
+      "items": [
+        "Nights still free: the booking is confirmed.",
+        "Nights taken: staff are alerted and give a room or a full refund."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Safety",
+      "items": [
+        "A wrong signature changes nothing.",
+        "A repeated message records no second payment."
+      ]
+    }
+  ]
+}
