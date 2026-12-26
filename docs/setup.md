@@ -14,7 +14,7 @@ Keep SSH keys and passwords in a password manager or in `C:\Users\<you>\.ssh`. N
 
 ## Steps
 
-1. Install Git, Node.js 22, pnpm and Docker Desktop.
+1. Install Git, Node.js 24, pnpm and Docker Desktop.
 2. Run `git clone https://github.com/ImmerShift/Rezervate.git`.
 3. In the new folder, run `pnpm install`.
 4. Run `pnpm check`.
