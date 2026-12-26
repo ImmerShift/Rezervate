@@ -51,3 +51,4 @@ Read this file before each build file. These rules apply to all code.
 - Each user must be able to select the language of their screens, and the system must keep the choice.
 - The team must be able to add a language with a new translation file and no other code change.
 - A word with no translation must show in English.
+- A staff screen must open in English, the primary language, until the user selects a different language.

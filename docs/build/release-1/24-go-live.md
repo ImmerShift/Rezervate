@@ -29,10 +29,11 @@ These rules apply to each screen of each section.
 - **34.4.11** Each staff screen must pass WCAG 2.2 level AA.
 - **34.4.12** A staff member must be able to use the new booking and calendar screens with a keyboard alone.
 - **34.4.13** Each screen, message, email and PDF must take its words from translation files, not from the code.
-- **34.4.14** Each guest screen and staff screen must be complete in English and Indonesian. (Open item A-128)
+- **34.4.14** Each guest screen and staff screen must be complete in English and Indonesian.
 - **34.4.15** Each user must be able to select the language of their screens, and the system must keep the choice.
 - **34.4.16** The team must be able to add a language with a new translation file and no other code change.
 - **34.4.17** A word with no translation must show in English.
+- **34.4.18** A staff screen must open in English, the primary language, until the user selects a different language.
 
 ## 34.6 Help for hotel staff
 
@@ -121,9 +122,9 @@ A second person runs each test by hand and marks the result. The next build file
 ### T-529
 
 - Set up: A release build and a new translation file with 1 missing word
-- Do: Complete a guest booking and a staff booking in Indonesian, sign in again, then add the file and select it
-- Expect: No English words show in Indonesian. The choice stays. The new language shows, with English for the missing word.
-- Requirements: 34.4.13, 34.4.14, 34.4.15, 34.4.16, 34.4.17
+- Do: Sign in as a new user. Complete a guest booking and a staff booking in Indonesian, sign in again, then add the file and select it
+- Expect: The new user sees English first. No English words show in Indonesian. The choice stays. The new language shows, with English for the missing word.
+- Requirements: 34.4.13, 34.4.14, 34.4.15, 34.4.16, 34.4.17, 34.4.18
 - [ ] Pass
 - [ ] Fail, because:
 
