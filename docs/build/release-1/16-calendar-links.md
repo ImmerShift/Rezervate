@@ -85,7 +85,7 @@ Screen or flow: Booking sites screen with one conflict
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-250
+### T-252
 
 - Set up: A direct connection for one site and a calendar link for a second site
 - Do: Try to add both ways for one site as manager, then as front desk
@@ -94,7 +94,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-262
+### T-264
 
 - Set up: A room with a link and 2 bookings
 - Do: Read the calendar address, then make a new one
@@ -103,7 +103,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-263
+### T-265
 
 - Set up: A link to a private address, a 3 MB file and a good link
 - Do: Sync now
@@ -112,7 +112,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-264
+### T-266
 
 - Set up: A feed that loses 1 event, then 5 of 8, and returns our dates
 - Do: Read 3 times, 10 and 25 minutes apart
@@ -121,7 +121,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-265
+### T-267
 
 - Set up: A link that fails, last good read 2 hours old
 - Do: Fail 3 times, then start a payment
@@ -130,7 +130,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-266
+### T-268
 
 - Set up: A room type with 3 rooms and a type with 1 room
 - Do: Add a Booking.com link to each, then add a second room to the second type
@@ -139,7 +139,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-267
+### T-269
 
 - Set up: One double booking and one failed send
 - Do: Open the screen and resolve one
@@ -148,7 +148,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-268
+### T-270
 
 - Set up: A working connection with 3 future bookings
 - Do: Stop it, then remove a room type on the test server and save the links again
@@ -157,7 +157,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-269
+### T-271
 
 - Set up: Channel service down, then a booking in US dollars
 - Do: Restart the server, wait 40 minutes, send the booking and close a conflict

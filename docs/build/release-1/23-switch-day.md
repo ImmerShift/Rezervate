@@ -76,7 +76,7 @@ Screen or flow: Import page with the check result
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-383
+### T-386
 
 - Set up: The example file, a 30 MB file and a file with card numbers
 - Do: Upload as manager, then as hotel owner
@@ -85,7 +85,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-384
+### T-387
 
 - Set up: 2 rows with a wrong date
 - Do: Match columns and check
@@ -94,7 +94,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-385
+### T-388
 
 - Set up: A booking for a taken night
 - Do: Import
@@ -103,7 +103,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-386
+### T-389
 
 - Set up: The example with payments and no consent
 - Do: Import twice
@@ -112,7 +112,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-531
+### T-535
 
 - Set up: A hotel with 20 future bookings in the old engine
 - Do: Load the template, make 1 test booking and refund it, then go back 1 time

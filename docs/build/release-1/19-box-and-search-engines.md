@@ -132,7 +132,7 @@ Screen or flow: Logo, colors and font of Rezervate
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-468
+### T-471
 
 - Set up: A new account and a link with a wrong date
 - Do: Open the link from an ad, then book
@@ -141,7 +141,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-469
+### T-472
 
 - Set up: A test website in Indonesian
 - Do: Add the code, select dates, search
@@ -150,7 +150,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-470
+### T-473
 
 - Set up: A phone, a keyboard and a blocked script
 - Do: Use the box, measure the code, block it
@@ -159,7 +159,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-472
+### T-475
 
 - Set up: A receipt, a tab and a shared link
 - Do: Look at each
@@ -168,7 +168,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-474
+### T-477
 
 - Set up: A link with a script in the voucher value and a test page with a frame
 - Do: Open the link, load the booking pages in a frame, search 200 times in 1 minute
@@ -177,7 +177,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-476
+### T-479
 
 - Set up: A staff screen with the font file blocked
 - Do: Open the screen and look at the network list, then permit the file
@@ -186,7 +186,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-477
+### T-480
 
 - Set up: Staff and team screens
 - Do: Compare each color with the table and force an error
@@ -195,7 +195,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-478
+### T-481
 
 - Set up: Sign in, side menu, team screen and an invitation email
 - Do: Look at each one and at the browser tab
@@ -204,7 +204,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-482
+### T-485
 
 - Set up: An open hotel with 2 room types
 - Do: Read each page with scripts off, then with a structured data test
@@ -213,7 +213,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-483
+### T-486
 
 - Set up: The same hotel in 2 languages
 - Do: Read sitemap and robots.txt, then close online booking

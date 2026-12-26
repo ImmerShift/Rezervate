@@ -103,7 +103,7 @@ Screen or flow: Messages of one booking
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-397
+### T-400
 
 - Set up: A paid booking, with the send job run 2 times
 - Do: Watch the queue
@@ -112,7 +112,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-398
+### T-401
 
 - Set up: Email provider down, then a wrong WhatsApp number
 - Do: Wait 3 hours and press "Send again"
@@ -121,7 +121,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-399
+### T-402
 
 - Set up: Booking in Indonesian
 - Do: Read M01
@@ -130,7 +130,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-400
+### T-403
 
 - Set up: A text with an unknown field and a sign in link 61 minutes old
 - Do: Save and open
@@ -139,7 +139,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-401
+### T-404
 
 - Set up: Manager, a WhatsApp template not yet approved
 - Do: Change M01, remove the booking number, preview, reset
@@ -148,7 +148,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-402
+### T-405
 
 - Set up: A guest with booking consent only, then STOP
 - Do: Send M15 and a marketing message
@@ -157,7 +157,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-403
+### T-406
 
 - Set up: M26 on, a booking cancelled, a send due at 23:00
 - Do: Run the clock
@@ -166,7 +166,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-405
+### T-408
 
 - Set up: A booking with 4 messages
 - Do: Open it, then run the clock 25 months
@@ -175,7 +175,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-406
+### T-409
 
 - Set up: A sent WhatsApp message
 - Do: Send a signed "delivered" report, then an unsigned "read" report
@@ -184,7 +184,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-407
+### T-410
 
 - Set up: An address that refused an email
 - Do: Send M03, then change the address and send again
@@ -193,7 +193,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-409
+### T-412
 
 - Set up: A marketing message link
 - Do: Press it, then make a payment
@@ -202,7 +202,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-411
+### T-414
 
 - Set up: 1,000 queued messages
 - Do: Run the send job, then read the stop links

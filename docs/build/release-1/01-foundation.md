@@ -79,7 +79,7 @@ Release 1, build file 1 of 24.
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-420
+### T-423
 
 - Set up: Staff of hotel A
 - Do: Read rows and files of hotel B, change the hotel number in a request, query without a hotel
@@ -88,7 +88,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-421
+### T-424
 
 - Set up: A database dump and the code
 - Do: Search for secrets, connect with TLS 1.1, change a key
@@ -97,7 +97,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-431
+### T-434
 
 - Set up: 1,000 encrypted values
 - Do: Add a key, stop the job half way, start it, then remove a key that is in use
@@ -106,7 +106,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-435
+### T-438
 
 - Set up: The first server
 - Do: Look at the set limits, stop the chat desk, watch a payment call
@@ -115,7 +115,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-436
+### T-439
 
 - Set up: Test and production setups
 - Do: Compare them
@@ -124,7 +124,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-437
+### T-440
 
 - Set up: A release with a database change and one with a failing test
 - Do: Release both, then go back
@@ -133,7 +133,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-444
+### T-447
 
 - Set up: A release and a server clock set 40 seconds wrong
 - Do: Release, call the health address, wait

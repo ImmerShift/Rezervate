@@ -19,6 +19,7 @@ Release 1, build file 3 of 24.
 - **34.3.1** In Release 1, a team member must create the hotel account and first owner with a server command.
 - **34.3.2** Before online booking opens, the owner must tick that all bookings from elsewhere block their nights here.
 - **34.3.3** A function of a later release must not show in the menus and screens of Release 1.
+- **34.3.4** Until day closing (11.8) exists, the business date must be the calendar date of the hotel.
 
 ## 7.1 Setup list
 
@@ -352,7 +353,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-419
+### T-422
 
 - Set up: A new account and a new company on the list
 - Do: Open booking, accept, open booking, send data
@@ -361,7 +362,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-430
+### T-433
 
 - Set up: A hotel that accepted version 2
 - Do: Add version 3 with a new company, open booking and the privacy notice
@@ -370,11 +371,20 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-524
+### T-527
 
 - Set up: A new server
 - Do: Create a hotel by command, then open online booking without the tick
 - Expect: The account exists. The system refuses to open without the tick. No later menu shows.
 - Requirements: 34.3.1, 34.3.2, 34.3.3
+- [ ] Pass
+- [ ] Fail, because:
+
+### T-528
+
+- Set up: A hotel with no day closing
+- Do: Open the calendar after midnight at the hotel
+- Expect: The calendar starts on the new date of the hotel.
+- Requirements: 34.3.4
 - [ ] Pass
 - [ ] Fail, because:

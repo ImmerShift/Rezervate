@@ -171,7 +171,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-214
+### T-216
 
 - Set up: A walk-in guest with an email
 - Do: Make a booking with no payment
@@ -180,7 +180,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-215
+### T-217
 
 - Set up: A taken night and a minimum stay of 2
 - Do: Front desk, then manager
@@ -189,7 +189,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-216
+### T-218
 
 - Set up: A phone booking with a 2 hour hold and a phone number only
 - Do: Send the request two times, then wait 2 hours

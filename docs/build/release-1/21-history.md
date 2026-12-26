@@ -56,7 +56,7 @@ Release 1, build file 21 of 24.
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-347
+### T-349
 
 - Set up: Saved figures of 7 days, then 3 new bookings
 - Do: Open future bookings
@@ -65,7 +65,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-490
+### T-493
 
 - Set up: A price change, a key change and a refused change
 - Do: Look at the records
@@ -74,7 +74,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-491
+### T-494
 
 - Set up: The application database account and records of 25 months
 - Do: Try to delete a record, run the job
@@ -83,7 +83,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-493
+### T-496
 
 - Set up: A price change of 2 rooms for 30 nights, a refused change and a wrong password
 - Do: Read the records of the hotel and of one booking
@@ -92,7 +92,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-494
+### T-497
 
 - Set up: A guest whose data the system removes and a user who left
 - Do: Run the two jobs, open the History screen
@@ -101,7 +101,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-497
+### T-500
 
 - Set up: 500,000 records
 - Do: Open the screen 100 times, then use it with a keyboard

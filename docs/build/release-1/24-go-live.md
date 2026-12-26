@@ -83,7 +83,7 @@ Sends a ticket to Rezervate support. Access: Staff: every role. Limit: 5 each ho
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-525
+### T-529
 
 - Set up: A slow request and then a failed request
 - Do: Open the booking list and press Save 2 times
@@ -92,7 +92,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-526
+### T-530
 
 - Set up: A wrong address and a forced fault
 - Do: Open both
@@ -101,7 +101,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-527
+### T-531
 
 - Set up: Phones 320 and 360 pixels wide and 4 browsers
 - Do: Complete a guest booking and a staff booking
@@ -110,7 +110,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-528
+### T-532
 
 - Set up: Release build
 - Do: Run an accessibility tool, then use a keyboard alone
@@ -119,7 +119,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-529
+### T-533
 
 - Set up: A release build and a new translation file with 1 missing word
 - Do: Sign in as a new user. Complete a guest booking and a staff booking in Indonesian, sign in again, then add the file and select it
@@ -128,7 +128,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-530
+### T-534
 
 - Set up: A front desk user, then the mail service switched off
 - Do: Send a ticket, then send 1 more while the service is off

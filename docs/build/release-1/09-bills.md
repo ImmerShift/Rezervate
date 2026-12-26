@@ -166,7 +166,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-226
+### T-228
 
 - Set up: A wrong minibar line
 - Do: Update it in the database, then reverse it as front desk and as accountant
@@ -175,7 +175,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-227
+### T-229
 
 - Set up: Room, 2 extras and 1 online payment
 - Do: Open each part
@@ -184,7 +184,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-236
+### T-238
 
 - Set up: A charge of 0, a quantity of 1,000 and a double press
 - Do: Save each

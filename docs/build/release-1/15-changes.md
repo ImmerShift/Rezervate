@@ -15,7 +15,7 @@ Release 1, build file 15 of 24.
 
 ## 9.3 Move to a different room
 
-- **9.3.1** Owner, manager and front desk must be able to move a booking to a different free room on the same dates.
+- **9.3.1** Owner, manager and front desk must be able to move a booking to a different free room.
 - **9.3.2** The user must be able to move a booking with drag and drop or with a menu on the booking.
 - **9.3.3** The system must move the night rows in one transaction. If one night is taken, it must change nothing.
 - **9.3.4** The system must refuse a room that is too small for the guests.
@@ -26,6 +26,8 @@ Release 1, build file 15 of 24.
 - **9.3.9** A drag must show the new room and dates, and must wait for a press before the system saves.
 - **9.3.10** A press on Cancel or the Escape key must leave the booking as it was.
 - **9.3.11** The system must refuse a change from an old view of a booking and show VERSION_CONFLICT.
+- **9.3.12** A move during a stay must keep all nights before the business date in the old room.
+- **9.3.13** During a drag, the calendar must show which rooms can take the booking, and not by color alone.
 
 Screen or flow: Move a booking to a different room
 
@@ -36,7 +38,7 @@ Screen or flow: Move a booking to a different room
 | 3 | Taken room | Shown and cannot be selected. | 9.3.3 |
 | 4 | Different room type | Asks the user to confirm. | 9.3.6 |
 | 5 | Price note | The sold price does not change. | 9.3.5 |
-| 6 | Move button | Moves all nights or none. | 9.3.3 |
+| 6 | Move button | Moves all later nights or none. | 9.3.3 |
 
 ## 9.4 Change of dates, rooms or guests
 
@@ -151,5 +153,23 @@ A second person runs each test by hand and marks the result. The next build file
 - Do: Save with no change, then add 1 night with a payment link
 - Expect: No record and no M20 for the first. The system adds the night, and the screen says that no link went.
 - Requirements: 9.4.16, 9.4.17
+- [ ] Pass
+- [ ] Fail, because:
+
+### T-213
+
+- Set up: A 4 night stay in GV1 that started 2 days ago
+- Do: Move it to GV2
+- Expect: 2 nights stay in GV1 and 2 nights move to GV2. The total does not change.
+- Requirements: 9.3.12
+- [ ] Pass
+- [ ] Fail, because:
+
+### T-214
+
+- Set up: 3 guests, GV2 free, GV3 partly taken, PS1 for 2 guests
+- Do: Drag the booking, then view the screen in gray scale
+- Expect: Only GV2 has the mark, and the mark is still clear.
+- Requirements: 9.3.13
 - [ ] Pass
 - [ ] Fail, because:
