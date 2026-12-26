@@ -1,0 +1,12 @@
+{
+  "gstack": {
+    "repo": "https://github.com/garrytan/gstack",
+    "commit": "aeb98471d3454a3a6399194d3ea2cbd5d045343c",
+    "skip": ["captain"]
+  },
+  "alireza": {
+    "repo": "https://github.com/alirezarezvani/claude-skills",
+    "commit": "40b19f35dbeb989f87fae219f700cbc7af635a61",
+    "skip": []
+  }
+}
