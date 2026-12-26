@@ -12,7 +12,8 @@ Modules for other business types come later, on the same shared core.
 
 We build Section A, the foundation. Steps A.1 to A.4 are in the code: a website, a server and a background worker that start,
 a database that keeps each business apart, encrypted fields, and the parts of the screens.
-The look of the screens waits for approval. The product has no booking features yet.
+The look of the screens waits for approval, and a person has not yet run the [hand test](docs/testing/section-a.md).
+The product has no booking features yet.
 
 ## Where to find things
 
