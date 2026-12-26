@@ -44,3 +44,24 @@ To stop, press Ctrl+C. Then run `pnpm services:stop`. The data stays on your com
 | `ECONNREFUSED ... 5432` or `6379` | Start Docker Desktop, then run `pnpm services`. |
 | `password authentication failed for user "rezervate_app"` | The database is older than the database users. Run `docker compose -f infra/docker-compose.dev.yml down -v`, which deletes your local test data. Then do step 6 again. |
 | Port 3000 or 3001 in use | Close the program that uses the port, or set `API_PORT` in `.env`. |
+
+## Encryption keys
+
+No field of Section A is encrypted yet. The first one comes with the payment keys of a hotel.
+
+To make a key:
+
+```text
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+Write it in `.env` as `ENCRYPTION_KEYS=1:<key>`. Keep a copy in a password manager.
+If a key is lost, the values that use it cannot be read again.
+
+To change the key:
+
+1. Add the new key with a higher number: `ENCRYPTION_KEYS=1:<old key>,2:<new key>`. Restart the programs.
+2. Run `pnpm db:change-key` with `DATABASE_ADMIN_URL` set to the database administrator, for this run only.
+3. When the report shows 0 values for key 1, remove key 1.
+
+If the run stops, run it again. It continues where it stopped.
