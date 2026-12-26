@@ -1,0 +1,2 @@
+# A skill is named "coverage". The root rule for test reports must not hide it.
+!coverage/
