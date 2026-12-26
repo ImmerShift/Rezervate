@@ -1,6 +1,18 @@
 # 20 Files, web protection and data failures
 
-Release 1, build file 20 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-24.md`.
+Release 1, build file 20 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-24.md` |
+| Read for tables | `docs/build/reference/section-24-data.md` |
+| Read for requests | `docs/build/reference/section-24-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/20-data-safety.md` with `pass` on line 1. |
 
 ## 24.4 Files and card data
 
@@ -19,7 +31,7 @@ Release 1, build file 20 of 23. Give the AI this file, `../CHECKLIST.md` and `..
 - **24.5.2** Only the booking box pages must permit a frame on a different website.
 - **24.5.3** The server must refuse a change request that does not come from its own pages or a signed sender.
 - **24.5.4** The server must examine each input against its rules and refuse unknown fields.
-- **24.5.5** The server must examine the signature of each message from DOKU, the channel service, LibreDesk and Meta before it reads the content.
+- **24.5.5** The server must examine the signature of each message from a payment gateway, the channel service, LibreDesk and Meta before it reads the content.
 - **24.5.6** The server must refuse a signed message with a time that is more than 5 minutes old.
 - **24.5.7** The server must connect to an address that a hotel typed only with HTTPS and only on the public internet.
 - **24.5.8** In each CSV file, a cell that starts with =, +, - or @ must get a quote mark before it.
@@ -95,7 +107,7 @@ Screen or flow: Team screen for a data failure
 
 | Company | Data it gets | Reason |
 |---|---|---|
-| DOKU | Name, email, phone and amount | Payment |
+| Payment gateway of the hotel | Name, email, phone and amount | Payment |
 | Channel service | Booking data, guest name and contact | Booking sites |
 | Meta (WhatsApp) | Phone number and message | Messages |
 | Email service | Email address and message | Messages |
@@ -127,7 +139,7 @@ The server is in Singapore, and some companies of 24.9 are outside Indonesia. Ar
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-420
+### T-422
 
 - Set up: An ID photo, a renamed program file and a chat with a card number
 - Do: Open the link after 6 minutes, upload, send
@@ -136,7 +148,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-421
+### T-423
 
 - Set up: A form on a different website, a wrong signature and an old message
 - Do: Send each
@@ -145,7 +157,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-422
+### T-424
 
 - Set up: A calendar link to an internal address, a guest name "=1+1" and 100 sign ins
 - Do: Save, export, send
@@ -154,7 +166,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-423
+### T-425
 
 - Set up: A check-in with ID and a sign in
 - Do: View the ID, read the logs, run the clock 31 days
@@ -163,7 +175,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-424
+### T-426
 
 - Set up: Records past each limit, one bill 9 years old
 - Do: Run the jobs, then block one job
@@ -172,7 +184,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-425
+### T-427
 
 - Set up: 25 failed sign ins and a test failure
 - Do: Record the failure, end sessions
@@ -181,7 +193,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-426
+### T-428
 
 - Set up: The list of companies and a chat with an ID photo
 - Do: Look at the calls sent and the contracts
@@ -190,7 +202,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-427
+### T-429
 
 - Set up: A build with a test key and a package with a critical fault
 - Do: Build and open the website
@@ -199,7 +211,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-430
+### T-432
 
 - Set up: A renamed program file and a PDF file
 - Do: Upload, download, view an ID, open History
@@ -208,7 +220,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-431
+### T-433
 
 - Set up: An old ID photo and a file storage that fails
 - Do: Run the job, repair the storage, run again, restore a backup
@@ -217,7 +229,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-432
+### T-434
 
 - Set up: A recorded failure with no actions
 - Do: Open the team screen after 3 hours, close the case

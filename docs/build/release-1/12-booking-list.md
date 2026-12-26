@@ -1,6 +1,18 @@
 # 12 Booking list, alerts and one booking
 
-Release 1, build file 12 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-08.md`.
+Release 1, build file 12 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-08.md` |
+| Read for tables | `docs/build/reference/section-08-data.md` |
+| Read for requests | `docs/build/reference/section-08-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/12-booking-list.md` with `pass` on line 1. |
 
 ## 8.1 Booking list
 
@@ -15,6 +27,9 @@ Release 1, build file 12 of 23. Give the AI this file, `../CHECKLIST.md` and `..
 - **8.1.9** The list must show the latest arrival date first, and staff must be able to sort by arrival date or booking date.
 - **8.1.10** If no booking matches, the list must show "No booking matches." and a button that clears the filters.
 - **8.1.11** An export must have at most 10,000 rows, and the system must ask the user to select a shorter range.
+- **8.1.12** Owner, manager and accountant must see the money received and refunded for each day and each month.
+- **8.1.13** The money view must split each total into online, bank transfer, cash and card machine.
+- **8.1.14** The CSV export must hold the total, amount paid, balance, payment way and payment date of each booking.
 
 Screen or flow: Booking list on a computer and on a phone
 
@@ -132,7 +147,7 @@ Screen or flow: One booking on a computer
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-174
+### T-175
 
 - Set up: 30 bookings
 - Do: Search "Ana", filter Confirmed by arrival date, then open on a phone
@@ -141,7 +156,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-175
+### T-176
 
 - Set up: A guest name "=SUM(A1)"
 - Do: Export as owner, then as front desk
@@ -150,7 +165,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-176
+### T-177
 
 - Set up: 1 cancel request and 1 amount alert
 - Do: Wait 60 seconds, answer declined and close the other
@@ -159,7 +174,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-177
+### T-178
 
 - Set up: 2 staff open the booking
 - Do: Both change the arrival time
@@ -168,7 +183,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-178
+### T-179
 
 - Set up: Booking with check-in
 - Do: Send confirmation, make a new link, mark "do not book" without a reason, open ID data
@@ -177,7 +192,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-185
+### T-186
 
 - Set up: 30 bookings, then 10,001 bookings
 - Do: Open the list, sort by booking date, search "zzz", then export all
@@ -186,7 +201,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-186
+### T-187
 
 - Set up: A cancel request
 - Do: Run the money check two times, answer the request and close a second alert with a note
@@ -195,7 +210,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-187
+### T-188
 
 - Set up: A booking with a wrong email
 - Do: Change the email address
@@ -204,7 +219,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-192
+### T-193
 
 - Set up: An unpaid room hold in Indonesian with a phone number
 - Do: Press the WhatsApp button
@@ -213,11 +228,20 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-193
+### T-194
 
 - Set up: A booking with an email address only
 - Do: Press the WhatsApp button
 - Expect: Nothing opens and the page says that there is no number.
 - Requirements: 8.3.15
+- [ ] Pass
+- [ ] Fail, because:
+
+### T-195
+
+- Set up: 2 online payments, 1 cash payment and 1 refund on 2 days
+- Do: Open the money view and export the list
+- Expect: The day and month totals equal the records. The file holds these values for each booking.
+- Requirements: 8.1.12, 8.1.13, 8.1.14
 - [ ] Pass
 - [ ] Fail, because:

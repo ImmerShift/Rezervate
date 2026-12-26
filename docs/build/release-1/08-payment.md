@@ -1,17 +1,33 @@
-# 08 Payment keys and payment
+# 08 Payment gateway and payment
 
-Release 1, build file 8 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-03.md`, `../reference/section-07.md`.
+Release 1, build file 8 of 24.
 
-## 7.4 Payment keys
+## Before you start
 
-- **7.4.1** Only an owner with a new second factor code must be able to save the DOKU keys.
-- **7.4.2** The system must store the DOKU secret encrypted and must show only its last 4 characters.
-- **7.4.3** An owner must be able to test the saved keys with DOKU.
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-03.md`, `docs/build/reference/section-07.md` |
+| Read for tables | `docs/build/reference/section-03-data.md`, `docs/build/reference/section-07-data.md` |
+| Read for requests | `docs/build/reference/section-03-requests.md`, `docs/build/reference/section-07-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/08-payment.md` with `pass` on line 1. |
+
+## 7.4 Payment gateway
+
+- **7.4.1** Only an owner with a new second factor code must be able to save the keys of the payment gateway.
+- **7.4.2** The system must store each gateway key encrypted and must show only its last 4 characters.
+- **7.4.3** An owner must be able to test the saved keys with the payment gateway.
 - **7.4.4** After a change of the keys, the system must email each owner.
 - **7.4.5** While the keys are test keys, each page of the hotel must show a test banner.
-- **7.4.6** Each business must use its own DOKU account, so that guest money goes to the hotel. (Open item A-18)
-- **7.4.7** Each business must have its own address for DOKU payment messages.
-- **7.4.8** Logs and change records must not hold the DOKU secret.
+- **7.4.6** Each business must use its own account at its payment gateway, so that guest money goes to the hotel. (Open item A-18)
+- **7.4.7** Each business must have its own address for the payment messages of each gateway.
+- **7.4.8** Logs and change records must not hold a gateway key.
+- **7.4.9** An owner must be able to choose the payment gateway of the business from the list of Rezervate. (Open item A-112)
+- **7.4.10** Rezervate must never hold, receive or send the money of a guest.
+- **7.4.11** The payment tab must show the key fields that the chosen gateway needs.
+- **7.4.12** A gateway on the list must give a payment page, a signed payment message, a status request and a test mode.
 
 Screen or flow: Settings, payment tab
 
@@ -20,10 +36,20 @@ Screen or flow: Settings, payment tab
 | 1 | Test banner | Shown while the keys are test keys. | 7.4.5 |
 | 2 | Secret | Only the last 4 characters. | 7.4.2 |
 | 3 | Second factor code | Required to save the keys. | 7.4.1 |
-| 4 | Test keys button | Asks the payment company to accept the keys. | 7.4.3 |
+| 4 | Test keys button | Asks the payment gateway to accept the keys. | 7.4.3 |
 | 5 | Answer | The result of the last test. | 7.4.3 |
 | 6 | Address for payment messages | Own address for each business. | 7.4.7 |
-| 7 | Payment company | DOKU or Xendit. | 7.6.1 |
+| 7 | Payment gateway | Chosen from the list. | 7.4.9 |
+
+## 7.6 Payment messages and a change of gateway
+
+These rules apply to each gateway of the list. Rezervate builds the connection of a gateway 1 time. A new gateway is 1 new build file.
+
+- **7.6.1** The system must refuse a payment message whose signature or token is wrong for its gateway.
+- **7.6.2** The system must compare the invoice number and amount of each payment message with its record before it records money.
+- **7.6.3** A repeated payment message must not record a second payment.
+- **7.6.4** After a change of gateway, an open payment link must stay with the gateway that made it.
+- **7.6.5** The payment rules of 3.5 and 4.3 must apply to each gateway.
 
 ## 3.5 Payment
 
@@ -31,19 +57,19 @@ This section starts after the room hold exists, and it ends when the booking is 
 
 #### Payment link
 
-- **3.5.1** After the database transaction ends, the system must ask DOKU for a payment link for the amount due today.
-- **3.5.2** The system must not call DOKU while a database transaction is open.
+- **3.5.1** After the database transaction ends, the system must ask the payment gateway for a payment link for the amount due today.
+- **3.5.2** The system must not call the payment gateway while a database transaction is open.
 - **3.5.3** A payment link must end after 30 minutes or when the room hold ends, whichever is first.
 - **3.5.4** If less than 2 minutes remain on the room hold, the system must not make a payment link.
-- **3.5.5** If DOKU returns an error or does not answer in 10 seconds, the system must keep the room hold and show this message: "The payment page is not available. We reserve your room until {time}. Try again."
+- **3.5.5** If the gateway fails or does not answer in 10 seconds, the system must keep the hold and show this message: "The payment page is not available. We reserve your room until {time}. Try again."
 - **3.5.6** The guest must be able to ask for a new payment link while the room hold is active. The limit is 5 links for one payment part.
 - **3.5.7** When the system makes a new payment link, it must mark the earlier open link for the same part as superseded.
-- **3.5.8** The system must not receive, save or log card numbers. The guest types card data only on the DOKU page.
+- **3.5.8** The system must not receive, save or log card numbers. The guest types card data only on the payment gateway page.
 
 #### Payment message
 
 - **3.5.9** The system must refuse a payment message with a wrong signature or a time error of more than 300 seconds. It answers 401 and changes no data.
-- **3.5.10** The system must answer a correct payment message within 5 seconds. If the database fails, it must answer 500, so that DOKU sends the message again.
+- **3.5.10** The system must answer a correct payment message within 5 seconds. If the database fails, it must answer 500, so that the payment gateway sends the message again.
 - **3.5.11** If a payment message repeats for a payment that is already paid, the system must change nothing.
 - **3.5.12** If the paid amount is different from the requested amount, the system must not mark the payment as paid. It must alert the hotel.
 - **3.5.13** When a correct payment arrives before the room hold expires, the system must set the booking to Confirmed.
@@ -58,7 +84,7 @@ This section starts after the room hold exists, and it ends when the booking is 
 - **3.5.19** When the system releases a room, it must return the voucher use and close the open payment links.
 - **3.5.20** The guest must be able to cancel an unpaid room hold from the booking page, and the system must then release the room.
 - **3.5.21** If a room hold is more than 3 minutes old and not paid, the system must send one email with the payment link.
-- **3.5.22** If a payment link ends without a payment message, the system must ask DOKU for the status 5 minutes, 30 minutes and 6 hours later.
+- **3.5.22** If a payment link ends with no message, the system must ask the gateway for the status after 5 and 30 minutes and 6 hours.
 
 #### Result page
 
@@ -93,7 +119,7 @@ A second person runs each test by hand and marks the result. The next build file
 
 ### T-37
 
-- Set up: DOKU does not answer
+- Set up: The payment gateway does not answer
 - Do: Press Pay
 - Expect: The message shows and the hold stays.
 - Requirements: 3.5.5
@@ -194,7 +220,7 @@ A second person runs each test by hand and marks the result. The next build file
 
 - Set up: Room hold without payment
 - Do: Wait
-- Expect: M02 after 3 minutes. The system asks DOKU for the status at 10:35, 11:00 and 16:30 for a hold that starts at 10:00.
+- Expect: M02 after 3 minutes. The system asks the payment gateway for the status at 10:35, 11:00 and 16:30 for a hold that starts at 10:00.
 - Requirements: 3.5.21, 3.5.22
 - [ ] Pass
 - [ ] Fail, because:
@@ -202,7 +228,7 @@ A second person runs each test by hand and marks the result. The next build file
 ### T-49
 
 - Set up: Paid test booking
-- Do: Return from DOKU, then open the booking address without the token
+- Do: Return from the payment gateway, then open the booking address without the token
 - Expect: Result shows number, amounts, receipt and a***@example.com. No access without the token.
 - Requirements: 3.5.23, 3.5.24, 3.5.25, 3.5.27
 - [ ] Pass
@@ -226,11 +252,38 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-168
+### T-169
 
-- Set up: New DOKU keys
+- Set up: New gateway keys
 - Do: Save them and search the logs and the change records
-- Expect: No secret.
+- Expect: No key.
 - Requirements: 7.4.8
+- [ ] Pass
+- [ ] Fail, because:
+
+### T-172
+
+- Set up: An owner and a gateway in test mode
+- Do: Choose the gateway, save its keys and take 1 test payment
+- Expect: The tab shows the key fields. The money goes to the account of the hotel.
+- Requirements: 7.4.9, 7.4.11, 7.4.10, 7.4.12
+- [ ] Pass
+- [ ] Fail, because:
+
+### T-173
+
+- Set up: A test account of a gateway
+- Do: Send a message with a wrong token, a wrong amount and the same correct message 2 times
+- Expect: The system refuses the first, records no money for the second and records 1 payment for the third.
+- Requirements: 7.6.1, 7.6.2, 7.6.3
+- [ ] Pass
+- [ ] Fail, because:
+
+### T-174
+
+- Set up: An open link of one gateway, then a change to a second gateway
+- Do: Pay the old link, then make a new booking
+- Expect: The first gateway records the old payment. The second gateway records the new one.
+- Requirements: 7.6.4, 7.6.5
 - [ ] Pass
 - [ ] Fail, because:

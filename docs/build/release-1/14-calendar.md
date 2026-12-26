@@ -1,6 +1,17 @@
 # 14 Calendar and staff bookings
 
-Release 1, build file 14 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-09.md`, `../reference/section-10.md`.
+Release 1, build file 14 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-09.md`, `docs/build/reference/section-10.md` |
+| Read for requests | `docs/build/reference/section-09-requests.md`, `docs/build/reference/section-10-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/14-calendar.md` with `pass` on line 1. |
 
 ## 9.1 Calendar view
 
@@ -88,7 +99,7 @@ Screen or flow: New booking made by staff
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-194
+### T-196
 
 - Set up: 4 rooms, 6 bookings, 2 on one day in GV1
 - Do: Open the calendar, choose 30 days, go to next week
@@ -97,7 +108,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-195
+### T-197
 
 - Set up: 1 hold, 1 booking, 1 stay, 1 closed range
 - Do: Look in gray scale, point at a bar, press it
@@ -106,7 +117,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-196
+### T-198
 
 - Set up: 1 pooled booking without a room, 1 dirty room
 - Do: Compare with the guest search
@@ -115,7 +126,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-197
+### T-199
 
 - Set up: 2 users, 1 limited to 2 rooms
 - Do: The first user closes a date
@@ -124,7 +135,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-198
+### T-200
 
 - Set up: 40 rooms, 60 days of sample data, 1 phone
 - Do: Load on both
@@ -133,7 +144,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-199
+### T-201
 
 - Set up: Free nights on GV2
 - Do: Select 3 nights, then select a past date
@@ -142,7 +153,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-207
+### T-209
 
 - Set up: A 40 night stay, a booking of 2 rooms and a new hotel
 - Do: Open the calendar for each
@@ -151,7 +162,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-208
+### T-210
 
 - Set up: A calendar on screen with the network off
 - Do: Wait, then use only the keyboard
@@ -160,7 +171,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-212
+### T-214
 
 - Set up: A walk-in guest with an email
 - Do: Make a booking with no payment
@@ -169,7 +180,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-213
+### T-215
 
 - Set up: A taken night and a minimum stay of 2
 - Do: Front desk, then manager
@@ -178,7 +189,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-214
+### T-216
 
 - Set up: A phone booking with a 2 hour hold and a phone number only
 - Do: Send the request two times, then wait 2 hours

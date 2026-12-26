@@ -1,6 +1,17 @@
 # 15 Room moves and date changes
 
-Release 1, build file 15 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-09.md`.
+Release 1, build file 15 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-09.md` |
+| Read for requests | `docs/build/reference/section-09-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/15-changes.md` with `pass` on line 1. |
 
 ## 9.3 Move to a different room
 
@@ -62,7 +73,7 @@ Screen or flow: Change the dates of a booking
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-200
+### T-202
 
 - Set up: Booking in GV1, GV2 free, GV3 partly taken
 - Do: Drag to GV2, then use the menu to GV3
@@ -71,7 +82,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-201
+### T-203
 
 - Set up: 3 guests, PS1 for 2 guests, 1 booking without a room
 - Do: Move to PS1, then set a room number
@@ -80,7 +91,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-202
+### T-204
 
 - Set up: Checked in guest in GV1
 - Do: Move to GV3
@@ -89,7 +100,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-203
+### T-205
 
 - Set up: 2 night booking, price rise after booking
 - Do: Add 1 night
@@ -98,7 +109,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-204
+### T-206
 
 - Set up: A minimum stay of 3 and one night taken
 - Do: Front desk, then manager, shortens or moves
@@ -107,7 +118,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-205
+### T-207
 
 - Set up: Paid booking, free cancel until 26 February
 - Do: Remove 1 night, then move arrival later
@@ -116,7 +127,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-206
+### T-208
 
 - Set up: Stay that started 2 days ago
 - Do: Change the first night
@@ -125,7 +136,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-209
+### T-211
 
 - Set up: 2 users on one booking
 - Do: Drag and press Escape, then save the older view after the other user saved
@@ -134,9 +145,9 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-210
+### T-212
 
-- Set up: A booking and DOKU switched off
+- Set up: A booking and the payment gateway switched off
 - Do: Save with no change, then add 1 night with a payment link
 - Expect: No record and no M20 for the first. The system adds the night, and the screen says that no link went.
 - Requirements: 9.4.16, 9.4.17

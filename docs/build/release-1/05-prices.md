@@ -1,6 +1,18 @@
 # 05 Prices, rate plans, extras and vouchers
 
-Release 1, build file 5 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-03.md`, `../reference/section-06.md`.
+Release 1, build file 5 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-03.md`, `docs/build/reference/section-06.md` |
+| Read for tables | `docs/build/reference/section-03-data.md`, `docs/build/reference/section-06-data.md` |
+| Read for requests | `docs/build/reference/section-03-requests.md`, `docs/build/reference/section-06-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/05-prices.md` with `pass` on line 1. |
 
 ## 6.4 Prices for dates
 

@@ -1,4 +1,4 @@
-# Section 29 History of changes: data, requests and messages
+# Section 29 History of changes: screens, messages, errors and timed jobs
 
 Build only what the requirements of your build file need. Some rows belong to a later release.
 
@@ -36,91 +36,9 @@ Screen or flow: History of one booking
 
 ## 29.5 Data
 
-#### `activity_logs`
-
-| Column | Type | Empty permitted | Default | Database rule | Meaning |
-|---|---|---|---|---|---|
-| `id` | BIGINT | no | automatic number | primary key | Record number. |
-| `account_id` | BIGINT | no |  | points to accounts | Hotel business that owns the record. |
-| `actor_user_id` | BIGINT | yes |  | points to users | Staff member, if a staff member did it. |
-| `actor_type` | VARCHAR(24) | no | 'staff' |  | staff, guest, system, assistant or team. |
-| `action` | VARCHAR(80) | no |  |  | What was done. |
-| `subject_type` | VARCHAR(64) | no |  |  | Kind of record. |
-| `subject_id` | BIGINT | yes |  |  | Number of the record. |
-| `metadata_redacted` | JSONB | no | '{}'::jsonb |  | Old and new values without secrets. |
-| `ip_address` | INET | yes |  |  | Internet address. |
-| `created_at` | TIMESTAMPTZ | no | NOW() |  | Time when the system made the record. |
-| `property_id` | BIGINT | yes |  | new column | Hotel, if the record is about one hotel. |
-| `reservation_id` | BIGINT | yes |  | new column | Booking, if the record is about one booking. |
-
 The table activity_logs is in the base schema. The columns property_id and reservation_id are new. The old and new values are in the column metadata_redacted.
 
 ## 29.6 Interfaces
-
-#### X01 `GET /admin/history`
-
-Lists history records. Access: Staff: owner, manager, accountant. Limit: 120 each minute for one session.
-
-| Input | Where | Type | Required | Rule |
-|---|---|---|---|---|
-| `property_id` | query | integer | Y | Hotel of the user. |
-| `from` | query | date | N | Default 7 days ago. |
-| `to` | query | date | N | Default today. |
-| `person` | query | integer | N | User. |
-| `group` | query | string | N | bookings, money, setup, people, data or team. |
-| `booking_code` | query | string | N | One booking. |
-| `page` | query | integer | N | 50 records each. |
-
-| Output | Type | Meaning |
-|---|---|---|
-| `records` | list | Time, person, sentence, old and new values. |
-
-- Errors: FORBIDDEN
-
-- Reads: activity_logs, users
-
-- Writes: none
-
-#### X02 `GET /admin/bookings/{id}/history`
-
-Lists the records of one booking. Access: Staff: owner, manager, front desk. Limit: 120 each minute for one session.
-
-| Input | Where | Type | Required | Rule |
-|---|---|---|---|---|
-| `id` | path | integer | Y | Number of the row. |
-
-| Output | Type | Meaning |
-|---|---|---|
-| `records` | list | Time, person, sentence. |
-
-- Errors: FORBIDDEN, NOT_FOUND
-
-- Reads: activity_logs, users
-
-- Writes: none
-
-#### X03 `GET /admin/history.csv`
-
-Gives the filtered list as a file. Access: Staff: owner. Limit: 10 each minute for one session.
-
-| Input | Where | Type | Required | Rule |
-|---|---|---|---|---|
-| `property_id` | query | integer | Y | Hotel of the user. |
-| `from` | query | date | Y | First date. |
-| `to` | query | date | Y | At most 12 months later. |
-| `person` | query | integer | N | User. |
-| `group` | query | string | N | As X01. |
-| `booking_code` | query | string | N | One booking. |
-
-| Output | Type | Meaning |
-|---|---|---|
-| `file` | csv | Records. |
-
-- Errors: HISTORY_TOO_LARGE, FORBIDDEN
-
-- Reads: activity_logs, users
-
-- Writes: activity_logs
 
 #### Timed jobs
 

@@ -1,6 +1,18 @@
 # 22 Backups, monitoring, jobs and failures
 
-Release 1, build file 22 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-25.md`.
+Release 1, build file 22 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-25.md` |
+| Read for tables | `docs/build/reference/section-25-data.md` |
+| Read for requests | `docs/build/reference/section-25-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/22-operation.md` with `pass` on line 1. |
 
 ## 25.4 Backups and restore
 
@@ -11,7 +23,7 @@ Release 1, build file 22 of 23. Give the AI this file, `../CHECKLIST.md` and `..
 - **25.4.5** Each week, the system must restore the latest backup to an empty database and compare row counts and bill totals.
 - **25.4.6** A restore must lose at most 15 minutes of data.
 - **25.4.7** The team must be able to restore the service on a new server in 30 minutes. (Open item A-68)
-- **25.4.8** After a restore, the system must ask DOKU and the channel service for payments and bookings that arrived after the copy time.
+- **25.4.8** After a restore, the system must ask the payment gateway and the channel service for payments and bookings that arrived after the copy time.
 - **25.4.9** The team must write the restore steps and practice them each 3 months.
 
 ## 25.5 Monitoring and alerts
@@ -77,7 +89,7 @@ The table lists each timed job of all sections. Jobs with a hotel time use the t
 | Section | Job | Frequency | Work |
 |---|---|---|---|
 | 3 | Release rooms | Every 60 seconds | Sets each expired room hold to expired, deletes its night rows, returns the voucher use and closes its payment links. It does not release a booking whose payment is already paid. |
-| 3 | Payment status | 5 minutes, 30 minutes and 6 hours after a link ends | Asks DOKU for the status. A paid result runs the same work as a payment message. |
+| 3 | Payment status | 5 minutes, 30 minutes and 6 hours after a link ends | Asks the payment gateway for the status. A paid result runs the same work as a payment message. |
 | 3 | Payment reminder | Every 60 seconds | Sends M02 one time for a room hold that is more than 3 minutes old and not paid. |
 | 3 | Old data | Each day at 03:00 hotel time | Deletes request keys after 24 hours, search records after 24 months and saved cart links after 7 days. |
 | 4 | Balance reminder | Each hour | Sends M15 for parts due today or in 3 days, when the hotel time is 09:00. It records the time, so that one part gets each reminder one time. |
@@ -175,7 +187,7 @@ Screen or flow: Staff screen during a failure
 | Worker | Search and booking work | Messages wait | Runs late jobs when the worker is back |
 | Chat desk | The chat button shows the contacts of the hotel | A notice that the chat desk is down | Alerts the team |
 | File storage | Photos do not show. ID upload asks to try later. | Files do not open | Keeps all booking data |
-| DOKU | The payment page is not available message of 3.7 | Staff cannot make payment links | Keeps the room hold |
+| Payment gateway | The payment page is not available message of 3.7 | Staff cannot make payment links | Keeps the room hold |
 | Channel service | No change | Notice on the booking site screen | Tries again and alerts |
 | Email service | The confirmation shows on the page | The message waits | Tries again, and uses WhatsApp when permitted |
 | Meta (WhatsApp) | Gets email | The message shows the change to email | Tries again |
@@ -196,7 +208,7 @@ Screen or flow: Staff screen during a failure
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-436
+### T-438
 
 - Set up: 40 days of backups
 - Do: Look at the storage and run the weekly job
@@ -205,16 +217,16 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-437
+### T-439
 
 - Set up: A lost server at 14:00 with a payment at 13:55
 - Do: Restore on a new server
-- Expect: Up within 30 minutes, at most 15 minutes lost. The payment returns from DOKU. The steps are written.
+- Expect: Up within 30 minutes, at most 15 minutes lost. The payment returns from the payment gateway. The steps are written.
 - Requirements: 25.4.6, 25.4.7, 25.4.8, 25.4.9
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-438
+### T-440
 
 - Set up: Stop the API and fill the disk
 - Do: Wait
@@ -223,7 +235,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-439
+### T-441
 
 - Set up: The load test
 - Do: Run it
@@ -232,7 +244,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-440
+### T-442
 
 - Set up: The server is off from 10:55 to 11:05
 - Do: Start it
@@ -241,7 +253,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-441
+### T-443
 
 - Set up: A level 1 failure in the night
 - Do: Run the drill
@@ -250,7 +262,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-442
+### T-444
 
 - Set up: A release and a server clock set 40 seconds wrong
 - Do: Release, call the health address, wait
@@ -259,7 +271,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-443
+### T-445
 
 - Set up: A job with a calendar link that fails
 - Do: Wait for the retries, then press Run again
@@ -268,7 +280,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-444
+### T-446
 
 - Set up: Stop each part one at a time, with a level 2 notice open
 - Do: Use the booking page and the staff screens
@@ -277,7 +289,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-445
+### T-447
 
 - Set up: 20 messages wait and Redis stops
 - Do: Start Redis again
@@ -286,7 +298,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-446
+### T-448
 
 - Set up: The live server
 - Do: Scan it from outside, sign in without a key, read the update record
@@ -295,7 +307,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-447
+### T-449
 
 - Set up: An AI budget of 100 with a hard limit
 - Do: Record costs of 80, then 100, then 1 very high day
@@ -304,7 +316,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-448
+### T-450
 
 - Set up: A release with a fault on the cart page
 - Do: Open the page 50 times with a name in the form
@@ -313,7 +325,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-449
+### T-451
 
 - Set up: A delay on the room search
 - Do: Run searches for 15 minutes

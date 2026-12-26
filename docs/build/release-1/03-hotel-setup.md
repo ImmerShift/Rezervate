@@ -1,6 +1,18 @@
 # 03 Hotel setup
 
-Release 1, build file 3 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-07.md`, `../reference/section-24.md`, `../reference/section-34.md`.
+Release 1, build file 3 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-07.md`, `docs/build/reference/section-24.md`, `docs/build/reference/section-34.md` |
+| Read for tables | `docs/build/reference/section-07-data.md`, `docs/build/reference/section-24-data.md` |
+| Read for requests | `docs/build/reference/section-07-requests.md`, `docs/build/reference/section-24-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/03-hotel-setup.md` with `pass` on line 1. |
 
 ## 34.3 Setup rules of Release 1
 
@@ -130,6 +142,10 @@ Screen or flow: Settings, tax tab
 - **7.5.10** If the hotel has no logo, the booking page must show the hotel name as text.
 - **7.5.11** If the owner did not select a color, the booking page must use the standard color.
 - **7.5.12** The look form must show the booking page header and button with the new values before the owner saves.
+- **7.5.13** An owner must be able to write the booking terms and the refund policy, or use the standard texts.
+- **7.5.14** An owner must enter the email address and phone number of the hotel before online booking opens.
+- **7.5.15** Each guest page must link to the booking terms, refund policy, privacy notice and hotel contact.
+- **7.5.16** The system must keep each version of these texts and save with each booking the versions that the guest saw.
 
 Screen or flow: Settings, look tab
 
@@ -275,6 +291,15 @@ A second person runs each test by hand and marks the result. The next build file
 
 ### T-164
 
+- Set up: A hotel with no own texts
+- Do: Open online booking without a support contact, then add it and book
+- Expect: The system refuses the first. Each guest page links to the 4 items. The booking keeps the text versions.
+- Requirements: 7.5.13, 7.5.14, 7.5.15, 7.5.16
+- [ ] Pass
+- [ ] Fail, because:
+
+### T-165
+
 - Set up: A new hotel
 - Do: Open the profile, turn on tips, then open the guest guide
 - Expect: Each setting shows its start value. The tip button shows after the change.
@@ -282,7 +307,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-165
+### T-166
 
 - Set up: A hotel with an open booking page and 1 booking
 - Do: Close online booking, open the booking page and the booking link
@@ -291,7 +316,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-166
+### T-167
 
 - Set up: Owner of 2 hotels
 - Do: Change the hotel on the rooms screen
@@ -300,7 +325,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-167
+### T-168
 
 - Set up: A settings form
 - Do: Save a departure time of 16:00, then save a new name
@@ -309,7 +334,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-169
+### T-170
 
 - Set up: A new hotel
 - Do: Open the booking page, then change the color on the look tab
@@ -318,7 +343,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-170
+### T-171
 
 - Set up: Release build
 - Do: Run the speed test on the setup list and 6 tabs
@@ -327,7 +352,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-417
+### T-419
 
 - Set up: A new account and a new company on the list
 - Do: Open booking, accept, open booking, send data
@@ -336,7 +361,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-428
+### T-430
 
 - Set up: A hotel that accepted version 2
 - Do: Add version 3 with a new company, open booking and the privacy notice
@@ -345,7 +370,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-522
+### T-524
 
 - Set up: A new server
 - Do: Create a hotel by command, then open online booking without the tick

@@ -1,6 +1,18 @@
 # 21 History records and nightly figures
 
-Release 1, build file 21 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-17.md`, `../reference/section-29.md`.
+Release 1, build file 21 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-17.md`, `docs/build/reference/section-29.md` |
+| Read for tables | `docs/build/reference/section-17-data.md`, `docs/build/reference/section-29-data.md` |
+| Read for requests | `docs/build/reference/section-17-requests.md`, `docs/build/reference/section-29-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/21-history.md` with `pass` on line 1. |
 
 ## 29.1 What the system records
 
@@ -44,7 +56,7 @@ Release 1, build file 21 of 23. Give the AI this file, `../CHECKLIST.md` and `..
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-345
+### T-347
 
 - Set up: Saved figures of 7 days, then 3 new bookings
 - Do: Open future bookings
@@ -53,7 +65,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-488
+### T-490
 
 - Set up: A price change, a key change and a refused change
 - Do: Look at the records
@@ -62,7 +74,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-489
+### T-491
 
 - Set up: The application database account and records of 25 months
 - Do: Try to delete a record, run the job
@@ -71,7 +83,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-491
+### T-493
 
 - Set up: A price change of 2 rooms for 30 nights, a refused change and a wrong password
 - Do: Read the records of the hotel and of one booking
@@ -80,7 +92,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-492
+### T-494
 
 - Set up: A guest whose data the system removes and a user who left
 - Do: Run the two jobs, open the History screen
@@ -89,7 +101,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-495
+### T-497
 
 - Set up: 500,000 records
 - Do: Open the screen 100 times, then use it with a keyboard

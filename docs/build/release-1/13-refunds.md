@@ -1,6 +1,18 @@
 # 13 Staff cancellation, money and refunds
 
-Release 1, build file 13 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-08.md`.
+Release 1, build file 13 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-08.md` |
+| Read for tables | `docs/build/reference/section-08-data.md` |
+| Read for requests | `docs/build/reference/section-08-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/13-refunds.md` with `pass` on line 1. |
 
 ## 8.4 Cancellation by staff
 
@@ -95,7 +107,7 @@ Screen or flow: Refunds screen
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-179
+### T-180
 
 - Set up: Cancel on 1 March for a guest who asked on 26 February
 - Do: Cancel with a reason
@@ -104,7 +116,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-180
+### T-181
 
 - Set up: Front desk and manager, and a "needs a room" booking
 - Do: Change the refund amount
@@ -113,7 +125,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-181
+### T-182
 
 - Set up: Balance 2,354,660
 - Do: Record 3,000,000, then a future date, then 2,354,660 two times with one request key
@@ -122,7 +134,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-182
+### T-183
 
 - Set up: A room hold
 - Do: Record the deposit
@@ -131,7 +143,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-183
+### T-184
 
 - Set up: "Paid, needs a room" booking
 - Do: Give a free room
@@ -140,7 +152,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-184
+### T-185
 
 - Set up: 2 open refunds
 - Do: Approve one with a smaller amount and no note, add a note, record it, reject the other
@@ -149,7 +161,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-188
+### T-189
 
 - Set up: Cancel with the database stopped after the free nights, then cancel two times
 - Do: Press Cancel
@@ -158,7 +170,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-189
+### T-190
 
 - Set up: "Paid, needs a room" booking for 2 adults
 - Do: Open the free room list
@@ -167,7 +179,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-190
+### T-191
 
 - Set up: A new refund, then 2 refunds
 - Do: Record it before approval, then with a future date, then approve more than paid
@@ -176,7 +188,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-191
+### T-192
 
 - Set up: 50,000 bookings
 - Do: Run the load test, then cancel a booking with a keyboard only

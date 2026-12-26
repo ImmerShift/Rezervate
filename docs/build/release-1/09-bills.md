@@ -1,6 +1,18 @@
 # 09 Bill lines, receipts and balance payments
 
-Release 1, build file 9 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-04.md`, `../reference/section-11.md`.
+Release 1, build file 9 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-04.md`, `docs/build/reference/section-11.md` |
+| Read for tables | `docs/build/reference/section-04-data.md`, `docs/build/reference/section-11-data.md` |
+| Read for requests | `docs/build/reference/section-04-requests.md`, `docs/build/reference/section-11-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/09-bills.md` with `pass` on line 1. |
 
 ## 11.1 Bill
 
@@ -42,9 +54,9 @@ Requirements 3.5.6 and 3.5.7 also apply to a balance payment.
 - **4.3.9** The system must not cancel a booking because a balance is not paid.
 - **4.3.10** If an open link for the same parts and amount has more than 5 minutes left, the Pay button must open that link.
 - **4.3.11** If the amount of an open part changes, the system must mark the open link of that part as superseded.
-- **4.3.12** The system must give DOKU the address of the booking page as the return address of each balance link.
+- **4.3.12** The system must give the payment gateway the address of the booking page as the return address of each balance link.
 - **4.3.13** After the guest returns, the page must ask for the payment status every 3 seconds for 2 minutes.
-- **4.3.14** If no payment message arrived after those 2 minutes, the page must show "We wait for the message from DOKU. Look at this page again later."
+- **4.3.14** If no payment message arrived after those 2 minutes, the page must show "We wait for the message from the payment gateway. Look at this page again later."
 - **4.3.15** If a second payment arrives for a paid part, the system must record it, make a refund for staff approval and make a staff alert. (Open item A-89)
 - **4.3.16** If a balance payment arrives for a cancelled booking, the system must record it, make a refund for staff approval and make a staff alert. (Open item A-89)
 
@@ -94,7 +106,7 @@ A second person runs each test by hand and marks the result. The next build file
 ### T-76
 
 - Set up: Open balance
-- Do: DOKU reports the payment
+- Do: The payment gateway reports the payment
 - Expect: Part paid, bill line, receipt number and M03.
 - Requirements: 4.3.4
 - [ ] Pass
@@ -129,7 +141,7 @@ A second person runs each test by hand and marks the result. The next build file
 
 ### T-96
 
-- Set up: Balance payment, DOKU message held back
+- Set up: Balance payment, gateway message held back
 - Do: Pay, return to the page and wait 2 minutes
 - Expect: The page asks each 3 seconds, then shows the waiting message.
 - Requirements: 4.3.12, 4.3.13, 4.3.14
@@ -139,7 +151,7 @@ A second person runs each test by hand and marks the result. The next build file
 ### T-97
 
 - Set up: A paid part with a second open link, and a cancelled booking with a link
-- Do: DOKU reports both payments
+- Do: The payment gateway reports both payments
 - Expect: 2 payment records, 2 refunds to approve, 2 alerts, no second receipt for the same part.
 - Requirements: 4.3.15, 4.3.16
 - [ ] Pass
@@ -154,7 +166,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-224
+### T-226
 
 - Set up: A wrong minibar line
 - Do: Update it in the database, then reverse it as front desk and as accountant
@@ -163,7 +175,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-225
+### T-227
 
 - Set up: Room, 2 extras and 1 online payment
 - Do: Open each part
@@ -172,7 +184,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-234
+### T-236
 
 - Set up: A charge of 0, a quantity of 1,000 and a double press
 - Do: Save each

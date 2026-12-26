@@ -1,6 +1,18 @@
 # 02 Staff accounts and sign in
 
-Release 1, build file 2 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-26.md`.
+Release 1, build file 2 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-26.md` |
+| Read for tables | `docs/build/reference/section-26-data.md` |
+| Read for requests | `docs/build/reference/section-26-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/02-accounts.md` with `pass` on line 1. |
 
 ## 26.1 Roles and permissions
 
@@ -213,7 +225,7 @@ Screen or flow: Own account
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-450
+### T-452
 
 - Set up: One user for each role
 - Do: Send each staff request directly
@@ -222,7 +234,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-451
+### T-453
 
 - Set up: Wayan limited to 1 hotel
 - Do: Open a booking of a second hotel
@@ -231,7 +243,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-452
+### T-454
 
 - Set up: Owner invites Kadek
 - Do: Use the link after 73 hours, then invite the same email, then set "password1234"
@@ -240,7 +252,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-453
+### T-455
 
 - Set up: Made with an app code
 - Do: Wrong email, wrong password, reuse a code, then 5 wrong tries
@@ -249,7 +261,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-454
+### T-456
 
 - Set up: Signed in user
 - Do: Run the clock 13 hours, then use a session daily for 8 days
@@ -258,7 +270,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-455
+### T-457
 
 - Set up: 2 open sessions
 - Do: Reset the password and use the link again
@@ -267,7 +279,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-456
+### T-458
 
 - Set up: Made is the only owner
 - Do: Change own password, switch off Wayan, switch off Made, reset the code of Putu
@@ -276,7 +288,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-457
+### T-459
 
 - Set up: An invitation to Kadek
 - Do: Send it again, use the old link, use the new link two times, switch Kadek off and on
@@ -285,7 +297,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-458
+### T-460
 
 - Set up: A new accountant
 - Do: Sign in, type 5 wrong email codes, ask for 2 links in 10 seconds, ask for an unknown address
@@ -294,7 +306,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-459
+### T-461
 
 - Set up: A session on the calendar
 - Do: Read the cookie with a script, read the database, end the session, sign in
@@ -303,7 +315,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-460
+### T-462
 
 - Set up: Wayan becomes manager and the only owner loses the app and the email
 - Do: Sign in, change a password, ask the team
@@ -312,7 +324,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-461
+### T-463
 
 - Set up: 100 sign ins
 - Do: Sign in and invite with a keyboard only

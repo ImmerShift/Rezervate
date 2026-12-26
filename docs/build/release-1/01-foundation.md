@@ -1,6 +1,18 @@
 # 01 Code base, environments and hotel separation
 
-Release 1, build file 1 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-24.md`, `../reference/section-25.md`.
+Release 1, build file 1 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-24.md`, `docs/build/reference/section-25.md` |
+| Read for tables | `docs/build/reference/section-24-data.md`, `docs/build/reference/section-25-data.md` |
+| Read for requests | `docs/build/reference/section-24-requests.md`, `docs/build/reference/section-25-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/01-foundation.md` with `pass` on line 1. |
 
 ## 24.2 Separation of hotels
 
@@ -49,7 +61,7 @@ Release 1, build file 1 of 23. Give the AI this file, `../CHECKLIST.md` and `../
 | Production | Hotels and guests | Real data |
 
 - **25.2.1** Real guest data must not go to development or test.
-- **25.2.2** Development and test must use the test mode of DOKU and of the channel service.
+- **25.2.2** Development and test must use the test mode of each payment gateway and of the channel service.
 - **25.2.3** Test and production must use the same versions of all software parts.
 
 ## 25.3 Releases
@@ -67,7 +79,7 @@ Release 1, build file 1 of 23. Give the AI this file, `../CHECKLIST.md` and `../
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-418
+### T-420
 
 - Set up: Staff of hotel A
 - Do: Read rows and files of hotel B, change the hotel number in a request, query without a hotel
@@ -76,7 +88,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-419
+### T-421
 
 - Set up: A database dump and the code
 - Do: Search for secrets, connect with TLS 1.1, change a key
@@ -85,7 +97,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-429
+### T-431
 
 - Set up: 1,000 encrypted values
 - Do: Add a key, stop the job half way, start it, then remove a key that is in use
@@ -94,7 +106,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-433
+### T-435
 
 - Set up: The first server
 - Do: Look at the set limits, stop the chat desk, watch a payment call
@@ -103,7 +115,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-434
+### T-436
 
 - Set up: Test and production setups
 - Do: Compare them
@@ -112,7 +124,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-435
+### T-437
 
 - Set up: A release with a database change and one with a failing test
 - Do: Release both, then go back
@@ -121,7 +133,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-442
+### T-444
 
 - Set up: A release and a server clock set 40 seconds wrong
 - Do: Release, call the health address, wait

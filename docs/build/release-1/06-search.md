@@ -1,6 +1,18 @@
 # 06 Search and room results
 
-Release 1, build file 6 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-03.md`.
+Release 1, build file 6 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-03.md` |
+| Read for tables | `docs/build/reference/section-03-data.md` |
+| Read for requests | `docs/build/reference/section-03-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/06-search.md` with `pass` on line 1. |
 
 ## 3.1 Search
 

@@ -1,6 +1,6 @@
 # Rezervate Hotels software requirements specification
 
-Revision R, 24 December 2026. Draft. Not approved. No code exists.
+Revision S, 26 December 2026. Draft. Not approved. No code exists.
 
 | File | Content |
 | --- | --- |
@@ -22,8 +22,9 @@ The SQL files run after the base schema (document 02 of the founder), in this or
 | 10 | `revision-p-new-columns.sql` | Consent for offers, contact details and offers by email (15.9, 23.7). |
 | 11 | `revision-q-new-tables.sql` | Saved guest groups, loyalty levels, automatic offers, Google hotel search, Xendit, staff phone alerts, nearby hotel prices, more languages and review files. |
 | 12 | `revision-r-new-tables.sql` | Linked rooms, fault records, budgets, assistant tests and the front desk discount limit. |
+| 13 | `revision-s-new-tables.sql` | The payment gateway that each hotel chooses, guest texts and support tickets. It removes the fields of the earlier 2 fixed gateways. |
 
-All 12 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
+All 13 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
 
 Section 34 marks each requirement as Release 1, later or parked. The build files of Release 1 are in [`../../build/`](../../build/README.md). They come from the same source as `srs.html`, so change the two together.
 

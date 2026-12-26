@@ -46,3 +46,8 @@ Read this file before each build file. These rules apply to all code.
 - The system must work on the 2 newest versions of Chrome, Safari, Edge and Firefox.
 - Each staff screen must pass WCAG 2.2 level AA.
 - A staff member must be able to use the new booking and calendar screens with a keyboard alone.
+- Each screen, message, email and PDF must take its words from translation files, not from the code.
+- Each guest screen and staff screen must be complete in English and Indonesian.
+- Each user must be able to select the language of their screens, and the system must keep the choice.
+- The team must be able to add a language with a new translation file and no other code change.
+- A word with no translation must show in English.

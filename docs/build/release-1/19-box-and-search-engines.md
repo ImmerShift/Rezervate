@@ -1,6 +1,18 @@
 # 19 Booking box, links, brand and search engines
 
-Release 1, build file 19 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-27.md`.
+Release 1, build file 19 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-27.md` |
+| Read for tables | `docs/build/reference/section-27-data.md` |
+| Read for requests | `docs/build/reference/section-27-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/19-box-and-search-engines.md` with `pass` on line 1. |
 
 ## 27.1 Ways to reach the booking pages
 
@@ -120,7 +132,7 @@ Screen or flow: Logo, colors and font of Rezervate
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-466
+### T-468
 
 - Set up: A new account and a link with a wrong date
 - Do: Open the link from an ad, then book
@@ -129,7 +141,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-467
+### T-469
 
 - Set up: A test website in Indonesian
 - Do: Add the code, select dates, search
@@ -138,7 +150,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-468
+### T-470
 
 - Set up: A phone, a keyboard and a blocked script
 - Do: Use the box, measure the code, block it
@@ -147,7 +159,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-470
+### T-472
 
 - Set up: A receipt, a tab and a shared link
 - Do: Look at each
@@ -156,7 +168,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-472
+### T-474
 
 - Set up: A link with a script in the voucher value and a test page with a frame
 - Do: Open the link, load the booking pages in a frame, search 200 times in 1 minute
@@ -165,7 +177,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-474
+### T-476
 
 - Set up: A staff screen with the font file blocked
 - Do: Open the screen and look at the network list, then permit the file
@@ -174,7 +186,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-475
+### T-477
 
 - Set up: Staff and team screens
 - Do: Compare each color with the table and force an error
@@ -183,7 +195,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-476
+### T-478
 
 - Set up: Sign in, side menu, team screen and an invitation email
 - Do: Look at each one and at the browser tab
@@ -192,7 +204,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-480
+### T-482
 
 - Set up: An open hotel with 2 room types
 - Do: Read each page with scripts off, then with a structured data test
@@ -201,7 +213,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-481
+### T-483
 
 - Set up: The same hotel in 2 languages
 - Do: Read sitemap and robots.txt, then close online booking

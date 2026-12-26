@@ -1,6 +1,18 @@
 # 17 Guest records and data requests
 
-Release 1, build file 17 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-15.md`.
+Release 1, build file 17 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-15.md` |
+| Read for tables | `docs/build/reference/section-15-data.md` |
+| Read for requests | `docs/build/reference/section-15-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/17-guest-records.md` with `pass` on line 1. |
 
 ## 15.1 The guest record
 
@@ -55,7 +67,7 @@ Indonesian law 27 of 2022 gives a person the right to see and correct their data
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-294
+### T-296
 
 - Set up: 2 businesses, and Ana books at both hotels of the first one and at the other business
 - Do: Make the 3 bookings
@@ -64,7 +76,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-295
+### T-297
 
 - Set up: The 4 rows of the table in 15.2, one email typed in capital letters
 - Do: Make each booking
@@ -73,7 +85,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-296
+### T-298
 
 - Set up: 2 booking site bookings with hidden addresses, and a slow match step
 - Do: Receive both
@@ -82,7 +94,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-304
+### T-306
 
 - Set up: A request from the booking page and one by email
 - Do: Wait 48 hours
@@ -91,7 +103,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-305
+### T-307
 
 - Set up: A guest with check-in data, chats and a bill
 - Do: Ask for a copy, then for deletion
@@ -100,7 +112,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-306
+### T-308
 
 - Set up: A guest with a future booking, a deleted "do not book" guest and a 6 year old record with the limit set to 60 months
 - Do: Delete, book online again, run the job
@@ -109,7 +121,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-307
+### T-309
 
 - Set up: 120 guests, a compare screen and a booking with an open request
 - Do: Search, edit a record, press Join, press Join 2 times, send a second request
@@ -118,7 +130,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-308
+### T-310
 
 - Set up: A guest with 2 photos, and file storage that fails once
 - Do: Get the copy link, wait 6 minutes, delete with a wrong name, delete again

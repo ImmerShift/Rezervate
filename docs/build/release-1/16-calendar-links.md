@@ -1,6 +1,18 @@
 # 16 Calendar links and conflicts
 
-Release 1, build file 16 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-13.md`.
+Release 1, build file 16 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-13.md` |
+| Read for tables | `docs/build/reference/section-13-data.md` |
+| Read for requests | `docs/build/reference/section-13-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/16-calendar-links.md` with `pass` on line 1. |
 
 ## 13.1 Ways to connect
 
@@ -73,7 +85,7 @@ Screen or flow: Booking sites screen with one conflict
 
 A second person runs each test by hand and marks the result. The next build file starts when all tests pass.
 
-### T-248
+### T-250
 
 - Set up: A direct connection for one site and a calendar link for a second site
 - Do: Try to add both ways for one site as manager, then as front desk
@@ -82,7 +94,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-260
+### T-262
 
 - Set up: A room with a link and 2 bookings
 - Do: Read the calendar address, then make a new one
@@ -91,7 +103,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-261
+### T-263
 
 - Set up: A link to a private address, a 3 MB file and a good link
 - Do: Sync now
@@ -100,7 +112,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-262
+### T-264
 
 - Set up: A feed that loses 1 event, then 5 of 8, and returns our dates
 - Do: Read 3 times, 10 and 25 minutes apart
@@ -109,7 +121,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-263
+### T-265
 
 - Set up: A link that fails, last good read 2 hours old
 - Do: Fail 3 times, then start a payment
@@ -118,7 +130,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-264
+### T-266
 
 - Set up: A room type with 3 rooms and a type with 1 room
 - Do: Add a Booking.com link to each, then add a second room to the second type
@@ -127,7 +139,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-265
+### T-267
 
 - Set up: One double booking and one failed send
 - Do: Open the screen and resolve one
@@ -136,7 +148,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-266
+### T-268
 
 - Set up: A working connection with 3 future bookings
 - Do: Stop it, then remove a room type on the test server and save the links again
@@ -145,7 +157,7 @@ A second person runs each test by hand and marks the result. The next build file
 - [ ] Pass
 - [ ] Fail, because:
 
-### T-267
+### T-269
 
 - Set up: Channel service down, then a booking in US dollars
 - Do: Restart the server, wait 40 minutes, send the booking and close a conflict

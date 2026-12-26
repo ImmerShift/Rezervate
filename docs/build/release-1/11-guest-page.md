@@ -1,6 +1,18 @@
 # 11 Guest booking page and cancellation
 
-Release 1, build file 11 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-04.md`.
+Release 1, build file 11 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-04.md` |
+| Read for tables | `docs/build/reference/section-04-data.md` |
+| Read for requests | `docs/build/reference/section-04-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/11-guest-page.md` with `pass` on line 1. |
 
 ## 4.1 Private link
 
@@ -62,7 +74,7 @@ A guest asks to cancel, and staff of the hotel do the cancellation and the refun
 
 - **4.5.1** Before the guest sends a cancel request, the page must show the refund amount for a cancellation made today.
 - **4.5.2** The system must take the refund percent from the cancel rule saved with the booking. It must use the largest number of days in that rule that is not more than the days left before arrival.
-- **4.5.3** If no number of days in the rule fits, the refund percent must be 0.
+- **4.5.3** If no number of days in the rule fits, the refund percent must be 0. (Open item A-130)
 - **4.5.4** The days left must be the arrival date minus the date of today, both in hotel time.
 - **4.5.5** The refund amount must not be less than 0 or more than the paid amount.
 - **4.5.6** The page must offer cancellation only for a booking with the status hold or confirmed and an arrival date after today.

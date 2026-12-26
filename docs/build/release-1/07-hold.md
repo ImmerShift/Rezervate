@@ -1,6 +1,18 @@
 # 07 Cart, guest details and room hold
 
-Release 1, build file 7 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-03.md`.
+Release 1, build file 7 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-03.md` |
+| Read for tables | `docs/build/reference/section-03-data.md` |
+| Read for requests | `docs/build/reference/section-03-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/07-hold.md` with `pass` on line 1. |
 
 ## 3.3 Cart and guest details
 
@@ -223,7 +235,7 @@ A second person runs each test by hand and marks the result. The next build file
 
 ### T-27
 
-- Set up: Unpaid hold, then back from DOKU
+- Set up: Unpaid hold, then back from the payment gateway
 - Do: Press Pay again
 - Expect: No second hold. The system sends M02 again.
 - Requirements: 3.4.12

@@ -1,4 +1,4 @@
-# Section 34 Releases and screen rules: data, requests and messages
+# Section 34 Releases and screen rules: screens, messages, errors and timed jobs
 
 Build only what the requirements of your build file need. Some rows belong to a later release.
 

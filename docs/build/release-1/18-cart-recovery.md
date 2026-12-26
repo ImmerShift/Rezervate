@@ -1,6 +1,18 @@
 # 18 Cart recovery and booking path records
 
-Release 1, build file 18 of 23. Give the AI this file, `../CHECKLIST.md` and `../reference/section-03.md`.
+Release 1, build file 18 of 24.
+
+## Before you start
+
+| Item | Content |
+|---|---|
+| Read first | This file and `docs/build/CHECKLIST.md`. |
+| Read for screens and messages | `docs/build/reference/section-03.md` |
+| Read for tables | `docs/build/reference/section-03-data.md` |
+| Read for requests | `docs/build/reference/section-03-requests.md` |
+| Do not read | `docs/srs/rezervate-hotels/srs.html`, other build files and other reference files. |
+| Make | Code and tests for the requirements of this file. |
+| Done when | A person runs the test script and writes `docs/build/checks/18-cart-recovery.md` with `pass` on line 1. |
 
 ## 3.6 Cart recovery
 
@@ -63,7 +75,7 @@ Screen or flow: Report of the steps where guests leave
 
 - **3.12.1** 95 of 100 searches must answer in less than 300 ms with 150 rooms, 12 months of rates, 2,000 bookings and 20 searches each second.
 - **3.12.2** One search must use at most 8 database queries.
-- **3.12.3** 95 of 100 Pay requests must answer in less than 1 second, without the DOKU time.
+- **3.12.3** 95 of 100 Pay requests must answer in less than 1 second, without the time of the payment gateway.
 - **3.12.4** Booking pages must show their main content in less than 2 seconds on a 4G phone.
 - **3.12.5** A guest must be able to complete a booking with a keyboard only, and the pages must pass WCAG 2.2 level AA.
 - **3.12.6** The system must limit requests from one address: 60 searches, 10 booking requests and 10 payment requests each minute.
@@ -121,7 +133,7 @@ A second person runs each test by hand and marks the result. The next build file
 
 ### T-64
 
-- Set up: Load test with a fake DOKU
+- Set up: Load test with a fake payment gateway
 - Do: Run the load
 - Expect: Targets are met.
 - Requirements: 3.12.1, 3.12.2, 3.12.3
