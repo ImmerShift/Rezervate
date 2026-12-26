@@ -9,18 +9,21 @@ export interface Keys {
   byNumber: ReadonlyMap<number, Buffer>;
 }
 
-/** The place of a value. A value copied to another business or column does not open. */
+/** The place of a value. A value copied to another row, business or column does not open. */
 export interface Place {
   table: string;
   column: string;
   accountId: number;
+  /** Take the number from the sequence before the insert. */
+  rowId: number;
 }
 
 export class UnreadableValueError extends Error {
   readonly code = ERROR_CODES.valueUnreadable;
 
   constructor(place: Place, reason: string) {
-    super(`Cannot open a value of ${place.table}.${place.column}, business ${place.accountId}: ${reason}`);
+    const { table, column, accountId, rowId } = place;
+    super(`Cannot open a value of ${table}.${column}, business ${accountId}, row ${rowId}: ${reason}`);
     this.name = 'UnreadableValueError';
   }
 }
@@ -36,13 +39,15 @@ export function readKeys(setting: string | undefined): Keys {
     const match = /^\s*([1-9]\d{0,5}):([A-Za-z0-9+/]{43}=)\s*$/.exec(entry);
     if (!match) throw wrong();
     const number = Number(match[1]);
-    if (byNumber.has(number)) throw wrong();
-    byNumber.set(number, Buffer.from(match[2] as string, 'base64'));
+    const key = Buffer.from(match[2] as string, 'base64');
+    // The same key under a new number would keep a leaked key in use.
+    if (byNumber.has(number) || [...byNumber.values()].some((other) => other.equals(key))) throw wrong();
+    byNumber.set(number, key);
   }
   return { current: Math.max(...byNumber.keys()), byNumber };
 }
 
-const context = ({ table, column, accountId }: Place) => Buffer.from(`${table}.${column}:${accountId}`);
+const context = ({ table, column, accountId, rowId }: Place) => Buffer.from(`${table}.${column}:${accountId}:${rowId}`);
 
 export function sealValue(keys: Keys, plain: string, place: Place): string {
   const key = keys.byNumber.get(keys.current) as Buffer;

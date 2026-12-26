@@ -1,6 +1,6 @@
 import { databaseUrl, readSettings, SettingsError } from '@rezervate/shared';
 import pg from 'pg';
-import { changeKey } from './change-key.ts';
+import { changeKey, olderKeysCanGo } from './change-key.ts';
 import { readKeys } from './encryption.ts';
 
 try {
@@ -10,14 +10,20 @@ try {
   const client = new pg.Client({ connectionString: DATABASE_ADMIN_URL });
   await client.connect();
   try {
-    const { changed, unreadable, valuesByKey } = await changeKey(client, keys);
-    console.log(`Sealed again with key ${keys.current}: ${changed}. Cannot open: ${unreadable}.`);
-    for (const [number, count] of valuesByKey) console.log(`Key ${number}: ${count} values use it.`);
-    if (unreadable) process.exitCode = 1;
+    const result = await changeKey(client, keys);
+    console.log(`Columns read: ${result.columns.join(', ') || 'none, no column is encrypted yet'}.`);
+    console.log(`Sealed again with key ${keys.current}: ${result.changed}. Cannot open: ${result.unreadable}.`);
+    for (const [number, count] of result.valuesByKey) console.log(`Key ${number}: ${count} values use it.`);
+    if (!olderKeysCanGo(keys, result)) {
+      console.log('Do not remove a key.');
+      process.exitCode = 1;
+    }
   } finally {
     await client.end();
   }
 } catch (error) {
-  console.error(error instanceof SettingsError ? error.message : error);
+  // Only the message and the code. The other parts of a database error can hold values of a row.
+  const { message, code } = error as Error & { code?: string };
+  console.error(error instanceof SettingsError ? message : `${code ?? 'Error'}: ${message}`);
   process.exitCode = 1;
 }

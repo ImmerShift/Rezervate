@@ -60,8 +60,11 @@ If a key is lost, the values that use it cannot be read again.
 
 To change the key:
 
-1. Add the new key with a higher number: `ENCRYPTION_KEYS=1:<old key>,2:<new key>`. Restart the programs.
-2. Run `pnpm db:change-key` with `DATABASE_ADMIN_URL` set to the database administrator, for this run only.
-3. When the report shows 0 values for key 1, remove key 1.
+1. Add the new key with a higher number: `ENCRYPTION_KEYS=1:<old key>,2:<new key>`.
+2. Restart each program, so no program seals with the old key.
+3. Run `pnpm db:change-key` with `DATABASE_ADMIN_URL` set to the database administrator, for this run only.
+4. When the report shows 0 values for key 1 and 0 that cannot open, remove key 1 and restart the programs.
+   Run the tool again just before you remove the key.
+5. Keep the old key offline as long as a backup needs it. A backup from before the change uses it.
 
 If the run stops, run it again. It continues where it stopped.

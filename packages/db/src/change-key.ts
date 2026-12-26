@@ -10,10 +10,18 @@ export const ENCRYPTED_COLUMNS: readonly { table: string; column: string }[] = [
 
 export interface ChangeKeyResult {
   changed: number;
-  /** Values that no key opens. They stay as they are. */
+  /** Values that no configured key opens, also values that name the current key. They stay as they are. */
   unreadable: number;
-  /** How many values still use each key. Remove a key only when its count is 0. */
+  /** How many values name each key, with 0 for a configured key that no value uses. */
   valuesByKey: Map<number, number>;
+  /** The columns that were read. */
+  columns: string[];
+}
+
+/** True when each value uses the current key and opens. Only then can an older key go. */
+export function olderKeysCanGo(keys: Keys, result: ChangeKeyResult): boolean {
+  const older = [...result.valuesByKey].filter(([number]) => number !== keys.current);
+  return result.unreadable === 0 && older.every(([, count]) => count === 0);
 }
 
 /**
@@ -26,7 +34,12 @@ export async function changeKey(
   columns = ENCRYPTED_COLUMNS,
   { batchSize = 100, afterBatch = async () => {} } = {},
 ): Promise<ChangeKeyResult> {
-  const result: ChangeKeyResult = { changed: 0, unreadable: 0, valuesByKey: new Map() };
+  const result: ChangeKeyResult = {
+    changed: 0,
+    unreadable: 0,
+    valuesByKey: new Map([...keys.byNumber.keys()].map((number) => [number, 0])),
+    columns: columns.map(({ table, column }) => `${table}.${column}`),
+  };
 
   for (const { table, column } of columns) {
     const name = pg.escapeIdentifier(table);
@@ -50,12 +63,12 @@ export async function changeKey(
 
       for (const row of rows) {
         after = Number(row.id);
-        const place = { table, column, accountId: Number(row.account) };
+        const place = { table, column, accountId: Number(row.account), rowId: after };
         let plain: string;
         try {
           plain = openValue(keys, row.value, place);
         } catch {
-          result.unreadable += 1;
+          // openValue sent the alert. The count below includes this value.
           continue;
         }
         // The old value in WHERE keeps a change that someone saved in the meantime.
@@ -69,12 +82,18 @@ export async function changeKey(
       await afterBatch();
     }
 
-    const counts = await client.query<{ value: string }>(
-      `SELECT ${field} AS value FROM ${name} WHERE ${field} IS NOT NULL`,
+    // Opens each value, also those with the current key: a wrong key under the right number must show.
+    const all = await client.query<{ id: string; account: string; value: string }>(
+      `SELECT id, ${account} AS account, ${field} AS value FROM ${name} WHERE ${field} IS NOT NULL`,
     );
-    for (const { value } of counts.rows) {
-      const number = keyNumberOf(value) ?? 0;
+    for (const row of all.rows) {
+      const number = keyNumberOf(row.value) ?? 0;
       result.valuesByKey.set(number, (result.valuesByKey.get(number) ?? 0) + 1);
+      try {
+        openValue(keys, row.value, { table, column, accountId: Number(row.account), rowId: Number(row.id) }, () => {});
+      } catch {
+        result.unreadable += 1;
+      }
     }
   }
   return result;
