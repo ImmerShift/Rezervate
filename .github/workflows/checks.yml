@@ -7,6 +7,31 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    env:
+      # Test database and queue of this run only. They hold no real data.
+      DATABASE_URL: postgres://rezervate:local-only@127.0.0.1:5432/rezervate_dev
+      REDIS_URL: redis://127.0.0.1:6379
+      TURBO_TELEMETRY_DISABLED: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: rezervate
+          POSTGRES_PASSWORD: local-only
+          POSTGRES_DB: rezervate_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rezervate -d rezervate_dev"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -16,3 +41,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - run: pnpm build
+      # Stops the change when a library has a high or critical known fault.
+      - run: pnpm check:faults

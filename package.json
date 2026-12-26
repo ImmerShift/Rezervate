@@ -7,15 +7,24 @@
     "node": ">=24"
   },
   "scripts": {
+    "services": "docker compose -f infra/docker-compose.dev.yml up -d --wait",
+    "services:stop": "docker compose -f infra/docker-compose.dev.yml down",
+    "dev": "turbo run dev",
+    "build": "turbo run build",
     "typecheck": "turbo run typecheck",
-    "test": "node --test scripts/guard.test.mjs",
+    "lint": "biome check",
+    "format": "biome check --write",
+    "test": "node --env-file-if-exists=.env --test \"scripts/*.test.mjs\" \"apps/*/src/**/*.test.ts\" \"packages/*/src/**/*.test.ts\"",
     "check:text": "node scripts/check-text.mjs",
     "check:links": "node scripts/check-links.mjs",
+    "check:faults": "pnpm audit --audit-level high",
     "diagrams": "node scripts/diagrams.mjs",
-    "check": "pnpm typecheck && pnpm test && pnpm check:text && pnpm check:links"
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm check:text && pnpm check:links"
   },
   "devDependencies": {
-    "turbo": "^2.11.17",
-    "typescript": "~5.9.3"
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "24.19.5",
+    "turbo": "2.11.17",
+    "typescript": "5.9.3"
   }
 }

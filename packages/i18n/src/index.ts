@@ -1,1 +1,1 @@
-export {};
+export { en } from './en.ts';

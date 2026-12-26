@@ -17,5 +17,27 @@ Keep SSH keys and passwords in a password manager or in `C:\Users\<you>\.ssh`. N
 1. Install Git, Node.js 24, pnpm and Docker Desktop.
 2. Run `git clone https://github.com/ImmerShift/Rezervate.git`.
 3. In the new folder, run `pnpm install`.
-4. Run `pnpm check`.
-5. Open the `Rezervate` folder in Claude Code or your editor.
+4. Copy the file `.env.example` to `.env`.
+5. In `.env`, fill in these 2 lines. The values work only on your own computer.
+
+   ```text
+   DATABASE_URL=postgres://rezervate:local-only@127.0.0.1:5432/rezervate_dev
+   REDIS_URL=redis://127.0.0.1:6379
+   ```
+
+6. Start Docker Desktop, then run `pnpm services`.
+7. Run `pnpm check`. All checks must pass.
+8. Run `pnpm dev`.
+9. Open `http://127.0.0.1:3000`. The page says that the website is running.
+10. Open `http://127.0.0.1:3001/health`. The answer has `"status":"ok"`.
+11. Open the `Rezervate` folder in Claude Code or your editor.
+
+To stop, press Ctrl+C. Then run `pnpm services:stop`. The data stays on your computer.
+
+## If a program does not start
+
+| Message | Action |
+|---|---|
+| `... is missing` or `... is wrong` | Correct that line in `.env`. |
+| `ECONNREFUSED ... 5432` or `6379` | Start Docker Desktop, then run `pnpm services`. |
+| Port 3000 or 3001 in use | Close the program that uses the port, or set `API_PORT` in `.env`. |

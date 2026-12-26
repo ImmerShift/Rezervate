@@ -3,10 +3,16 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  },
   "scripts": {
+    "dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
+    "start": "node --env-file-if-exists=../../.env src/index.ts",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@rezervate/db": "workspace:*",
+    "@rezervate/shared": "workspace:*",
+    "fastify": "5.12.10",
+    "ioredis": "6.2.0",
+    "zod": "4.6.7"
   }
 }

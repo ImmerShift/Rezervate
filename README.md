@@ -10,7 +10,8 @@ Modules for other business types come later, on the same shared core.
 
 ## Status
 
-Planning. The repository has the project structure only. It has no product features yet.
+We build Section A, the foundation. Step A.1 (project start) is in the code: a website, a server and a background worker that start.
+The product has no booking features yet.
 
 ## Where to find things
 
@@ -27,6 +28,9 @@ Start with [docs/README.md](docs/README.md). To set up a computer, read [docs/se
 ## Commands
 
 ```bash
-pnpm install     # get the tools
-pnpm check       # run all checks
+pnpm install     # get the tools and libraries
+pnpm services    # start the database and the queue (needs Docker)
+pnpm dev         # start the website, the server and the worker
+pnpm check       # run all checks (needs the database and the queue)
+pnpm build       # build the website
 ```
