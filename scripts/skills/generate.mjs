@@ -42,17 +42,18 @@ function gstackSkills(root) {
   return ['.', ...folders.sort()].map((folder) => read(root, folder));
 }
 
-// The Alireza collection nests skills. Top folders that start with a dot are copies for other tools.
-function alirezaSkills(root) {
+// Other collections nest skills. Top folders that start with a dot are copies for other tools.
+function nestedSkills(root, start = '.') {
   const found = [];
+  const top = join(root, start);
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
-      if (entry.isDirectory() && entry.name !== '.git' && !(dir === root && entry.name.startsWith('.'))) walk(path);
+      if (entry.isDirectory() && entry.name !== '.git' && !(dir === top && entry.name.startsWith('.'))) walk(path);
       else if (entry.name === 'SKILL.md') found.push(relative(root, dir).replaceAll('\\', '/') || '.');
     }
   };
-  walk(root);
+  walk(top);
   // The same skill can sit in two places. Keep the shortest path.
   found.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
   const byName = new Map();
@@ -74,12 +75,12 @@ function pointer(name, source, skill) {
     '---',
     `name: ${name}`,
     `description: ${JSON.stringify(shorten(skill.description))}`,
-    ...(skill.manualOnly ? ['disable-model-invocation: true'] : []),
+    ...(skill.manualOnly || sources[source].manualOnly ? ['disable-model-invocation: true'] : []),
     '---',
     '',
     MARKER,
     '',
-    `Outside skill from ${sources[source].repo} (MIT license), fixed at one commit.`,
+    `Outside skill from ${sources[source].repo} (${sources[source].license} license), fixed at one commit.`,
     '',
     `1. Run \`node "\${CLAUDE_SKILL_DIR}/../../../scripts/skills/load.mjs" ${source} "${skill.folder}"\`. It prints the path of the full SKILL.md.`,
     '2. Read that file and follow it. Paths in it start from its folder.',
@@ -97,15 +98,17 @@ for (const name of existsSync(target) ? readdirSync(target) : []) {
   else taken.add(name);
 }
 
-// gstack goes first, so it keeps the plain name when both collections use one.
+// The order of sources.json decides who keeps a name when two collections use it.
 const counts = {};
-for (const [source, list] of [['gstack', gstackSkills], ['alireza', alirezaSkills]]) {
-  const root = fetchAt(join(cacheDir, source === 'gstack' ? 'gstack-source' : source), sources[source]);
-  for (const skill of list(root)) {
-    if (sources[source].skip.includes(skill.name)) continue;
-    const name = taken.has(skill.name) ? `ar-${skill.name}` : skill.name;
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || taken.has(name)) throw new Error(`Bad or repeated skill name: ${name}`);
-    if (name !== skill.name) console.log(`Renamed ${skill.name} to ${name} (${source}).`);
+for (const [source, config] of Object.entries(sources)) {
+  const root = fetchAt(join(cacheDir, source === 'gstack' ? 'gstack-source' : source), config);
+  const list = source === 'gstack' ? gstackSkills(root) : nestedSkills(root, config.dir);
+  for (const skill of list) {
+    if (config.skip.includes(skill.name) || (config.only && !config.only.includes(skill.name))) continue;
+    const prefix = config.prefix ?? '';
+    const base = skill.name.replaceAll('_', '-');
+    const name = `${base.startsWith(prefix) ? '' : prefix}${base}`;
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || taken.has(name)) throw new Error(`Bad or repeated skill name: ${name} (${source})`);
     taken.add(name);
     mkdirSync(join(target, name), { recursive: true });
     writeFileSync(join(target, name, 'SKILL.md'), pointer(name, source, skill));
