@@ -139,6 +139,9 @@ importers:
       '@rezervate/db':
         specifier: workspace:*
         version: link:../db
+      '@rezervate/domain':
+        specifier: workspace:*
+        version: link:../domain
 
   packages/shared:
     dependencies:

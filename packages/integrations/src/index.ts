@@ -1,3 +1,5 @@
 export { fetchIdrRates } from './exchange-rates.ts';
 export { createLocalFileStore } from './file-store.ts';
 export { createOutbox, type Email, type SendEmail } from './mail.ts';
+export { UnsafeAddressError } from './safe-fetch.ts';
+export { type ScanFault, type SiteLook, SiteScanError, scanWebsite } from './site-scan.ts';

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { createTestDatabase, readKeys, withAccount } from '@rezervate/db';
 import { ROLES, type Role } from '@rezervate/domain';
+import { SiteScanError } from '@rezervate/integrations';
 import { readSettings, redisUrl } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import { buildServer } from '../server.ts';
@@ -67,6 +68,10 @@ describe('hotel setup', () => {
         webUrl: 'https://rezervate.test',
         keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
         send: async () => {},
+        scan: async (url) => {
+          if (url.startsWith('parked')) throw new SiteScanError('parked');
+          return { colors: ['#b47e35'], fonts: ['Figtree'], font: 'Poppins', logo: Buffer.from('logo') };
+        },
       },
     });
     await server.ready();
@@ -109,6 +114,7 @@ describe('hotel setup', () => {
     { method: 'GET', url: '/admin/settings', may: ['owner'] },
     { method: 'PATCH', url: '/admin/settings', may: ['owner'] },
     { method: 'PUT', url: '/admin/exchange-rates/AUD', may: ['owner'] },
+    { method: 'POST', url: '/admin/look/scan', may: ['owner'] },
   ] as const;
 
   test('26.1.3 7.1.3 7.1.4 7.2.4 each request refuses each other role and a person with no sign in', async () => {
@@ -304,5 +310,23 @@ describe('hotel setup', () => {
     assert.equal((await saveMoney({ brand_color: null, font: null, logo: null })).statusCode, 200);
     assert.equal((await guest()).logo_url, null);
     assert.equal((await ask(null, 'GET', '/public/logo')).statusCode, 404);
+  });
+
+  test('a scan suggests a look and saves nothing, at most 5 times in 15 minutes', async () => {
+    await redis.del(`scan:${account}`);
+    const before = await money();
+    const found = await ask('owner', 'POST', '/admin/look/scan', { url: 'hotel.example' });
+    assert.deepEqual(found.json(), {
+      colors: ['#b47e35'],
+      fonts: ['Figtree'],
+      font: 'Poppins',
+      logo: Buffer.from('logo').toString('base64'),
+    });
+    const parked = await ask('owner', 'POST', '/admin/look/scan', { url: 'parked.example' });
+    assert.equal(parked.statusCode, 422);
+    assert.equal(parked.json().code, 'SITE_PARKED');
+    assert.deepEqual(await money(), before);
+    for (let n = 0; n < 3; n += 1) await ask('owner', 'POST', '/admin/look/scan', { url: 'hotel.example' });
+    assert.equal((await ask('owner', 'POST', '/admin/look/scan', { url: 'hotel.example' })).statusCode, 429);
   });
 });
