@@ -11,3 +11,4 @@ export {
   type Role,
 } from './access.ts';
 export { normalizePhone } from './phone.ts';
+export { percentValue, type TaxRules, type Total, withTax } from './tax.ts';

@@ -266,8 +266,10 @@ describe('separation of hotels', () => {
       await client.query(`SELECT set_config('app.lookup_slug', 'hotel-a', true)`);
       assert.deepEqual((await client.query('SELECT slug FROM accounts')).rows, [{ slug: 'hotel-a' }]);
       assert.equal((await client.query('SELECT 1 FROM properties')).rowCount, 0);
+      // Without a chosen business, the row rules let no change through.
+      assert.equal((await client.query("UPDATE accounts SET name = 'x'")).rowCount, 0);
       // Last, because a refused statement ends the work of this transaction.
-      await assert.rejects(client.query("UPDATE accounts SET name = 'x'"), { code: '42501' });
+      await assert.rejects(client.query("UPDATE accounts SET slug = 'x'"), { code: '42501' });
     } finally {
       await client.query('ROLLBACK');
       client.release();
