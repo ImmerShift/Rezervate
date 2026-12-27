@@ -1,6 +1,6 @@
 'use client';
 
-import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId } from 'react';
+import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId, useState } from 'react';
 import { Icon } from './icon.tsx';
 
 interface FieldParts {
@@ -53,6 +53,43 @@ export function TextField({
   return (
     <Frame id={id} label={label} hint={hint} error={error} hideLabel={hideLabel}>
       <input {...rest} id={id} {...describe(id, { label, hint, error })} className={control(error)} />
+    </Frame>
+  );
+}
+
+/** A password with a button that shows the text (26.3.11). Paste and password managers work (26.3.12). */
+export function PasswordField({
+  label,
+  hint,
+  error,
+  showText,
+  hideText,
+  ...rest
+}: FieldParts & InputHTMLAttributes<HTMLInputElement> & { showText: string; hideText: string }) {
+  const id = useId();
+  const [shown, setShown] = useState(false);
+  return (
+    <Frame id={id} label={label} hint={hint} error={error}>
+      <div className="flex gap-2">
+        <input
+          {...rest}
+          id={id}
+          type={shown ? 'text' : 'password'}
+          autoCapitalize="none"
+          spellCheck={false}
+          {...describe(id, { label, hint, error })}
+          className={`${control(error)} min-w-0 grow`}
+        />
+        <button
+          type="button"
+          aria-controls={id}
+          aria-pressed={shown}
+          onClick={() => setShown(!shown)}
+          className="min-h-11 shrink-0 rounded-md px-3 text-body font-semibold text-link hover:bg-info-soft"
+        >
+          {shown ? hideText : showText}
+        </button>
+      </div>
     </Frame>
   );
 }

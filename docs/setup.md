@@ -18,13 +18,17 @@ Keep SSH keys and passwords in a password manager or in `C:\Users\<you>\.ssh`. N
 2. Run `git clone https://github.com/ImmerShift/Rezervate.git`.
 3. In the new folder, run `pnpm install`.
 4. Copy the file `.env.example` to `.env`.
-5. In `.env`, fill in these 3 lines. The values work only on your own computer.
+5. In `.env`, fill in these 5 lines. The database values work only on your own computer.
 
    ```text
    DATABASE_URL=postgres://rezervate_app:local-only@127.0.0.1:5432/rezervate_dev
    DATABASE_MIGRATION_URL=postgres://rezervate_migrator:local-only@127.0.0.1:5432/rezervate_dev
    REDIS_URL=redis://127.0.0.1:6379
+   ENCRYPTION_KEYS=1:<your key, see "Encryption keys" below>
+   MAIL_OUTBOX=.outbox
    ```
+
+   With `MAIL_OUTBOX`, no email leaves your computer. Each email is a file in `apps/api/.outbox`.
 
 6. Start Docker Desktop, then run `pnpm services`.
    Then run `pnpm db:migrate`. Run it again after each update of the code.
@@ -33,6 +37,8 @@ Keep SSH keys and passwords in a password manager or in `C:\Users\<you>\.ssh`. N
 9. Open `http://127.0.0.1:3000`. The page says that the website is running.
    Open `http://localhost:3000/review` to see the parts of the screens. This page does not exist in a live system.
 10. Open `http://127.0.0.1:3001/health`. The answer has `"status":"ok"`.
+    To try the staff screens, run `pnpm db:sample`. It makes an example hotel and prints a password.
+    Then open `http://sample.localhost:3000/admin` in Chrome, Edge or Firefox.
 11. Open the `Rezervate` folder in Claude Code or your editor.
 
 To stop, press Ctrl+C. Then run `pnpm services:stop`. The data stays on your computer.
@@ -48,7 +54,7 @@ To stop, press Ctrl+C. Then run `pnpm services:stop`. The data stays on your com
 
 ## Encryption keys
 
-No field of Section A is encrypted yet. The first one comes with the payment keys of a hotel.
+The secret of each code app is encrypted in the database. The server does not start without a key.
 
 To make a key:
 

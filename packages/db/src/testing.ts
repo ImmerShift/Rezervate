@@ -26,7 +26,7 @@ export async function createTestDatabase() {
   const pool = createPool(onDatabase(settings.DATABASE_URL));
   const migrator = createPool(onDatabase(settings.DATABASE_MIGRATION_URL));
 
-  /** Adds 1 invented business with 1 hotel. The row rules also apply here, so the number is set first. */
+  /** Adds 1 invented business with 1 hotel and 1 owner without a password. The row rules also apply here, so the number is set first. */
   async function addBusiness(slug: string, customDomain: string | null = null) {
     const client = await migrator.connect();
     try {
@@ -43,6 +43,33 @@ export async function createTestDatabase() {
       const hotel = await client.query<{ id: string }>(
         'INSERT INTO properties (account_id, code, name, slug) VALUES ($1, $2, $3, $4) RETURNING id',
         [accountId, 'H1', `Hotel ${slug}`, 'main'],
+      );
+      const owner = await client.query<{ id: string }>(
+        'INSERT INTO users (account_id, name, email, role) VALUES ($1, $2, $3, $4) RETURNING id',
+        [accountId, 'Example owner', `owner@${slug}.example.test`, 'owner'],
+      );
+      await client.query(
+        `INSERT INTO user_sessions (id, account_id, user_id, password_sig, expires_at)
+         VALUES ($1, $2, $3, 'none', NOW())`,
+        [`example-${slug}`, accountId, owner.rows[0]?.id],
+      );
+      await client.query(`INSERT INTO user_photos (user_id, account_id, image) VALUES ($1, $2, '\\x00')`, [
+        owner.rows[0]?.id,
+        accountId,
+      ]);
+      await client.query('INSERT INTO activity_logs (account_id, action, subject_type) VALUES ($1, $2, $3)', [
+        accountId,
+        'example.added',
+        'user',
+      ]);
+      await client.query(
+        `INSERT INTO auth_verification_tokens (account_id, guard_scope, purpose, target_identifier, token_hash, expires_at)
+         VALUES ($1, 'staff', 'email_2fa', 'example', 'none', NOW())`,
+        [accountId],
+      );
+      await client.query(
+        `INSERT INTO message_logs (account_id, channel, recipient, status) VALUES ($1, 'email', $2, 'sent')`,
+        [accountId, `owner@${slug}.example.test`],
       );
       await client.query('COMMIT');
       return { accountId, propertyId: Number(hotel.rows[0]?.id) };

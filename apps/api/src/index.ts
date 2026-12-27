@@ -1,4 +1,5 @@
-import { assertSafeDatabaseUser, createPool, pingDatabase } from '@rezervate/db';
+import { assertSafeDatabaseUser, createPool, pingDatabase, readKeys } from '@rezervate/db';
+import { createOutbox, type SendEmail } from '@rezervate/integrations';
 import { databaseUrl, port, readSettings, redisUrl, SettingsError } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import * as z from 'zod';
@@ -12,6 +13,13 @@ function settings() {
       API_HOST: z.string().default('127.0.0.1'),
       API_PORT: port.default(3001),
       APP_VERSION: z.string().default('dev'),
+      // A hotel has the address <its name>.<this value>.
+      BASE_DOMAIN: z.string().toLowerCase().default('localhost'),
+      // The address of the website, for the links in emails.
+      WEB_URL: z.url().default('http://localhost:3000'),
+      ENCRYPTION_KEYS: z.string(),
+      // A folder that receives each email as a file. For your own computer.
+      MAIL_OUTBOX: z.string().optional(),
     });
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
@@ -21,6 +29,12 @@ function settings() {
 }
 
 const config = settings();
+const keys = readKeys(config.ENCRYPTION_KEYS);
+// shortcut: without the folder, no email goes out and an email code fails. Build file 10 adds the provider.
+const noEmail: SendEmail = async () => {
+  throw new Error('No email provider is set.');
+};
+const send = config.MAIL_OUTBOX ? createOutbox(config.MAIL_OUTBOX) : noEmail;
 const pool = createPool(config.DATABASE_URL);
 try {
   await assertSafeDatabaseUser(pool);
@@ -35,6 +49,7 @@ const server = buildServer({
   version: config.APP_VERSION,
   checks: [() => pingDatabase(pool), () => redis.ping()],
   logger: true,
+  staff: { pool, redis, baseDomain: config.BASE_DOMAIN, keys, send, webUrl: config.WEB_URL },
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

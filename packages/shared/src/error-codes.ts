@@ -4,4 +4,20 @@ export const ERROR_CODES = {
   validationFailed: 'VALIDATION_FAILED',
   internal: 'INTERNAL_ERROR',
   valueUnreadable: 'VALUE_UNREADABLE',
+  // Staff sign in (section 26.10).
+  loginFailed: 'LOGIN_FAILED',
+  tooManyAttempts: 'TOO_MANY_ATTEMPTS',
+  unauthenticated: 'UNAUTHENTICATED',
+  forbidden: 'FORBIDDEN',
+  codeWrong: 'CODE_WRONG',
+  codeExpired: 'CODE_EXPIRED',
+  stateNotAllowed: 'STATE_NOT_ALLOWED',
+  linkInvalid: 'LINK_INVALID',
+  passwordWeak: 'PASSWORD_WEAK',
+  emailInUse: 'EMAIL_IN_USE',
+  lastOwner: 'LAST_OWNER',
+  emailWait: 'EMAIL_WAIT',
+  // Staff accounts, not yet in section 26.10.
+  passwordChangeRequired: 'PASSWORD_CHANGE_REQUIRED',
+  passwordUnchanged: 'PASSWORD_UNCHANGED',
 } as const;

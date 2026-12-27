@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { ERROR_CODES } from '@rezervate/shared';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import * as z from 'zod';
+import { type StaffOptions, staffRoutes } from './staff/routes.ts';
 
 const healthBody = z.object({ status: z.enum(['ok', 'down']), version: z.string() });
 
@@ -11,6 +13,8 @@ export interface ServerOptions {
   /** The health address must answer within 2 seconds (25.5.5). */
   checkTimeoutMs?: number;
   logger?: FastifyServerOptions['logger'];
+  /** The staff requests. A test of the health address leaves them out. */
+  staff?: StaffOptions;
 }
 
 function withTimeout(check: () => Promise<unknown>, ms: number): Promise<unknown> {
@@ -27,16 +31,23 @@ export function buildServer({
   checks,
   checkTimeoutMs = 1500,
   logger = false,
+  staff,
 }: ServerOptions): FastifyInstance {
-  const server = Fastify({ logger });
+  // The website runs on the same computer and passes on the address that the person typed.
+  const server = Fastify({ logger, trustProxy: 'loopback', genReqId: () => randomUUID() });
 
   // An error message can hold query values, such as guest data. The caller and the log never get it.
   server.setErrorHandler((error: FastifyError, request, reply) => {
-    const status = error.statusCode && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
+    const given = error.name === 'ZodError' ? 400 : error.statusCode;
+    const status = given && given >= 400 && given < 500 ? given : 500;
     const where = error.stack?.split('\n').filter((line) => line.trimStart().startsWith('at '));
     request.log.error({ errorName: error.name, errorCode: error.code, where }, 'request failed');
-    return reply.code(status).send({ code: status === 500 ? ERROR_CODES.internal : ERROR_CODES.validationFailed });
+    // A system fault shows its request number, so the team can find it in the log.
+    if (status === 500) return reply.code(500).send({ code: ERROR_CODES.internal, request_id: request.id });
+    return reply.code(status).send({ code: ERROR_CODES.validationFailed });
   });
+
+  if (staff) server.register(staffRoutes, staff);
 
   // W01 GET /health. Anyone can call it, so it does not say which part is down.
   server.get('/health', async (request, reply) => {

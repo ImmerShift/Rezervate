@@ -52,7 +52,8 @@ test('an error reaches the caller and the log as a code, without its message', a
 
   const broken = await server.inject('/broken');
   assert.equal(broken.statusCode, 500);
-  assert.deepEqual(broken.json(), { code: 'INTERNAL_ERROR' });
+  assert.equal(broken.json().code, 'INTERNAL_ERROR');
+  assert.match(broken.json().request_id, /^[0-9a-f-]{36}$/);
   assert.ok(lines.length > 0);
   assert.doesNotMatch(lines.join(''), /invented\.guest|insert into/);
 

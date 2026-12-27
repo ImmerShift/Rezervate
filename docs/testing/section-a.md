@@ -80,15 +80,15 @@ Expect: `fail 0`.
 2. Open `.env.example`. Expect: no line has a value.
 3. Make a key:
    `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`
-4. In `.env`, fill in these 2 lines:
+4. In `.env`, make sure that these 2 lines have a value:
 
    ```text
    ENCRYPTION_KEYS=1:<the key>
    DATABASE_ADMIN_URL=postgres://rezervate:local-only@127.0.0.1:5432/rezervate_dev
    ```
 
-5. Run `pnpm db:change-key`. Expect: `Columns read: none, no column is encrypted yet.` and no error.
-6. Empty the 2 lines in `.env` again.
+5. Run `pnpm db:change-key`. Expect: `Columns read: users.totp_secret_enc.` and no error.
+6. Empty `DATABASE_ADMIN_URL` in `.env` again.
 7. No field holds a secret yet, so an automatic test uses 1,000 made-up values. Run:
    `node --env-file=.env --test packages/db/src/encryption.test.ts`
    Expect: `fail 0`. The list includes "continues after a stop half way" and "alerts the team".

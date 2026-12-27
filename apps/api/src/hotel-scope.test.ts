@@ -27,6 +27,8 @@ test('24.2.2 a typed business number has no effect on which hotel answers', asyn
 
   const typed = await server.inject({
     method: 'POST',
+    // A different computer. Its header with a forwarded address does not count.
+    remoteAddress: '203.0.113.5',
     url: `/hotels?account_id=${b.accountId}&accountId=${b.accountId}`,
     headers: {
       host: 'hotel-a.rezervate.test:3001',
@@ -38,6 +40,13 @@ test('24.2.2 a typed business number has no effect on which hotel answers', asyn
   assert.equal(typed.statusCode, 200);
   assert.deepEqual(typed.json(), ['Hotel hotel-a']);
   assert.notEqual(a.accountId, b.accountId);
+
+  // The website runs on the same computer and passes on the address that the person typed.
+  const passedOn = await server.inject({
+    url: '/hotels',
+    headers: { host: '127.0.0.1:3001', 'x-forwarded-host': 'hotel-b.rezervate.test' },
+  });
+  assert.deepEqual(passedOn.json(), ['Hotel hotel-b']);
 
   const unknown = await server.inject({ url: '/hotels', headers: { host: 'nobody.rezervate.test' } });
   assert.equal(unknown.statusCode, 404);
