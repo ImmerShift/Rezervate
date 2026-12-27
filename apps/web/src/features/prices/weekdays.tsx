@@ -122,7 +122,7 @@ export function Weekdays({ mayChange }: { mayChange: boolean }) {
               <TextField
                 label={text.value}
                 name={`value-${day.weekday}`}
-                inputMode="decimal"
+                inputMode="text"
                 defaultValue={day.adjustment_value || ''}
               />
               <label className="flex min-h-11 items-center gap-3">

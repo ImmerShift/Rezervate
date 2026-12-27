@@ -46,6 +46,7 @@ function Plans({ mayChange }: { mayChange: boolean }) {
   const types = useLoad<RoomList>('/admin/room-types', active_hotel_id);
   /** `null` adds a rate plan. */
   const [editing, setEditing] = useState<{ plan: Plan | null } | null>(null);
+  const [saved, setSaved] = useState(false);
 
   const retry = () => Promise.all([plans.load(), rules.load(), types.load()]);
   if (!plans.data || !rules.data || !types.data) {
@@ -69,11 +70,21 @@ function Plans({ mayChange }: { mayChange: boolean }) {
       {!rules.data.items.length && <Note>{text.needRule}</Note>}
       {mayChange && rules.data.items.length > 0 && rooms.length > 0 && (
         <div>
-          <Button kind="main" icon="add" onClick={() => setEditing({ plan: null })}>
+          <Button
+            kind="main"
+            icon="add"
+            onClick={() => {
+              setSaved(false);
+              setEditing({ plan: null });
+            }}
+          >
             {text.add}
           </Button>
         </div>
       )}
+      <p role="status" className="font-semibold text-success">
+        {saved && words.rooms.saved}
+      </p>
       {plans.data.items.length === 0 && <Note>{text.noPlans}</Note>}
       {plans.data.items.map((plan) => (
         <Card
@@ -81,7 +92,12 @@ function Plans({ mayChange }: { mayChange: boolean }) {
           title={plan.name}
           action={
             mayChange && (
-              <Button onClick={() => setEditing({ plan })}>
+              <Button
+                onClick={() => {
+                  setSaved(false);
+                  setEditing({ plan });
+                }}
+              >
                 {text.edit}
                 <span className="sr-only"> {plan.name}</span>
               </Button>
@@ -130,6 +146,7 @@ function Plans({ mayChange }: { mayChange: boolean }) {
             onSaved={async () => {
               setEditing(null);
               await plans.load();
+              setSaved(true);
             }}
           />
         )}

@@ -44,6 +44,7 @@ function Vouchers({ mayChange }: { mayChange: boolean }) {
   const types = useLoad<RoomList>('/admin/room-types', active_hotel_id);
   /** `null` adds a voucher. */
   const [editing, setEditing] = useState<{ voucher: Voucher | null } | null>(null);
+  const [saved, setSaved] = useState(false);
 
   const retry = () => Promise.all([list.load(), types.load()]);
   if (!list.data || !types.data) {
@@ -60,11 +61,21 @@ function Vouchers({ mayChange }: { mayChange: boolean }) {
     <div className="flex flex-col gap-3">
       {mayChange && (
         <div>
-          <Button kind="main" icon="add" onClick={() => setEditing({ voucher: null })}>
+          <Button
+            kind="main"
+            icon="add"
+            onClick={() => {
+              setSaved(false);
+              setEditing({ voucher: null });
+            }}
+          >
             {text.addVoucher}
           </Button>
         </div>
       )}
+      <p role="status" className="font-semibold text-success">
+        {saved && words.rooms.saved}
+      </p>
       {list.data.items.length === 0 && <Note>{text.noVouchers}</Note>}
       {list.data.items.map((voucher) => (
         <Card
@@ -72,7 +83,12 @@ function Vouchers({ mayChange }: { mayChange: boolean }) {
           title={voucher.code}
           action={
             mayChange && (
-              <Button onClick={() => setEditing({ voucher })}>
+              <Button
+                onClick={() => {
+                  setSaved(false);
+                  setEditing({ voucher });
+                }}
+              >
                 {words.plans.edit}
                 <span className="sr-only"> {voucher.code}</span>
               </Button>
@@ -122,6 +138,7 @@ function Vouchers({ mayChange }: { mayChange: boolean }) {
             onSaved={async () => {
               setEditing(null);
               await list.load();
+              setSaved(true);
             }}
           />
         )}
@@ -137,6 +154,7 @@ function Extras({ mayChange }: { mayChange: boolean }) {
   const { data, failed, load } = useLoad<Listed<Extra>>('/admin/extras', active_hotel_id);
   /** `null` adds an extra. */
   const [editing, setEditing] = useState<{ extra: Extra | null } | null>(null);
+  const [saved, setSaved] = useState(false);
 
   if (!data) {
     return failed ? <Failed words={words.states} onRetry={load} /> : <Loading words={words.states} onRetry={load} />;
@@ -145,11 +163,21 @@ function Extras({ mayChange }: { mayChange: boolean }) {
     <div className="flex flex-col gap-3">
       {mayChange && (
         <div>
-          <Button kind="main" icon="add" onClick={() => setEditing({ extra: null })}>
+          <Button
+            kind="main"
+            icon="add"
+            onClick={() => {
+              setSaved(false);
+              setEditing({ extra: null });
+            }}
+          >
             {text.addExtra}
           </Button>
         </div>
       )}
+      <p role="status" className="font-semibold text-success">
+        {saved && words.rooms.saved}
+      </p>
       {data.items.length === 0 && <Note>{text.noExtras}</Note>}
       {data.items.map((extra) => (
         <Card
@@ -157,7 +185,12 @@ function Extras({ mayChange }: { mayChange: boolean }) {
           title={extra.name}
           action={
             mayChange && (
-              <Button onClick={() => setEditing({ extra })}>
+              <Button
+                onClick={() => {
+                  setSaved(false);
+                  setEditing({ extra });
+                }}
+              >
                 {words.plans.edit}
                 <span className="sr-only"> {extra.name}</span>
               </Button>
@@ -192,6 +225,7 @@ function Extras({ mayChange }: { mayChange: boolean }) {
             onSaved={async () => {
               setEditing(null);
               await load();
+              setSaved(true);
             }}
           />
         )}

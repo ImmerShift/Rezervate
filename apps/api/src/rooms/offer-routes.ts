@@ -7,6 +7,7 @@ import * as z from 'zod';
 import { currentHotel, day, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { hotelOfRooms } from './price-routes.ts';
+import { codeTaken, notFound, refuse, send } from './refusal.ts';
 import { visible } from './room-routes.ts';
 
 const date = day.nullable();
@@ -137,17 +138,6 @@ function voucherFaults(voucher: Voucher): string[] {
   ].filter((field): field is string => Boolean(field));
 }
 
-/** A refused change. */
-interface Refusal {
-  status: number;
-  body: { code: string; details?: { fields: string[] } };
-}
-const refuse = (status: number, code: string, fields?: string[]): Refusal => ({
-  status,
-  body: { code, ...(fields ? { details: { fields } } : {}) },
-});
-const notFound = () => refuse(404, ERROR_CODES.notFound);
-
 interface Deps {
   pool: Pool;
   hotel: preHandlerAsyncHookHandler;
@@ -159,11 +149,6 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
   const change = [hotel, requireStaff(pool, 'changeVouchers', now)];
   const invalid = (reply: FastifyReply, fields: string[]) =>
     reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
-  const send = (reply: FastifyReply, result: object, made: number) =>
-    'status' in result
-      ? reply.code((result as Refusal).status).send((result as Refusal).body)
-      : reply.code(made).send(result);
-
   /** The list of the current hotel. */
   const listOf = <T>(
     request: { accountId?: number | null; staff?: Staff | null },
@@ -178,7 +163,7 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
     const list = await listOf(request, (tx, propertyId) =>
       tx.select().from(addons).where(eq(addons.propertyId, propertyId)).orderBy(asc(addons.id)),
     );
-    if (!list) return send(reply, notFound(), 200);
+    if (!list) return send(reply, notFound());
     return extrasAnswer.parse({
       hotel: list.hotel,
       items: list.found.map((row) => ({ ...extraValues(row), id: row.id, version: row.rowVersion })),
@@ -224,7 +209,7 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
     const list = await listOf(request, (tx, propertyId) =>
       tx.select().from(promoCodes).where(eq(promoCodes.propertyId, propertyId)).orderBy(asc(promoCodes.id)),
     );
-    if (!list) return send(reply, notFound(), 200);
+    if (!list) return send(reply, notFound());
     return vouchersAnswer.parse({
       hotel: list.hotel,
       items: list.found.map((row) => ({
@@ -251,7 +236,7 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
         if (!(await namedHotel(tx, staff, propertyId as number))) return notFound();
         const made = { ...newVoucher, ...values } as Voucher;
         const faults = voucherFaults(made);
-        if (faults.length) return refuse(400, ERROR_CODES.validationFailed, faults);
+        if (faults.length) return refuse(400, ERROR_CODES.validationFailed, { fields: faults });
         if (!(await roomsFit(propertyId as number, made.room_ids))) return notFound();
         const [row] = await tx
           .insert(promoCodes)
@@ -274,7 +259,7 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
         return refuse(409, ERROR_CODES.voucherUsed);
       }
       const faults = voucherFaults(after);
-      if (faults.length) return refuse(400, ERROR_CODES.validationFailed, faults);
+      if (faults.length) return refuse(400, ERROR_CODES.validationFailed, { fields: faults });
       if (values.room_ids && !(await roomsFit(voucher.propertyId, after.room_ids, before.room_ids))) return notFound();
       await tx
         .update(promoCodes)
@@ -282,10 +267,7 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
         .where(eq(promoCodes.id, id));
       await recordChange(tx, request, { action: 'voucher.changed', subject: 'voucher', id }, before, after);
       return { id, version: voucher.rowVersion + 1 };
-    }).catch((error: unknown): Refusal => {
-      if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
-      return refuse(409, ERROR_CODES.codeInUse, ['code']);
-    });
+    }).catch(codeTaken);
     return send(reply, result, id ? 200 : 201);
   });
 }

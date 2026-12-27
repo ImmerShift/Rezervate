@@ -26,6 +26,7 @@ export function CancelRules({ mayChange }: { mayChange: boolean }) {
   const { data, failed, load } = useLoad<Rules>('/admin/policies', active_hotel_id);
   /** `null` adds a rule. */
   const [editing, setEditing] = useState<{ rule: CancelRule | null } | null>(null);
+  const [saved, setSaved] = useState(false);
 
   if (!data) {
     return failed ? <Failed words={words.states} onRetry={load} /> : <Loading words={words.states} onRetry={load} />;
@@ -34,11 +35,21 @@ export function CancelRules({ mayChange }: { mayChange: boolean }) {
     <div className="flex flex-col gap-3">
       {mayChange && (
         <div>
-          <Button kind="main" icon="add" onClick={() => setEditing({ rule: null })}>
+          <Button
+            kind="main"
+            icon="add"
+            onClick={() => {
+              setSaved(false);
+              setEditing({ rule: null });
+            }}
+          >
             {text.add}
           </Button>
         </div>
       )}
+      <p role="status" className="font-semibold text-success">
+        {saved && words.rooms.saved}
+      </p>
       {data.items.length === 0 && <Note>{text.none}</Note>}
       {data.items.map((rule) => (
         <Card
@@ -46,7 +57,12 @@ export function CancelRules({ mayChange }: { mayChange: boolean }) {
           title={rule.name}
           action={
             mayChange && (
-              <Button onClick={() => setEditing({ rule })}>
+              <Button
+                onClick={() => {
+                  setSaved(false);
+                  setEditing({ rule });
+                }}
+              >
                 {words.plans.edit}
                 <span className="sr-only"> {rule.name}</span>
               </Button>
@@ -73,6 +89,7 @@ export function CancelRules({ mayChange }: { mayChange: boolean }) {
             onSaved={async () => {
               setEditing(null);
               await load();
+              setSaved(true);
             }}
           />
         )}

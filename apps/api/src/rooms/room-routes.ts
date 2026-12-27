@@ -17,6 +17,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHook
 import * as z from 'zod';
 import { currentHotel, fieldsOf, namedHotel, optionalText, recordChange } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
+import { codeTaken, notFound, refuse, versionConflict } from './refusal.ts';
 
 const rupiah = (least: number, most: number) => z.int().min(least).max(most);
 const roomTexts = z.object({
@@ -178,24 +179,6 @@ const roomColumns = (values: ReturnType<typeof roomValues>) => ({
   isActive: values.is_active,
 });
 
-/** A refused change. `details` names the fields or the first date that is in use. */
-interface Refusal {
-  status: number;
-  body: { code: string; details?: { fields?: string[]; date?: string } };
-}
-const refuse = (status: number, code: string, details?: Refusal['body']['details']): Refusal => ({
-  status,
-  body: { code, details },
-});
-export const notFound = () => refuse(404, ERROR_CODES.notFound);
-const conflict = () => refuse(409, ERROR_CODES.versionConflict);
-
-/** The only unique rule that a person can break with these forms is the code (6.2.5). */
-const codeTaken = (error: unknown): Refusal => {
-  if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
-  return refuse(409, ERROR_CODES.codeInUse, { fields: ['code'] });
-};
-
 export const todayOfBusiness = async (tx: Transaction, now: Date) => {
   const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
   return todayIn(business?.timezone ?? 'Asia/Makassar', now);
@@ -286,7 +269,7 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
       const [row] = await tx.select().from(unitTypes).where(eq(unitTypes.id, id)).for('no key update');
       const type = await visible(tx, staff, row);
       if (!type) return notFound();
-      if (type.rowVersion !== expected) return conflict();
+      if (type.rowVersion !== expected) return versionConflict();
       const before = typeValues(type);
       const after = { ...before, ...values } as ReturnType<typeof typeValues>;
       if (after.guests_included > after.max_guests) {
@@ -389,7 +372,7 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
       const [row] = await tx.select().from(units).where(eq(units.id, id)).for('no key update');
       const room = await visible(tx, request.staff as Staff, row);
       if (!room) return notFound();
-      if (room.rowVersion !== expected) return conflict();
+      if (room.rowVersion !== expected) return versionConflict();
       const [type] = await tx.select().from(unitTypes).where(eq(unitTypes.id, room.unitTypeId)).for('no key update');
       const before = roomValues(room);
       const after = { ...before, ...values } as ReturnType<typeof roomValues>;
@@ -422,7 +405,7 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
         .set({ ...roomColumns(after), rowVersion: expected + 1, updatedAt: now() })
         .where(and(eq(units.id, id), eq(units.rowVersion, expected)))
         .returning({ id: units.id });
-      if (!done.length) return conflict();
+      if (!done.length) return versionConflict();
       await recordChange(tx, request, { action: 'room.changed', subject: 'room', id }, before, after);
       return { version: expected + 1 };
     }).catch(codeTaken);

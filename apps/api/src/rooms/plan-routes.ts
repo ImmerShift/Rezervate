@@ -17,6 +17,7 @@ import * as z from 'zod';
 import { currentHotel, day, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { hotelOfRooms } from './price-routes.ts';
+import { codeTaken, notFound, refuse, send } from './refusal.ts';
 import { visible } from './room-routes.ts';
 
 const code = (most: number) =>
@@ -185,25 +186,6 @@ function planFaults(plan: ReturnType<typeof planValues>): string[] {
   ].filter((field): field is string => Boolean(field));
 }
 
-/** A refused change. */
-interface Refusal {
-  status: number;
-  body: { code: string; details?: { fields: string[] } };
-}
-const refuse = (status: number, errorCode: string, fields?: string[]): Refusal => ({
-  status,
-  body: { code: errorCode, ...(fields ? { details: { fields } } : {}) },
-});
-const notFound = () => refuse(404, ERROR_CODES.notFound);
-const codeTaken = (error: unknown): Refusal => {
-  if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
-  return refuse(409, ERROR_CODES.codeInUse, ['code']);
-};
-const send = (reply: FastifyReply, result: object, made = 200) =>
-  'status' in result
-    ? reply.code((result as Refusal).status).send((result as Refusal).body)
-    : reply.code(made).send(result);
-
 interface Deps {
   pool: Pool;
   hotel: preHandlerAsyncHookHandler;
@@ -275,7 +257,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
       if (rule.rowVersion !== expected) return refuse(409, ERROR_CODES.versionConflict);
       const before = ruleValues(rule);
       const after = { ...before, ...values } as ReturnType<typeof ruleValues>;
-      if (refundStepsFault(after.windows)) return refuse(400, ERROR_CODES.validationFailed, ['windows']);
+      if (refundStepsFault(after.windows)) return refuse(400, ERROR_CODES.validationFailed, { fields: ['windows'] });
       await tx
         .update(policies)
         .set({ ...ruleColumns(after), rowVersion: expected + 1, updatedAt: now() })
@@ -374,7 +356,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
       const before = planValues(plan);
       const after = { ...before, ...values } as ReturnType<typeof planValues>;
       const faults = planFaults(after);
-      if (faults.length) return refuse(400, ERROR_CODES.validationFailed, faults);
+      if (faults.length) return refuse(400, ERROR_CODES.validationFailed, { fields: faults });
       const [rule] = await tx
         .select({ id: policies.id })
         .from(policies)

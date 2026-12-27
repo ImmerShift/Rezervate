@@ -35,6 +35,7 @@ export function Seasons({ mayChange }: { mayChange: boolean }) {
   const { data, failed, load } = useLoad<SeasonData>('/admin/seasons', active_hotel_id);
   /** `null` adds a season. */
   const [editing, setEditing] = useState<{ season: Season | null } | null>(null);
+  const [saved, setSaved] = useState(false);
   const [removing, setRemoving] = useState<number | null>(null);
   const copy = useSend();
   const remove = useSend();
@@ -73,11 +74,21 @@ export function Seasons({ mayChange }: { mayChange: boolean }) {
     <div className="flex max-w-3xl flex-col gap-3">
       {mayChange && (
         <div>
-          <Button kind="main" icon="add" onClick={() => setEditing({ season: null })}>
+          <Button
+            kind="main"
+            icon="add"
+            onClick={() => {
+              setSaved(false);
+              setEditing({ season: null });
+            }}
+          >
             {text.add}
           </Button>
         </div>
       )}
+      <p role="status" className="font-semibold text-success">
+        {saved && words.rooms.saved}
+      </p>
       {data.items.length === 0 && <Note>{text.none}</Note>}
       {data.items.map((season) => (
         <Card key={season.id} title={season.name}>
@@ -98,7 +109,12 @@ export function Seasons({ mayChange }: { mayChange: boolean }) {
           </p>
           {mayChange && (
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => setEditing({ season })}>
+              <Button
+                onClick={() => {
+                  setSaved(false);
+                  setEditing({ season });
+                }}
+              >
                 {text.edit}
                 <span className="sr-only"> {season.name}</span>
               </Button>
@@ -118,7 +134,7 @@ export function Seasons({ mayChange }: { mayChange: boolean }) {
             <div className="grid gap-3 sm:grid-cols-3">
               <TextField label={text.fromYear} name="from_year" inputMode="numeric" defaultValue={year} />
               <TextField label={text.toYear} name="to_year" inputMode="numeric" defaultValue={year + 1} />
-              <TextField label={text.percent} name="percent" inputMode="numeric" defaultValue={0} />
+              <TextField label={text.percent} name="percent" inputMode="text" defaultValue={0} />
             </div>
             {copy.problem && (
               <Problem
@@ -156,6 +172,7 @@ export function Seasons({ mayChange }: { mayChange: boolean }) {
             onSaved={async () => {
               setEditing(null);
               await load();
+              setSaved(true);
             }}
           />
         )}
