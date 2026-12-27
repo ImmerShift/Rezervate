@@ -105,8 +105,8 @@ export function People() {
         (failed ? <Failed words={words.states} onRetry={load} /> : <Loading words={words.states} onRetry={load} />)}
       {data && (
         <>
-          {/* On a phone each person is a card, so nothing hides to the side. */}
-          <ul className="flex flex-col gap-2 md:hidden">
+          {/* The table needs a wide screen. Below that each person is a card, so nothing hides to the side. */}
+          <ul className="flex flex-col gap-2 xl:hidden">
             {data.items.map((person) => (
               <li key={person.id} className="flex flex-col gap-1 rounded-lg border border-outline bg-surface p-3">
                 <div className="flex items-center justify-between gap-2">
@@ -121,14 +121,22 @@ export function People() {
               </li>
             ))}
           </ul>
-          <div className="hidden md:block">
+          <div className="hidden xl:block">
             <Table
               label={words.menuItems.staff}
               rows={data.items}
               rowKey={(person) => String(person.id)}
               columns={[
-                { key: 'name', title: text.name, cell: name },
-                { key: 'email', title: words.staff.email, cell: (person) => person.email },
+                {
+                  key: 'name',
+                  title: text.name,
+                  cell: (person) => (
+                    <>
+                      {name(person)}
+                      <p className="break-all text-muted">{person.email}</p>
+                    </>
+                  ),
+                },
                 { key: 'role', title: text.role, cell: (person) => words.roles[person.role] },
                 { key: 'status', title: text.status, cell: status },
                 {
