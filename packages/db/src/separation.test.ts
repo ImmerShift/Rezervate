@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { getTableColumns, getTableName, sql } from 'drizzle-orm';
+import { assertSafeDatabaseUser, canPassRowRules } from './pool.ts';
+import { accounts, properties } from './schema.ts';
+import { findAccountByHost, parseHost, withAccount } from './tenant.ts';
+import { createTestDatabase } from './testing.ts';
+
+// Tables that hold no hotel data. Add a table here only with the reason.
+const NOT_HOTEL_DATA = new Map([['schema_migrations', 'the record of database changes']]);
+
+// For each table with hotel data: a change with a fixed value, and a new row for a given business.
+// A new table needs an entry here, or the test fails (24.2.4).
+const ATTACKS: Record<string, { change: string; add: (business: number) => string }> = {
+  accounts: {
+    change: "name = 'changed'",
+    add: (business) => `INSERT INTO accounts (id, slug, name) VALUES (${business + 1000}, 'new', 'New')`,
+  },
+  properties: {
+    change: "name = 'changed'",
+    add: (business) => `INSERT INTO properties (account_id, code, name, slug) VALUES (${business}, 'X', 'X', 'x')`,
+  },
+};
+
+const ownerColumn = (table: string) => (table === 'accounts' ? 'id' : 'account_id');
+
+describe('separation of hotels', () => {
+  let database: Awaited<ReturnType<typeof createTestDatabase>>;
+  let a: { accountId: number; propertyId: number };
+  let b: { accountId: number; propertyId: number };
+  let tables: string[];
+
+  before(async () => {
+    database = await createTestDatabase();
+    a = await database.addBusiness('hotel-a');
+    b = await database.addBusiness('hotel-b', 'book.hotel-b.example');
+    const found = await database.migrator.query<{ name: string }>(
+      `SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`,
+    );
+    tables = found.rows.map((row) => row.name).filter((name) => !NOT_HOTEL_DATA.has(name));
+  });
+  after(() => database.drop());
+
+  /**
+   * Runs 1 statement with the given business, and always undoes it. `owner` runs it as the table owner:
+   * the owner has each right and the row rules are forced on it, so this tests the rules without the rights.
+   */
+  async function as(accountId: number | null, statement: string, who: 'program' | 'owner' = 'program') {
+    const client = await (who === 'program' ? database.pool : database.migrator).connect();
+    try {
+      await client.query('BEGIN');
+      if (accountId !== null) {
+        await client.query(`SELECT set_config('app.current_account_id', $1, true)`, [String(accountId)]);
+      }
+      return await client.query(statement);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  }
+
+  /** The number of rows that changed, or 0 when the database refuses the statement. */
+  async function changedRows(...run: Parameters<typeof as>): Promise<number> {
+    try {
+      return (await as(...run)).rowCount ?? 0;
+    } catch (error) {
+      // 42501: no right to do this, or the new row breaks the row rule.
+      assert.equal((error as { code?: string }).code, '42501', (error as Error).message);
+      return 0;
+    }
+  }
+
+  test('24.2.1 each table with hotel data has account_id, forced row level security and a policy', async () => {
+    const { rows } = await database.migrator.query(`
+      SELECT c.relname AS name, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced,
+             EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid) AS policy,
+             EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'account_id') AS owned
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'm', 'f')`);
+    const broken = rows
+      .filter((row) => !NOT_HOTEL_DATA.has(row.name))
+      .filter((row) => !(row.enabled && row.forced && row.policy && (row.owned || row.name === 'accounts')))
+      .map((row) => row.name);
+    assert.deepEqual(broken, []);
+  });
+
+  test('24.2.1 a reference between tables with hotel data includes account_id', async () => {
+    const { rows } = await database.migrator.query(`
+      SELECT con.conname AS name FROM pg_constraint con
+      WHERE con.contype = 'f' AND con.confrelid <> 'accounts'::regclass
+        AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = con.confrelid AND a.attname = 'account_id')
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = con.conrelid
+                        AND a.attname = 'account_id' AND a.attnum = ANY (con.conkey))`);
+    assert.deepEqual(rows, []);
+  });
+
+  test('24.2.1 the program user cannot pass the row rules', async () => {
+    await assertSafeDatabaseUser(database.pool);
+    await assert.rejects(assertSafeDatabaseUser(database.migrator), /can pass the row rules/);
+
+    const superuser = await database.migrator.query('SELECT rolname FROM pg_roles WHERE rolsuper LIMIT 1');
+    assert.equal(await canPassRowRules(database.pool, superuser.rows[0].rolname), true, 'superuser');
+    assert.equal(await canPassRowRules(database.pool, 'rezervate_test_bypass'), true, 'BYPASSRLS');
+    assert.equal(await canPassRowRules(database.pool, 'rezervate_test_member'), true, 'member of such a role');
+    assert.equal(await canPassRowRules(database.pool, 'rezervate_app'), false);
+
+    const { rows } = await database.migrator.query(`
+      SELECT table_name, privilege_type FROM information_schema.role_table_grants
+      WHERE grantee IN ('rezervate_app', 'PUBLIC') AND table_schema = 'public'
+        AND privilege_type NOT IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')`);
+    assert.deepEqual(rows, [], 'TRUNCATE and other rights pass the row rules');
+
+    // A view or a function that runs with the rights of its owner would be a way around the rules.
+    const bypass = await database.migrator.query(`
+      SELECT c.relname AS name FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'v'
+        AND NOT coalesce(c.reloptions @> ARRAY['security_invoker=true'], false)
+      UNION ALL
+      SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef`);
+    assert.deepEqual(bypass.rows, []);
+  });
+
+  test('24.2.4 hotel A cannot read, change, delete or add rows of hotel B in any table', async () => {
+    assert.deepEqual(tables, Object.keys(ATTACKS).sort(), 'add the new table to ATTACKS');
+
+    for (const table of tables) {
+      const attack = ATTACKS[table] as (typeof ATTACKS)[string];
+      const owner = ownerColumn(table);
+      const ofB = `${owner} = ${b.accountId}`;
+      assert.ok((await as(b.accountId, `SELECT 1 FROM ${table} WHERE ${ofB}`)).rowCount, `${table}: B needs a row`);
+      const mine = (await as(a.accountId, `SELECT 1 FROM ${table}`)).rowCount ?? 0;
+
+      for (const who of ['program', 'owner'] as const) {
+        const at = `${table} as ${who}`;
+        assert.equal((await as(a.accountId, `SELECT 1 FROM ${table} WHERE ${ofB}`, who)).rowCount, 0, `${at}: read`);
+        // No WHERE and a fixed value: the database then uses only the rule for this kind of change.
+        const changed = await changedRows(a.accountId, `UPDATE ${table} SET ${attack.change}`, who);
+        assert.ok(changed <= mine, `${at}: change reached ${changed} rows`);
+        const deleted = await changedRows(a.accountId, `DELETE FROM ${table}`, who);
+        assert.ok(deleted <= mine, `${at}: delete reached ${deleted} rows`);
+        // Hotel A tries to give its own rows to hotel B.
+        const move = `UPDATE ${table} SET ${owner} = ${b.accountId}`;
+        assert.equal(await changedRows(a.accountId, move, who), 0, `${at}: move`);
+        await assert.rejects(as(a.accountId, attack.add(b.accountId), who), { code: '42501' }, `${at}: add`);
+      }
+    }
+  });
+
+  test('24.2.3 a query without a hotel returns no rows and writes nothing', async () => {
+    for (const table of tables) {
+      const attack = ATTACKS[table] as (typeof ATTACKS)[string];
+      for (const who of ['program', 'owner'] as const) {
+        const at = `${table} as ${who}`;
+        assert.equal((await as(null, `SELECT 1 FROM ${table}`, who)).rowCount, 0, `${at}: read`);
+        assert.equal(await changedRows(null, `UPDATE ${table} SET ${attack.change}`, who), 0, `${at}: change`);
+        assert.equal(await changedRows(null, `DELETE FROM ${table}`, who), 0, `${at}: delete`);
+        await assert.rejects(as(null, attack.add(a.accountId), who), { code: '42501' }, `${at}: add`);
+      }
+    }
+  });
+
+  test('24.2.3 the business of one request does not stay on the database connection', async () => {
+    const one = new (database.pool.constructor as typeof import('pg').Pool)({ ...database.pool.options, max: 1 });
+    try {
+      const inside = await withAccount(one, a.accountId, (tx) => tx.select().from(properties));
+      assert.deepEqual(
+        inside.map((row) => row.accountId),
+        [a.accountId],
+      );
+      assert.equal((await one.query('SELECT 1 FROM properties')).rowCount, 0);
+    } finally {
+      await one.end();
+    }
+  });
+
+  test('a query after the end of its transaction is refused', async () => {
+    let kept: Parameters<Parameters<typeof withAccount>[2]>[0] | undefined;
+    await withAccount(database.pool, a.accountId, async (tx) => {
+      kept = tx;
+    });
+    await assert.rejects(
+      async () => kept?.select().from(properties),
+      (error: Error) => String(error.cause ?? error).includes('transaction ended'),
+    );
+  });
+
+  test('a failed transaction leaves no change behind', async () => {
+    await assert.rejects(
+      withAccount(database.pool, a.accountId, async (tx) => {
+        await tx.insert(properties).values({ accountId: a.accountId, code: 'H9', name: 'Nine', slug: 'nine' });
+        throw new Error('stop');
+      }),
+      /stop/,
+    );
+    const hotels = await withAccount(database.pool, a.accountId, (tx) => tx.select().from(properties));
+    assert.equal(hotels.length, 1);
+  });
+
+  test('a lost database connection fails that request only, and the program keeps running', async () => {
+    const request = withAccount(database.pool, a.accountId, async (tx) => {
+      // The database closes this connection while no query runs, as in a restart.
+      const { rows } = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+      await database.pool.query('SELECT pg_terminate_backend($1)', [rows[0]?.pid]);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await tx.execute(sql`select 1`);
+    });
+    await assert.rejects(request);
+    assert.equal(await withAccount(database.pool, a.accountId, async () => 'next'), 'next');
+  });
+
+  test('withAccount refuses a missing business number', () => {
+    for (const bad of [0, -1, 1.5, Number.NaN]) {
+      assert.throws(() => withAccount(database.pool, bad, async () => 0), /business number/);
+    }
+  });
+
+  test('24.2.2 the web address decides the hotel', async () => {
+    const find = (host: string) => findAccountByHost(database.pool, host, 'rezervate.test');
+    assert.equal(await find('hotel-a.rezervate.test'), a.accountId);
+    assert.equal(await find('HOTEL-B.rezervate.test.'), b.accountId);
+    assert.equal(await find('book.hotel-b.example'), b.accountId);
+    assert.equal(await find('unknown.rezervate.test'), null);
+    assert.equal(await find('rezervate.test'), null);
+    assert.equal(await find('x.hotel-a.rezervate.test'), null);
+  });
+
+  test('24.2.2 an address under our domain never matches a custom domain', () => {
+    assert.deepEqual(parseHost('hotel-a.rezervate.test', 'rezervate.test'), { slug: 'hotel-a' });
+    assert.equal(parseHost('admin.rezervate.test', 'rezervate.test'), null);
+    assert.equal(parseHost("a' or '1'='1", 'rezervate.test'), null);
+  });
+
+  test('a search by web address shows only the 1 business of that address', async () => {
+    const client = await database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.lookup_slug', 'hotel-a', true)`);
+      assert.deepEqual((await client.query('SELECT slug FROM accounts')).rows, [{ slug: 'hotel-a' }]);
+      assert.equal((await client.query('SELECT 1 FROM properties')).rowCount, 0);
+      // Last, because a refused statement ends the work of this transaction.
+      await assert.rejects(client.query("UPDATE accounts SET name = 'x'"), { code: '42501' });
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+
+  test('the table shapes in the code match the database', async () => {
+    for (const table of [accounts, properties]) {
+      const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
+      const { rows } = await database.migrator.query<{ name: string }>(
+        'SELECT column_name AS name FROM information_schema.columns WHERE table_name = $1',
+        [getTableName(table)],
+      );
+      assert.deepEqual(inCode.sort(), rows.map((row) => row.name).sort(), getTableName(table));
+    }
+  });
+});

@@ -2,7 +2,7 @@
 // Makes a page for each diagram in docs/diagrams/out/ (not in git) and an image in docs/diagrams/.
 // Needs git and Chrome or Edge. The first run downloads Archify into .tools/ (not in git).
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +15,8 @@ const folder = join(root, 'docs', 'diagrams');
 const out = join(folder, 'out');
 const env = { ...process.env, ARCHIFY_UPDATE_CHECK_DISABLED: '1' };
 
-const git = (...args) => execFileSync('git', ['-C', tool, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const git = (...args) =>
+  execFileSync('git', ['-C', tool, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 let current = '';
 if (existsSync(join(tool, '.git'))) current = git('rev-parse', 'HEAD');
 if (current !== VERSION) {
@@ -27,12 +28,15 @@ if (current !== VERSION) {
   git('checkout', '-q', 'FETCH_HEAD');
 }
 
-const archify = (script, ...args) => execFileSync(process.execPath, [join(tool, 'archify', 'bin', script), ...args], { env, encoding: 'utf8' });
+const archify = (script, ...args) =>
+  execFileSync(process.execPath, [join(tool, 'archify', 'bin', script), ...args], { env, encoding: 'utf8' });
 // The text check of this repository refuses long dashes. Archify has them in its own code and labels.
 const plain = (file) => writeFileSync(file, readFileSync(file, 'utf8').replace(/[\u2013\u2014]/g, '-'));
 
 mkdirSync(out, { recursive: true });
-for (const file of readdirSync(join(folder, 'src')).filter((f) => f.endsWith('.json')).sort()) {
+for (const file of readdirSync(join(folder, 'src'))
+  .filter((f) => f.endsWith('.json'))
+  .sort()) {
   const name = file.slice(0, -'.json'.length);
   const source = join(folder, 'src', file);
   const page = join(out, `${name}.html`);
@@ -40,7 +44,16 @@ for (const file of readdirSync(join(folder, 'src')).filter((f) => f.endsWith('.j
   rmSync(page, { force: true });
   rmSync(image, { force: true });
   try {
-    archify('archify.mjs', 'finalize', JSON.parse(readFileSync(source, 'utf8')).diagram_type, source, page, '--json', '--out-dir', join(out, 'checks', name, String(Date.now())));
+    archify(
+      'archify.mjs',
+      'finalize',
+      JSON.parse(readFileSync(source, 'utf8')).diagram_type,
+      source,
+      page,
+      '--json',
+      '--out-dir',
+      join(out, 'checks', name, String(Date.now())),
+    );
     archify('export-svg.mjs', page, image, 'light');
   } catch (error) {
     console.error(`${name} failed:\n${error.stdout || ''}${error.stderr || error.message}`);

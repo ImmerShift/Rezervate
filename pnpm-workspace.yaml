@@ -1,3 +1,9 @@
 packages:
   - apps/*
   - packages/*
+
+# Libraries that may run a script at install time. false means that the script does not run.
+allowBuilds:
+  '@biomejs/biome': false
+  msgpackr-extract: false
+  sharp: false
