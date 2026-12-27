@@ -51,7 +51,7 @@ function OwnerCard({ words, language, owner, changed }: Words & { owner: Owner; 
             {text.resetOwnerCode}
           </Button>
         )}
-        {problem && <Problem answer={problem} language={language} />}
+        {problem && <Problem answer={problem} language={language} also={{ EMAIL_WAIT: text.linkWait }} />}
         <p role="status" className="font-semibold text-success empty:-mt-3">
           {done}
         </p>

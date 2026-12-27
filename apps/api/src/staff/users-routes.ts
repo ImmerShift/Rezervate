@@ -254,7 +254,14 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
       const owners = await tx
         .select({ id: users.id })
         .from(users)
-        .where(and(eq(users.role, 'owner'), eq(users.isActive, true), isNotNull(users.passwordHash)))
+        .where(
+          and(
+            eq(users.role, 'owner'),
+            eq(users.isActive, true),
+            isNotNull(users.passwordHash),
+            eq(users.mustChangePassword, false),
+          ),
+        )
         .orderBy(asc(users.id))
         .for('update');
       const [user] = await tx.select().from(users).where(eq(users.id, id)).for('update');
@@ -334,6 +341,8 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
     const accountId = request.accountId as number;
     const staff = request.staff as Staff;
     const { id } = userId.parse(request.params);
+    // Before the slow work below, so other staff cannot make the server busy.
+    if (!helpsStaff(staff.role)) return reply.code(403).send({ code: ERROR_CODES.forbidden });
     const password = temporaryPassword();
     // Outside the transaction, because it takes long on purpose.
     const passwordHash = await hashPassword(password);

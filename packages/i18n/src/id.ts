@@ -98,6 +98,8 @@ export const id: Translation = {
     emailSaved: 'Alamat email tersimpan.',
     phoneSaved: 'Nomor telepon tersimpan.',
     savePhone: 'Simpan nomor telepon',
+    otherAddress: 'Pakai alamat lain',
+    linkWait: 'Kami mengirim email kurang dari 1 menit lalu. Tunggu 1 menit, lalu coba lagi.',
     temporary: 'Kata sandi sementara',
     helpOwnerTitle: 'Bantu pemilik',
     helpOwnerIntro:

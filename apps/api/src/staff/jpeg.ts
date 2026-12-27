@@ -5,7 +5,7 @@ const MAX_BYTES = 100_000;
 const MAX_SIDE = 512;
 
 export function isSmallJpeg(bytes: Buffer): boolean {
-  if (bytes.length > MAX_BYTES || bytes.readUInt16BE(0) !== 0xffd8) return false;
+  if (bytes.length < 4 || bytes.length > MAX_BYTES || bytes.readUInt16BE(0) !== 0xffd8) return false;
   if (bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) return false;
   // Walks the parts of the file until the one that holds the size.
   for (let at = 2; at + 9 <= bytes.length; ) {

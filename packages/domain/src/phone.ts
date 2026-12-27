@@ -7,5 +7,7 @@ export function normalizePhone(text: string): string | null {
   if (value.startsWith('00')) value = `+${value.slice(2)}`;
   else if (value.startsWith('0')) value = `+62${value.slice(1)}`;
   else if (value.startsWith('62')) value = `+${value}`;
+  // People also write the first 0 after the country code: +62 0812.
+  if (value.startsWith('+620')) value = `+62${value.slice(4)}`;
   return /^\+[1-9]\d{7,14}$/.test(value) ? value : null;
 }

@@ -46,7 +46,9 @@ export function ChoosePassword({ language, onDone, onSignOut }: Props) {
           name="new"
           autoComplete="new-password"
         />
-        {problem && <Problem answer={problem} language={language} />}
+        {problem && (
+          <Problem answer={problem} language={language} also={{ LOGIN_FAILED: words.accounts.wrongPassword }} />
+        )}
         <Button type="submit" kind="main" busy={busy}>
           {text.savePassword}
         </Button>

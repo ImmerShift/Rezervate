@@ -66,7 +66,10 @@ export function People() {
     );
   }
 
-  const owners = data?.items.filter((person) => person.role === 'owner' && person.is_active && !person.invited) ?? [];
+  const owners =
+    data?.items.filter(
+      (person) => person.role === 'owner' && person.is_active && !person.invited && !person.temporary,
+    ) ?? [];
   const chosen = data?.items.find((person) => person.id === open);
   const time = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
   const lastSignIn = (person: Person) =>

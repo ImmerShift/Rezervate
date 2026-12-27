@@ -81,7 +81,11 @@ export function SignInDetails({ words, language }: { words: ReturnType<typeof me
         </Button>
       </form>
       <div className="flex flex-col gap-3 border-t border-outline pt-4">
-        {user.email && <p className="break-all">{user.email}</p>}
+        {user.email && (
+          <p className="break-all">
+            {words.staff.email}: <strong>{user.email}</strong>
+          </p>
+        )}
         {waiting ? (
           <form onSubmit={confirm} className="flex flex-col gap-3">
             <p className="break-all">{fill(text.codeSentTo, { email: waiting })}</p>
@@ -96,6 +100,14 @@ export function SignInDetails({ words, language }: { words: ReturnType<typeof me
             {email.problem && <Problem answer={email.problem} language={language} also={also} />}
             <Button type="submit" busy={email.busy}>
               {text.confirmEmail}
+            </Button>
+            <Button
+              onClick={() => {
+                email.setDone('');
+                setWaiting('');
+              }}
+            >
+              {text.otherAddress}
             </Button>
           </form>
         ) : (

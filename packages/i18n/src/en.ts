@@ -97,6 +97,8 @@ export const en = {
     emailSaved: 'Your email address is saved.',
     phoneSaved: 'Your phone number is saved.',
     savePhone: 'Save the phone number',
+    otherAddress: 'Use a different address',
+    linkWait: 'We sent an email less than 1 minute ago. Wait 1 minute, then try again.',
     temporary: 'Temporary password',
     helpOwnerTitle: 'Help an owner',
     helpOwnerIntro:

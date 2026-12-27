@@ -146,6 +146,15 @@ export function PersonForm({ words, language, hotels, changed, person, onlyOwner
               limit={person.hotel_ids}
               roleLocked={onlyOwner}
             />
+            <TextField
+              label={text.phone}
+              hint={text.phoneHint}
+              name="phone"
+              type="tel"
+              autoComplete="off"
+              defaultValue={person.phone ?? ''}
+              maxLength={30}
+            />
             {noHotel && (
               <p role="alert" className="font-semibold text-error">
                 {text.pickHotel}

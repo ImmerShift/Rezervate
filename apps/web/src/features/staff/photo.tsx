@@ -2,7 +2,7 @@
 
 // Choose or remove the picture of a person. The browser makes it small before it goes to the server.
 import type { messages } from '@rezervate/i18n';
-import { Avatar, Button, buttonClass } from '@rezervate/ui';
+import { Avatar, Button, buttonClass, Icon } from '@rezervate/ui';
 import { type ChangeEvent, useState } from 'react';
 import { Problem } from './problem.tsx';
 import { useSend } from './use-send.ts';
@@ -65,6 +65,7 @@ export function PhotoPicker({ words, language, name, src, path, changed }: Props
           {/* The label looks like a button. The file field inside it keeps the keyboard. */}
           <label className={`${buttonClass('second')} cursor-pointer focus-within:outline-2 focus-within:outline-link`}>
             <input type="file" accept="image/*" className="sr-only" onChange={choose} disabled={photo.busy} />
+            {photo.busy && <Icon name="busy" className="size-4.5 animate-spin" />}
             {text.choosePhoto}
           </label>
           {src && (

@@ -378,6 +378,8 @@ describe('staff accounts', () => {
       Buffer.from('<svg onload="alert(1)"/>').toString('base64'),
       jpeg(4000),
       Buffer.alloc(100_001).toString('base64'),
+      // Shorter than the first mark of a JPEG.
+      'AA==',
     ];
     for (const image of wrong) {
       answers(await request('PUT', '/admin/me/photo', wayan, { image }), 400, 'VALIDATION_FAILED');
@@ -544,5 +546,14 @@ describe('staff accounts', () => {
     await sql(`UPDATE users SET email = NULL, phone = '+6281200000999' WHERE id = $1`, [ids.boss]);
     answers(await request('POST', `${path}/reset-link`, it, {}), 409, 'STATE_NOT_ALLOWED');
     await sql('UPDATE users SET email = $2, phone = NULL WHERE id = $1', [ids.boss, email('boss')]);
+  });
+
+  test('26.5.4 an owner with a temporary password is not the owner who stays', async () => {
+    await sql(`UPDATE users SET must_change_password = TRUE, is_active = TRUE WHERE id = $1`, [ids.second]);
+    await sql(`UPDATE users SET role = 'owner', is_active = TRUE, must_change_password = FALSE WHERE id = $1`, [
+      ids.boss,
+    ]);
+    answers(await change('boss', { is_active: false }), 409, 'LAST_OWNER');
+    await sql('UPDATE users SET must_change_password = FALSE WHERE id = $1', [ids.second]);
   });
 });
