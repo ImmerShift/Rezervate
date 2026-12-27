@@ -93,6 +93,11 @@ export async function createTestDatabase() {
          VALUES ($1, $2, '2030-01-01', 'block', $3)`,
         [accountId, whole, block.rows[0]?.id],
       );
+      await client.query(
+        `INSERT INTO unit_photos (account_id, property_id, unit_id, position, alt_text, original_key, key_1600,
+           key_800, key_400) VALUES ($1, $2, $3, 0, 'Example', 'x', 'x', 'x', 'x')`,
+        [accountId, hotel.rows[0]?.id, whole],
+      );
       // 1 row in each table of the prices.
       const here = [accountId, hotel.rows[0]?.id];
       const policy = await client.query<{ id: string }>(

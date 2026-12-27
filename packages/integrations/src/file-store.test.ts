@@ -22,11 +22,15 @@ test('24.2.5 a stored file goes only to the business that owns it', async () => 
   const key = await store.put(1, Buffer.from('invented passport scan'));
 
   assert.equal((await store.get(1, key))?.toString(), 'invented passport scan');
+  await store.remove(2, key);
+  assert.ok(await store.get(1, key), 'another business cannot remove the file');
   assert.equal(await store.get(2, key), null);
   // A changed key must not reach a file of another business.
   assert.equal(await store.get(2, `account-2/../${key}`), null);
   assert.equal(await store.get(1, `${key}/../../../etc/passwd`), null);
   assert.equal(await store.get(1, 'account-1/00000000-0000-0000-0000-000000000000'), null);
+  await store.remove(1, key);
+  assert.equal(await store.get(1, key), null);
 });
 
 test('25.1.3 a call to another service fails while a database transaction is open', async () => {

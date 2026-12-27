@@ -49,7 +49,8 @@ type Subject =
   | 'rate_plan'
   | 'house_rules'
   | 'extra'
-  | 'voucher';
+  | 'voucher'
+  | 'photo';
 
 /**
  * Keeps who changed which value, when, from what and to what (7.2.8). It writes only the values that

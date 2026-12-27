@@ -396,3 +396,17 @@ export const promoCodes = pgTable('promo_codes', {
   rowVersion: integer('row_version').notNull().default(1),
   createdAt: time('created_at'),
 });
+
+export const unitPhotos = pgTable('unit_photos', {
+  id: id(),
+  ...hotelBusiness,
+  unitTypeId: bigint('unit_type_id', { mode: 'number' }),
+  unitId: bigint('unit_id', { mode: 'number' }),
+  position: smallint('position').notNull(),
+  altText: varchar('alt_text', { length: 160 }).notNull(),
+  originalKey: varchar('original_key', { length: 80 }).notNull(),
+  key1600: varchar('key_1600', { length: 80 }).notNull(),
+  key800: varchar('key_800', { length: 80 }).notNull(),
+  key400: varchar('key_400', { length: 80 }).notNull(),
+  createdAt: time('created_at'),
+});

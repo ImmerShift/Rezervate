@@ -23,6 +23,7 @@ import {
   termsAcceptances,
   unitLinks,
   unitNights,
+  unitPhotos,
   unitRatePlans,
   units,
   unitTypes,
@@ -152,6 +153,12 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
       `INSERT INTO promo_codes (account_id, property_id, code, discount_type, discount_value)
        VALUES (${business}, 1, 'XXX', 'percent', 1)`,
   },
+  unit_photos: {
+    change: "alt_text = 'changed'",
+    add: (business) =>
+      `INSERT INTO unit_photos (account_id, property_id, unit_id, position, alt_text, original_key, key_1600, key_800, key_400)
+       VALUES (${business}, 1, 1, 1, 'xxx', 'x', 'x', 'x', 'x')`,
+  },
   user_sessions: {
     change: "user_agent = 'changed'",
     add: (business) =>
@@ -190,6 +197,7 @@ const ROOMS = [
   'season_rates',
   'date_overrides',
   'weekday_rules',
+  'unit_photos',
 ];
 const POINTED_AT: Record<string, string[]> = {
   properties: [
@@ -459,6 +467,7 @@ describe('separation of hotels', () => {
       unitLinks,
       blocks,
       unitNights,
+      unitPhotos,
       policies,
       ratePlans,
       unitRatePlans,

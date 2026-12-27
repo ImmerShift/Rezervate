@@ -26,6 +26,7 @@ export {
   termsAcceptances,
   unitLinks,
   unitNights,
+  unitPhotos,
   unitRatePlans,
   units,
   unitTypes,

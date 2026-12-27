@@ -1,8 +1,17 @@
 // The setup list, and the switch that opens online booking (7.1): requests B32, B33 and B80.
-import { accounts, type Pool, properties, type Transaction, users, withAccount } from '@rezervate/db';
+import {
+  accounts,
+  type Pool,
+  properties,
+  type Transaction,
+  unitPhotos,
+  units,
+  users,
+  withAccount,
+} from '@rezervate/db';
 import { setupSteps, takesBookings } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
@@ -36,6 +45,17 @@ interface Deps {
 
 type Property = typeof properties.$inferSelect;
 
+/** At least 1 active room with a photo of its own or of its room type. */
+async function hasRoomWithPhoto(tx: Transaction, propertyId: number) {
+  const [found] = await tx
+    .select({ id: units.id })
+    .from(units)
+    .innerJoin(unitPhotos, or(eq(unitPhotos.unitId, units.id), eq(unitPhotos.unitTypeId, units.unitTypeId)))
+    .where(and(eq(units.propertyId, propertyId), eq(units.isActive, true)))
+    .limit(1);
+  return Boolean(found);
+}
+
 async function stepsOf(tx: Transaction, hotel: Property) {
   const [business] = await tx.select().from(accounts);
   const owners = await tx
@@ -52,8 +72,8 @@ async function stepsOf(tx: Transaction, hotel: Property) {
       checkOutTime: hotel.checkOutTime,
     },
     taxSaved: Boolean(business?.settings.tax_saved_at),
-    // Build files 4 to 8 add rooms, rates, rules and payment keys. Until then these steps stay open.
-    rooms: false,
+    // Later steps add rates, rules and payment keys. Until then these steps stay open.
+    rooms: await hasRoomWithPhoto(tx, hotel.id),
     rates: false,
     cancelRule: false,
     houseRules: false,

@@ -1,7 +1,11 @@
 // For tests only: a server with 2 invented businesses and 1 signed in person of each role in the first one.
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createTestDatabase, readKeys, withAccount } from '@rezervate/db';
 import { ROLES, type Role } from '@rezervate/domain';
+import { createLocalFileStore } from '@rezervate/integrations';
 import { readSettings, redisUrl } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import { buildServer } from './server.ts';
@@ -48,6 +52,7 @@ export async function startTestServer(now: () => Date = () => new Date()) {
     cookies[role] = `${COOKIE}=${value}`;
   }
 
+  const folder = await mkdtemp(path.join(tmpdir(), 'rzv-api-'));
   const server = buildServer({
     version: 'test',
     checks: [],
@@ -58,6 +63,7 @@ export async function startTestServer(now: () => Date = () => new Date()) {
       webUrl: 'https://rezervate.test',
       keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
       send: async () => {},
+      files: createLocalFileStore(folder),
       now,
     },
   });
@@ -68,24 +74,31 @@ export async function startTestServer(now: () => Date = () => new Date()) {
     a,
     b,
     sql,
-    ask(
+    async ask(
       role: Role | null,
       method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
       url: string,
       body?: object,
       host = 'hotel-a',
     ) {
+      // A form with a file goes out as a browser sends it.
+      const form = body instanceof FormData ? new Response(body) : null;
       return server.inject({
         method,
         url,
-        headers: { host: `${host}.rezervate.test`, ...(role ? { cookie: cookies[role] } : {}) },
-        ...(body ? { payload: body } : {}),
+        headers: {
+          host: `${host}.rezervate.test`,
+          ...(role ? { cookie: cookies[role] } : {}),
+          ...(form ? { 'content-type': form.headers.get('content-type') as string } : {}),
+        },
+        ...(body ? { payload: form ? Buffer.from(await form.arrayBuffer()) : body } : {}),
       });
     },
     async stop() {
       await server.close();
       await database.drop();
       redis.disconnect();
+      await rm(folder, { recursive: true, force: true });
     },
   };
 }

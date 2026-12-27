@@ -1,5 +1,5 @@
 import { assertSafeDatabaseUser, createPool, pingDatabase, readKeys } from '@rezervate/db';
-import { createOutbox, type SendEmail } from '@rezervate/integrations';
+import { createLocalFileStore, createOutbox, type SendEmail } from '@rezervate/integrations';
 import { databaseUrl, port, readSettings, redisUrl, SettingsError } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import * as z from 'zod';
@@ -20,6 +20,9 @@ function settings() {
       ENCRYPTION_KEYS: z.string(),
       // A folder that receives each email as a file. For your own computer.
       MAIL_OUTBOX: z.string().optional(),
+      // The folder of the hotel photos.
+      // shortcut: a folder on this computer, use cloud storage when there is more than 1 server.
+      FILE_DIR: z.string().default('.data/files'),
     });
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
@@ -49,7 +52,15 @@ const server = buildServer({
   version: config.APP_VERSION,
   checks: [() => pingDatabase(pool), () => redis.ping()],
   logger: true,
-  staff: { pool, redis, baseDomain: config.BASE_DOMAIN, keys, send, webUrl: config.WEB_URL },
+  staff: {
+    pool,
+    redis,
+    baseDomain: config.BASE_DOMAIN,
+    keys,
+    send,
+    webUrl: config.WEB_URL,
+    files: createLocalFileStore(config.FILE_DIR),
+  },
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
