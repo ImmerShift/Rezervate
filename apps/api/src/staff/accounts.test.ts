@@ -98,7 +98,12 @@ describe('staff accounts', () => {
     return `${COOKIE}=${value}`;
   }
 
-  const request = (method: 'GET' | 'PATCH' | 'POST', url: string, cookie: string, payload?: object) =>
+  const request = (
+    method: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT',
+    url: string,
+    cookie: string,
+    payload?: object,
+  ) =>
     server.inject({
       method,
       url,
@@ -117,8 +122,11 @@ describe('staff accounts', () => {
       (row) => row.action,
     );
 
-  test('26.1.3 26.2.8 only an owner sees the staff list, with no secrets', async () => {
-    answers(await request('GET', '/admin/users', await sessionOf('manager')), 403, 'FORBIDDEN');
+  test('26.1.3 26.2.8 an owner sees the staff list, with no secrets', async () => {
+    answers(await request('GET', '/admin/users', await sessionOf('wayan')), 403, 'FORBIDDEN');
+    // A manager sees only the people that a manager may help.
+    const helped = (await request('GET', '/admin/users', await sessionOf('manager'))).json().items;
+    assert.deepEqual(helped.map((item: { name: string }) => item.name).sort(), ['putu', 'wayan']);
     const response = await request('GET', '/admin/users', await sessionOf('boss'));
     assert.equal(response.statusCode, 200);
     assert.doesNotMatch(response.body, /argon2|totp|password/);
@@ -315,5 +323,65 @@ describe('staff accounts', () => {
     assert.deepEqual(done.json(), { saved: true });
     assert.match(String(done.headers['set-cookie']), /Max-Age=0/);
     assert.equal((await me(cookie)).statusCode, 401);
+  });
+
+  /** The smallest JPEG shape that the server reads: the start, the part with the size, and the end. */
+  const jpeg = (side: number) => {
+    const size = Buffer.alloc(4);
+    size.writeUInt16BE(side, 0);
+    size.writeUInt16BE(side, 2);
+    return Buffer.concat([Buffer.from('ffd8ffc0000b08', 'hex'), size, Buffer.from('01011100ffd9', 'hex')]).toString(
+      'base64',
+    );
+  };
+
+  test('a person sets and removes their own picture, and an owner sees it', async () => {
+    // Earlier tests change this role. A manager can help the front desk only.
+    await sql("UPDATE users SET role = 'reservations' WHERE id = $1", [ids.wayan]);
+    const wayan = await sessionOf('wayan');
+    const photoUrl = `/admin/users/${ids.wayan}/photo`;
+    assert.equal((await me(wayan)).json().user.photo, null);
+    assert.equal((await request('PUT', '/admin/me/photo', wayan, { image: jpeg(256) })).statusCode, 200);
+    assert.equal(typeof (await me(wayan)).json().user.photo, 'number');
+
+    const boss = await sessionOf('boss');
+    const seen = await request('GET', photoUrl, boss);
+    assert.equal(seen.headers['content-type'], 'image/jpeg');
+    assert.equal(seen.rawPayload.toString('base64'), jpeg(256));
+
+    const list = (await request('GET', '/admin/users', boss)).json().items;
+    assert.equal(typeof list.find((item: { id: number }) => item.id === ids.wayan).photo, 'number');
+
+    // A colleague cannot see it. A manager can see it and change it, but not the picture of an owner.
+    answers(await request('GET', photoUrl, await sessionOf('putu')), 403, 'FORBIDDEN');
+    const manager = await sessionOf('manager');
+    assert.equal((await request('GET', photoUrl, manager)).statusCode, 200);
+    assert.equal((await request('PUT', photoUrl, manager, { image: jpeg(128) })).statusCode, 200);
+    const ofBoss = `/admin/users/${ids.boss}/photo`;
+    answers(await request('PUT', ofBoss, manager, { image: jpeg(128) }), 403, 'FORBIDDEN');
+    answers(await request('DELETE', ofBoss, await sessionOf('wayan')), 403, 'FORBIDDEN');
+    // A person of a different business is not found.
+    answers(await request('PUT', `/admin/users/${otherPerson}/photo`, boss, { image: jpeg(128) }), 403, 'FORBIDDEN');
+
+    assert.equal((await request('DELETE', '/admin/me/photo', wayan)).statusCode, 200);
+    answers(await request('GET', photoUrl, boss), 404, 'NOT_FOUND');
+    assert.deepEqual((await changes('wayan')).slice(-3), [
+      'staff.photo_changed',
+      'staff.photo_changed',
+      'staff.photo_removed',
+    ]);
+  });
+
+  test('only a small JPEG becomes a picture', async () => {
+    const wayan = await sessionOf('wayan');
+    const wrong = [
+      Buffer.from('<svg onload="alert(1)"/>').toString('base64'),
+      jpeg(4000),
+      Buffer.alloc(100_001).toString('base64'),
+    ];
+    for (const image of wrong) {
+      answers(await request('PUT', '/admin/me/photo', wayan, { image }), 400, 'VALIDATION_FAILED');
+    }
+    assert.equal((await me(wayan)).json().user.photo, null);
   });
 });

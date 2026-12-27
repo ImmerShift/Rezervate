@@ -78,6 +78,13 @@ export const en = {
   },
   accounts: {
     myAccount: 'My account',
+    photo: 'Photo',
+    choosePhoto: 'Choose a photo',
+    removePhoto: 'Remove the photo',
+    photoHelp: 'Your team sees this photo. Guests will see it when you write to them.',
+    photoSaved: 'The photo is saved.',
+    photoRemoved: 'The photo is removed.',
+    photoUnreadable: 'We cannot read this file. Use a JPG or PNG photo.',
     invite: 'Invite a person',
     name: 'Name',
     role: 'Role',

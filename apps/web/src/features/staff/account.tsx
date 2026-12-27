@@ -5,6 +5,7 @@ import { needsSecondCode } from '@rezervate/domain';
 import { messages, toLanguage } from '@rezervate/i18n';
 import { Button, Card, PasswordField, SelectField, TextField } from '@rezervate/ui';
 import type { FormEvent } from 'react';
+import { PhotoPicker, photoSrc } from './photo.tsx';
 import { Problem } from './problem.tsx';
 import { useMe } from './staff-shell.tsx';
 import { useSend } from './use-send.ts';
@@ -67,6 +68,17 @@ export function Account() {
   return (
     <div className="flex max-w-xl flex-col gap-4">
       <h1 className="text-title font-bold">{text.myAccount}</h1>
+      <Card title={text.photo}>
+        <PhotoPicker
+          words={words}
+          language={language}
+          name={user.name}
+          src={photoSrc(user.id, user.photo)}
+          path="/admin/me/photo"
+          changed={reload}
+        />
+      </Card>
+
       <Card title={text.profile}>
         <form onSubmit={saveProfile} className="flex flex-col gap-4">
           <p className="break-all text-muted">{user.email}</p>

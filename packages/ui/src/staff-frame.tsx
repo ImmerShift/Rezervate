@@ -24,6 +24,8 @@ interface StaffFrameProps {
   account?: { href: string; label: string; on: boolean };
   hotelName: string;
   userLine: string;
+  /** The picture of the person, next to the name. */
+  avatar?: ReactNode;
   /** The approved logo file for dark backgrounds (27.6.8, 27.6.9, 27.6.10). */
   logoSrc: string;
   alertCount: number;
@@ -79,11 +81,14 @@ function MenuList({ words, current, alertCount, hrefFor, onSelect, linkAs: Link 
   );
 }
 
-function Foot({ logoSrc, userLine, words, onSignOut, account, linkAs: Link = 'a', onSelect }: MenuListProps) {
+function Foot({ logoSrc, userLine, avatar, words, onSignOut, account, linkAs: Link = 'a', onSelect }: MenuListProps) {
   return (
     <div className="flex shrink-0 flex-col gap-2 border-t border-primary pt-3">
       <img src={logoSrc} alt="Rezervate" width={143} height={22} className="h-[22px] w-auto self-start" />
-      <p className="text-body">{userLine}</p>
+      <p className="flex items-center gap-2 text-body">
+        {avatar}
+        {userLine}
+      </p>
       {/* On 1 line, so the menu above keeps its height. */}
       <div className="flex flex-wrap items-center gap-2">
         {account && (

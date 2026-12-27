@@ -32,6 +32,27 @@ export type Action = keyof typeof ACTIONS;
 
 export const can = (role: Role, action: Action): boolean => (ACTIONS[action] as readonly Role[]).includes(role);
 
+/** The owner and the managers help other staff with their photo and first password. */
+export const helpsStaff = (role: Role): boolean => (MANAGERS as readonly Role[]).includes(role);
+
+export interface Member {
+  role: Role;
+  /** The hotels of the limit. Null means all. */
+  hotels: readonly number[] | null;
+}
+
+/**
+ * True when `actor` may set the photo or the first password of `target`. A manager does not reach an owner,
+ * a different manager or a person who works outside the hotels of the manager. With the password of a person,
+ * the helper could sign in as that person.
+ */
+export function canHelp(actor: Member, target: Member): boolean {
+  if (actor.role === 'owner') return true;
+  if (actor.role !== 'manager' || helpsStaff(target.role)) return false;
+  if (actor.hotels === null) return true;
+  return target.hotels?.every((id) => actor.hotels?.includes(id)) ?? false;
+}
+
 /** These roles also enter a second code at sign in (26.3.3). */
 export const needsSecondCode = (role: Role): boolean => role === 'owner' || role === 'manager' || role === 'accountant';
 

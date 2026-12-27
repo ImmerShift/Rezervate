@@ -1,5 +1,17 @@
 // Table shapes for queries. The SQL files in ../migrations make the tables.
-import { bigint, boolean, char, inet, jsonb, pgTable, smallint, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  char,
+  customType,
+  inet,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 const id = () => bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity();
 const moment = (name: string) => timestamp(name, { withTimezone: true });
@@ -48,6 +60,15 @@ export const users = pgTable('users', {
   isActive: boolean('is_active').notNull().default(true),
   createdAt: time('created_at'),
   updatedAt: time('updated_at').$onUpdate(() => new Date()),
+});
+
+const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+
+export const userPhotos = pgTable('user_photos', {
+  userId: bigint('user_id', { mode: 'number' }).primaryKey(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  image: bytes('image').notNull(),
+  updatedAt: time('updated_at'),
 });
 
 export const userSessions = pgTable('user_sessions', {

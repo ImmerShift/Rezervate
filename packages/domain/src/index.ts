@@ -1,1 +1,12 @@
-export { ACTIONS, type Action, can, canSeeHotel, needsSecondCode, ROLES, type Role } from './access.ts';
+export {
+  ACTIONS,
+  type Action,
+  can,
+  canHelp,
+  canSeeHotel,
+  helpsStaff,
+  type Member,
+  needsSecondCode,
+  ROLES,
+  type Role,
+} from './access.ts';

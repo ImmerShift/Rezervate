@@ -12,7 +12,7 @@ export function useSend() {
   const [done, setDone] = useState('');
 
   /** The answer when the server did the change, or null. */
-  async function send(path: string, body: object, method: 'POST' | 'PATCH' = 'POST') {
+  async function send(path: string, body: object, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE' = 'POST') {
     setBusy(true);
     setProblem(null);
     setDone('');

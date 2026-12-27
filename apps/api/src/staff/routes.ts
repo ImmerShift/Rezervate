@@ -12,6 +12,7 @@ import { requireHotel } from '../hotel-scope.ts';
 import { lockUnchanged, openSession } from './finish-sign-in.ts';
 import { meRoutes } from './me-routes.ts';
 import { passwordRoutes } from './password-routes.ts';
+import { photoRoutes } from './photo-routes.ts';
 import { secondCodeRoutes } from './second-code-routes.ts';
 import { endSession, readCookie, sessionCookie } from './sessions.ts';
 import { clearTries, takeTry } from './try-limit.ts';
@@ -61,6 +62,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   passwordRoutes(server, { pool, redis, send, web, hotel, now });
   usersRoutes(server, { pool, redis, send, web, hotel, now });
   meRoutes(server, { pool, redis, send, hotel, now });
+  photoRoutes(server, { pool, hotel, now });
 
   // shortcut: the limit counts each email, not each sender. 1 sender can try many emails, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.

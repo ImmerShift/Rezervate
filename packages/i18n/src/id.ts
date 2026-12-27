@@ -79,6 +79,13 @@ export const id: Translation = {
   },
   accounts: {
     myAccount: 'Akun saya',
+    photo: 'Foto',
+    choosePhoto: 'Pilih foto',
+    removePhoto: 'Hapus foto',
+    photoHelp: 'Tim Anda melihat foto ini. Tamu akan melihatnya saat Anda menulis kepada mereka.',
+    photoSaved: 'Foto tersimpan.',
+    photoRemoved: 'Foto dihapus.',
+    photoUnreadable: 'File ini tidak bisa dibaca. Gunakan foto JPG atau PNG.',
     invite: 'Undang orang',
     name: 'Nama',
     role: 'Peran',

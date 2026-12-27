@@ -1,13 +1,14 @@
 'use client';
 
 // The staff list of the owner (26.1.1, 26.2.8).
-import { can, type Role } from '@rezervate/domain';
+import { can, helpsStaff, type Role } from '@rezervate/domain';
 import { messages, toLanguage } from '@rezervate/i18n';
-import { Button, Empty, Failed, Loading, SidePanel, StatusLabel, Table } from '@rezervate/ui';
+import { Avatar, Button, Empty, Failed, Loading, SidePanel, StatusLabel, Table } from '@rezervate/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { call } from './api.ts';
 import type { Hotel } from './person-fields.tsx';
 import { InviteForm, PersonForm } from './person-forms.tsx';
+import { photoSrc } from './photo.tsx';
 import { useMe } from './staff-shell.tsx';
 
 export interface Person {
@@ -20,6 +21,7 @@ export interface Person {
   invited: boolean;
   second_factor_on: boolean;
   last_login_at: string | null;
+  photo: number | null;
 }
 
 export function People() {
@@ -27,7 +29,9 @@ export function People() {
   const language = toLanguage(user.locale);
   const words = messages(language);
   const text = words.accounts;
-  const allowed = can(user.role, 'manageStaff');
+  const allowed = helpsStaff(user.role);
+  // Invitations, roles and switches are for the owner.
+  const manages = can(user.role, 'manageStaff');
   const [data, setData] = useState<{ items: Person[]; hotels: Hotel[] } | null>(null);
   const [failed, setFailed] = useState(false);
   /** The open panel: a new invitation, the number of a person, or nothing. */
@@ -69,6 +73,7 @@ export function People() {
     ) : (
       <StatusLabel tone="good">{text.active}</StatusLabel>
     );
+  const picture = (person: Person) => <Avatar name={person.name} src={photoSrc(person.id, person.photo)} />;
   const name = (person: Person) => (
     <button
       type="button"
@@ -86,7 +91,7 @@ export function People() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {title}
-        {data && (
+        {data && manages && (
           <Button
             kind="main"
             onClick={() => {
@@ -109,8 +114,9 @@ export function People() {
           <ul className="flex flex-col gap-2 xl:hidden">
             {data.items.map((person) => (
               <li key={person.id} className="flex flex-col gap-1 rounded-lg border border-outline bg-surface p-3">
-                <div className="flex items-center justify-between gap-2">
-                  {name(person)}
+                <div className="flex items-center gap-3">
+                  {picture(person)}
+                  <div className="min-w-0 grow">{name(person)}</div>
                   {status(person)}
                 </div>
                 <p className="break-all text-muted">{person.email}</p>
@@ -131,10 +137,13 @@ export function People() {
                   key: 'name',
                   title: text.name,
                   cell: (person) => (
-                    <>
-                      {name(person)}
-                      <p className="break-all text-muted">{person.email}</p>
-                    </>
+                    <div className="flex items-center gap-3 py-1">
+                      {picture(person)}
+                      <div>
+                        {name(person)}
+                        <p className="break-all text-muted">{person.email}</p>
+                      </div>
+                    </div>
                   ),
                 },
                 { key: 'role', title: text.role, cell: (person) => words.roles[person.role] },
@@ -181,6 +190,7 @@ export function People() {
               await reload();
             }}
             person={chosen}
+            manages={manages}
             onlyOwner={owners.length === 1 && owners[0]?.id === chosen.id}
           />
         )}

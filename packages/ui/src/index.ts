@@ -1,4 +1,6 @@
 // Shared parts of the screens. Words come in as properties, from @rezervate/i18n.
+
+export { Avatar, initials } from './avatar.tsx';
 export { Button, type ButtonKind, buttonClass } from './button.tsx';
 export { Card, Note } from './card.tsx';
 export { contrastRatio, isHexColor, MIN_CONTRAST, textOn } from './contrast.ts';

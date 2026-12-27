@@ -3,15 +3,24 @@
 // The frame of each signed in page. It asks the server who is signed in on each page change.
 import type { Role } from '@rezervate/domain';
 import { fill, messages, toLanguage } from '@rezervate/i18n';
-import { Failed, Loading, StaffFrame } from '@rezervate/ui';
+import { Avatar, Failed, Loading, StaffFrame } from '@rezervate/ui';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { call } from './api.ts';
 import { hrefFor, mayOpen, pageAt } from './menu-pages.ts';
+import { photoSrc } from './photo.tsx';
 
 interface Me {
-  user: { id: number; name: string; email: string; role: Role; locale: string; second_factor: string[] };
+  user: {
+    id: number;
+    name: string;
+    email: string;
+    role: Role;
+    locale: string;
+    second_factor: string[];
+    photo: number | null;
+  };
   hotels: { id: number; name: string }[];
   active_hotel_id: number | null;
   open_alerts: number;
@@ -58,7 +67,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const { role, name } = me.user;
+  const { id, role, name, photo } = me.user;
   const hotel = me.hotels.find(({ id }) => id === me.active_hotel_id);
   const current = pageAt(path.split('/')[2] ?? '');
 
@@ -85,6 +94,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
           account={{ href: '/admin/account', label: words.accounts.myAccount, on: path === '/admin/account' }}
           hotelName={hotel?.name ?? words.appName}
           userLine={`${name}, ${words.roles[role]}`}
+          avatar={<Avatar name={name} src={photoSrc(id, photo)} size="small" />}
           logoSrc="/brand/rezervate-horizontal.svg"
           alertCount={me.open_alerts}
           hrefFor={hrefFor}

@@ -31,6 +31,10 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
       `INSERT INTO user_sessions (id, account_id, user_id, password_sig, expires_at)
        VALUES ('x', ${business}, 1, 'x', NOW())`,
   },
+  user_photos: {
+    change: 'updated_at = NOW()',
+    add: (business) => `INSERT INTO user_photos (user_id, account_id, image) VALUES (1000, ${business}, '\\x00')`,
+  },
   auth_verification_tokens: {
     change: 'attempts = 1',
     add: (business) =>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ACTIONS, type Action, canSeeHotel, needsSecondCode, ROLES, type Role } from './access.ts';
+import { ACTIONS, type Action, canHelp, canSeeHotel, needsSecondCode, ROLES, type Role } from './access.ts';
 
 // The row of the table in build file 02 for each action.
 const ROWS: Record<Action, string> = {
@@ -47,4 +47,16 @@ test('26.1.4 a limit shows only its hotels, and an empty list shows none', () =>
   assert.equal(canSeeHotel([1, 2], 2), true);
   assert.equal(canSeeHotel([1, 2], 3), false);
   assert.equal(canSeeHotel([], 1), false);
+});
+
+test('a manager helps staff of the same hotels, but no owner and no other manager', () => {
+  const manager = { role: 'manager', hotels: [1] } as const;
+  assert.equal(canHelp(manager, { role: 'reservations', hotels: [1] }), true);
+  assert.equal(canHelp(manager, { role: 'owner', hotels: null }), false);
+  assert.equal(canHelp(manager, { role: 'manager', hotels: [1] }), false);
+  assert.equal(canHelp(manager, { role: 'housekeeping', hotels: [1, 2] }), false);
+  assert.equal(canHelp(manager, { role: 'accountant', hotels: null }), false);
+  assert.equal(canHelp({ role: 'manager', hotels: null }, { role: 'accountant', hotels: null }), true);
+  assert.equal(canHelp({ role: 'owner', hotels: null }, { role: 'manager', hotels: null }), true);
+  assert.equal(canHelp({ role: 'reservations', hotels: null }, { role: 'housekeeping', hotels: [1] }), false);
 });

@@ -21,6 +21,7 @@ import * as z from 'zod';
 import { changeEmail } from './change-email.ts';
 import { lockUnchanged, record } from './finish-sign-in.ts';
 import { endLinks } from './password-links.ts';
+import { photoVersions } from './photo-routes.ts';
 import { requireStaff, type Staff } from './require-staff.ts';
 import { passwordSig, sessionCookie } from './sessions.ts';
 import { clearTries, takeTry } from './try-limit.ts';
@@ -45,6 +46,7 @@ const meAnswer = z.object({
     role: z.string(),
     locale: z.string(),
     second_factor: z.array(z.string()),
+    photo: z.number().nullable(),
   }),
   hotels: z.array(z.object({ id: z.number(), name: z.string(), time_zone: z.string() })),
   active_hotel_id: z.number().nullable(),
@@ -77,7 +79,8 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
 
   server.get('/admin/me', { preHandler: signedIn }, async (request) => {
     const staff = request.staff as Staff;
-    const { business, all } = await withAccount(pool, request.accountId as number, async (tx) => ({
+    const { business, all, photos } = await withAccount(pool, request.accountId as number, async (tx) => ({
+      photos: await photoVersions(tx),
       business: (await tx.select({ timezone: accounts.timezone }).from(accounts))[0],
       all: await tx.select().from(properties).where(eq(properties.isActive, true)).orderBy(asc(properties.id)),
     }));
@@ -93,6 +96,7 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
         role: staff.role,
         locale: staff.locale,
         second_factor: staff.secondCode,
+        photo: photos.get(staff.userId) ?? null,
       },
       hotels,
       active_hotel_id: active?.id ?? null,

@@ -9,7 +9,7 @@ import {
   users,
   withAccount,
 } from '@rezervate/db';
-import { ROLES, type Role } from '@rezervate/domain';
+import { canHelp, helpsStaff, ROLES, type Role } from '@rezervate/domain';
 import { fill, messages, toLanguage } from '@rezervate/i18n';
 import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
@@ -20,7 +20,8 @@ import * as z from 'zod';
 import { changeEmail } from './change-email.ts';
 import { record } from './finish-sign-in.ts';
 import { endLinks, INVITE_LIFE_MS, newLink } from './password-links.ts';
-import { requireStaff } from './require-staff.ts';
+import { photoVersions } from './photo-routes.ts';
+import { requireStaff, type Staff } from './require-staff.ts';
 import { sendStaffEmail } from './staff-email.ts';
 
 const inviteBody = z.object({
@@ -54,6 +55,7 @@ const listAnswer = z.object({
       invited: z.boolean(),
       second_factor_on: z.boolean(),
       last_login_at: z.date().nullable(),
+      photo: z.number().nullable(),
     }),
   ),
 });
@@ -162,29 +164,43 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
     return reply.send({ sent: await deliver(request, result) });
   });
 
-  server.get('/admin/users', { preHandler: owner }, async (request) =>
-    withAccount(pool, request.accountId as number, async (tx) => {
+  // The owner sees each person. A manager sees the people that a manager may help.
+  const helper = [hotel, requireStaff(pool, 'changeOwnAccount', now)];
+
+  server.get('/admin/users', { preHandler: helper }, async (request, reply) => {
+    const staff = request.staff as Staff;
+    if (!helpsStaff(staff.role)) return reply.code(403).send({ code: ERROR_CODES.forbidden });
+    return withAccount(pool, request.accountId as number, async (tx) => {
       const people = await tx.select().from(users).orderBy(asc(users.name), asc(users.id));
+      const photos = await photoVersions(tx);
       return listAnswer.parse({
         hotels: await tx
           .select({ id: properties.id, name: properties.name })
           .from(properties)
           .where(eq(properties.isActive, true))
           .orderBy(asc(properties.id)),
-        items: people.map((user) => ({
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          hotel_ids: user.propertyScope,
-          is_active: user.isActive,
-          invited: !user.passwordHash,
-          second_factor_on: Boolean(user.totpEnabledAt || user.email2faEnabledAt),
-          last_login_at: user.lastLoginAt,
-        })),
+        items: people
+          .filter((user) =>
+            canHelp(
+              { role: staff.role, hotels: staff.propertyScope },
+              { role: user.role as Role, hotels: user.propertyScope },
+            ),
+          )
+          .map((user) => ({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            hotel_ids: user.propertyScope,
+            is_active: user.isActive,
+            invited: !user.passwordHash,
+            second_factor_on: Boolean(user.totpEnabledAt || user.email2faEnabledAt),
+            last_login_at: user.lastLoginAt,
+            photo: photos.get(user.id) ?? null,
+          })),
       });
-    }),
-  );
+    });
+  });
 
   server.patch('/admin/users/:id', { preHandler: owner }, async (request, reply) => {
     const accountId = request.accountId as number;
