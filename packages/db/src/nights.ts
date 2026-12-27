@@ -48,21 +48,20 @@ export async function takeNights(
     .where(
       and(
         inArray(unitNights.nightDate, nights),
-        or(
-          eq(unitNights.unitId, unitId),
-          and(inArray(unitNights.unitId, linked), isNull(unitNights.linkedUnitId)),
-        ),
+        or(eq(unitNights.unitId, unitId), and(inArray(unitNights.unitId, linked), isNull(unitNights.linkedUnitId))),
       ),
     )
     .orderBy(asc(unitNights.nightDate))
     .limit(1);
   if (taken) return taken.night;
-  await tx.insert(unitNights).values(
-    nights.flatMap((nightDate) => [
-      { accountId, unitId, nightDate, ...use },
-      ...linked.map((other) => ({ accountId, unitId: other, linkedUnitId: unitId, nightDate, ...use })),
-    ]),
-  );
+  await tx
+    .insert(unitNights)
+    .values(
+      nights.flatMap((nightDate) => [
+        { accountId, unitId, nightDate, ...use },
+        ...linked.map((other) => ({ accountId, unitId: other, linkedUnitId: unitId, nightDate, ...use })),
+      ]),
+    );
   return null;
 }
 

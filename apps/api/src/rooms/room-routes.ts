@@ -220,7 +220,11 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
       const current = await currentHotel(tx, request.staff as Staff);
       if (!current) return null;
       const here = current.id;
-      const types = await tx.select().from(unitTypes).where(eq(unitTypes.propertyId, here)).orderBy(asc(unitTypes.code));
+      const types = await tx
+        .select()
+        .from(unitTypes)
+        .where(eq(unitTypes.propertyId, here))
+        .orderBy(asc(unitTypes.code));
       const rooms = await tx.select().from(units).where(eq(units.propertyId, here)).orderBy(asc(units.code));
       const links = await tx.select().from(unitLinks).where(eq(unitLinks.propertyId, here));
       return { current, types, rooms, links };

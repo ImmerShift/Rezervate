@@ -90,7 +90,10 @@ describe('nights of rooms', () => {
 
   const rows = async () =>
     (await inside((tx) => tx.select().from(unitNights)))
-      .map((row) => `${[villa, v1, v2, other].indexOf(row.unitId)}:${row.nightDate.slice(8)}${row.linkedUnitId ? 'L' : ''}`)
+      .map(
+        (row) =>
+          `${[villa, v1, v2, other].indexOf(row.unitId)}:${row.nightDate.slice(8)}${row.linkedUnitId ? 'L' : ''}`,
+      )
       .sort();
 
   test('6.2.14 closed dates on a whole villa close each room inside it', async () => {
@@ -114,10 +117,7 @@ describe('nights of rooms', () => {
   });
 
   test('6.2.17 gives the night to 1 of 2 requests that arrive at once for a villa and its room', async () => {
-    const results = await Promise.allSettled([
-      close(villa, march(20), march(21)),
-      close(v2, march(20), march(21)),
-    ]);
+    const results = await Promise.allSettled([close(villa, march(20), march(21)), close(v2, march(20), march(21))]);
     assert.deepEqual(results.map((result) => result.status).sort(), ['fulfilled', 'rejected']);
     const refused = results.find((result) => result.status === 'rejected') as PromiseRejectedResult;
     assert.equal(refused.reason.taken, march(20));

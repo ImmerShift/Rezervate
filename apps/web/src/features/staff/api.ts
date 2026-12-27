@@ -23,7 +23,7 @@ export interface Answer {
     font?: string | null;
     logo?: string | null;
     /** The fields or the setup steps that stop a change. */
-    details?: { fields?: string[] };
+    details?: { fields?: string[]; date?: string };
   };
 }
 

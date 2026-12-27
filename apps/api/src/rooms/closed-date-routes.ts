@@ -148,7 +148,13 @@ export function closedDateRoutes(server: FastifyInstance, { pool, hotel, now }: 
       if (!block || block.releasedAt) return false;
       await tx.update(blocks).set({ releasedAt: now() }).where(eq(blocks.id, id));
       await openNights(tx, id, await todayOfBusiness(tx, now()));
-      await recordChange(tx, request, { action: 'dates.opened', subject: 'closed_dates', id }, { closed: true }, { closed: false });
+      await recordChange(
+        tx,
+        request,
+        { action: 'dates.opened', subject: 'closed_dates', id },
+        { closed: true },
+        { closed: false },
+      );
       return true;
     });
     if (!opened) return reply.code(404).send({ code: ERROR_CODES.notFound });

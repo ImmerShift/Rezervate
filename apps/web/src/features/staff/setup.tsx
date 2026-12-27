@@ -23,6 +23,7 @@ interface SetupList {
 const SCREENS: Record<string, string> = {
   details: '/admin/settings',
   tax: '/admin/settings?tab=money',
+  rooms: '/admin/rooms',
   second_factor: '/admin/account',
 };
 
