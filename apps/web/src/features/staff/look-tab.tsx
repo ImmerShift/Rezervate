@@ -11,6 +11,7 @@ import {
   DEFAULT_ACTION_COLOR,
   Failed,
   hotelLookVariables,
+  initials,
   isHexColor,
   Loading,
   MIN_CONTRAST,
@@ -252,7 +253,7 @@ function LookForm({ data, load }: { data: Look; load: () => Promise<void> }) {
                 aria-hidden="true"
                 className="flex size-10 items-center justify-center rounded-md bg-action font-bold text-on-action"
               >
-                {hotelName.charAt(0).toUpperCase()}
+                {initials(hotelName)}
               </span>
             )}
             <p className="min-w-0 truncate font-bold">{hotelName}</p>
