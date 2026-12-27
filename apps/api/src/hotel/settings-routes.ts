@@ -60,7 +60,7 @@ const changeBody = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .transform((value) => value.replace(/\.$/, ''))
+    .transform((value) => value.replace(/\.$/, '') || null)
     .nullable()
     .optional(),
   id_photo_keep_days: z.int().min(ID_PHOTO_KEEP_DAYS.least).max(ID_PHOTO_KEEP_DAYS.most).optional(),

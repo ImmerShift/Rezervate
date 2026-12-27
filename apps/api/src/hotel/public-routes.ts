@@ -93,7 +93,8 @@ export function publicRoutes(server: FastifyInstance, { pool, baseDomain }: { po
     const body = standardText(kind, locale, {
       hotel: hotel.name,
       address: addressOf(hotel),
-      contact: [hotel.email, hotel.whatsappE164].filter(Boolean).join(', '),
+      // A new hotel has no email or phone yet, and the sentence must not end empty.
+      contact: [hotel.email, hotel.whatsappE164].filter(Boolean).join(', ') || addressOf(hotel),
       arrival: hotel.checkInTime.slice(0, 5),
       departure: hotel.checkOutTime.slice(0, 5),
       idDays: keep.id_photo_keep_days,

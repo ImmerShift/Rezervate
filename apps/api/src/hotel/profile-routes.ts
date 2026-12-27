@@ -14,7 +14,7 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
 import { record } from '../staff/finish-sign-in.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
-import { currentHotel, recordChange } from './shared.ts';
+import { currentHotel, namedHotel, recordChange } from './shared.ts';
 
 const TYPES = ['villa', 'hotel', 'resort'] as const;
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -32,6 +32,7 @@ const switches = Object.fromEntries(HOTEL_SWITCHES.map((key) => [key, z.boolean(
 >;
 
 const changeBody = z.object({
+  property_id: z.int().positive(),
   version: z.int().positive(),
   name: z.string().trim().min(2).max(160).optional(),
   property_type: z.enum(TYPES).optional(),
@@ -163,10 +164,10 @@ export function profileRoutes(server: FastifyInstance, { pool, hotel, now }: Dep
     const parsed = changeBody.safeParse(request.body);
     // The form shows the message below each of these fields (7.2.7).
     if (!parsed.success) return invalid([...new Set(parsed.error.issues.map((issue) => issue.path[0]))]);
-    const { version, ...values } = parsed.data;
+    const { property_id: propertyId, version, ...values } = parsed.data;
 
     const result = await withAccount(pool, request.accountId as number, async (tx) => {
-      const current = await currentHotel(tx, request.staff as Staff);
+      const current = await namedHotel(tx, request.staff as Staff, propertyId);
       if (!current) return { status: 404, body: { code: ERROR_CODES.notFound } };
       const before = profile(current);
       const after = { ...before, ...values };

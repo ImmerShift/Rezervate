@@ -5,11 +5,23 @@ import { asc, eq } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import type { Staff } from '../staff/require-staff.ts';
 
+const hotelsOf = async (tx: Transaction, staff: Staff) => {
+  const all = await tx.select().from(properties).where(eq(properties.isActive, true)).orderBy(asc(properties.id));
+  return all.filter(({ id }) => canSeeHotel(staff.propertyScope, id));
+};
+
 /** The hotel that the person works on now (7.2.6). Undefined when the person can see no hotel. */
 export async function currentHotel(tx: Transaction, staff: Staff) {
-  const all = await tx.select().from(properties).where(eq(properties.isActive, true)).orderBy(asc(properties.id));
-  const mine = all.filter(({ id }) => canSeeHotel(staff.propertyScope, id));
+  const mine = await hotelsOf(tx, staff);
   return mine.find(({ id }) => id === staff.activePropertyId) ?? mine[0];
+}
+
+/**
+ * The hotel of a form. A change names it, because a second tab can change the current hotel while the
+ * form is open.
+ */
+export async function namedHotel(tx: Transaction, staff: Staff, propertyId: number) {
+  return (await hotelsOf(tx, staff)).find(({ id }) => id === propertyId);
 }
 
 /**

@@ -36,7 +36,8 @@ export function Setup() {
 
   async function goLive(event: FormEvent) {
     event.preventDefault();
-    if (await open.send('/admin/setup/go-live', { bookings_elsewhere_done: confirmed })) await load();
+    const body = { property_id: data?.hotel.id, bookings_elsewhere_done: confirmed };
+    if (await open.send('/admin/setup/go-live', body)) await load();
   }
 
   const title = <h1 className="text-title font-bold">{words.menuItems.setup}</h1>;

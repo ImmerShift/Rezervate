@@ -103,7 +103,7 @@ describe('hotel setup', () => {
 
   const version = async () => (await ask('owner', 'GET', '/admin/hotel')).json().hotel.version as number;
   const patch = async (values: object) =>
-    ask('owner', 'PATCH', '/admin/hotel', { version: await version(), ...values });
+    ask('owner', 'PATCH', '/admin/hotel', { property_id: hotel, version: await version(), ...values });
 
   const REQUESTS = [
     { method: 'GET', url: '/admin/setup', may: ['owner', 'manager'] },
@@ -143,10 +143,16 @@ describe('hotel setup', () => {
     assert.equal(list.live, false);
     assert.equal(list.booking_url, 'https://hotel-a.rezervate.test/');
 
-    const early = await ask('owner', 'POST', '/admin/setup/go-live', { bookings_elsewhere_done: true });
+    const early = await ask('owner', 'POST', '/admin/setup/go-live', {
+      property_id: hotel,
+      bookings_elsewhere_done: true,
+    });
     assert.equal(early.json().code, 'SUPPORT_CONTACT_MISSING');
     await patch({ whatsapp: '0812 0000 0000', email: 'Hello@Example.test', address_line: 'Jalan Contoh 1' });
-    const unsigned = await ask('owner', 'POST', '/admin/setup/go-live', { bookings_elsewhere_done: true });
+    const unsigned = await ask('owner', 'POST', '/admin/setup/go-live', {
+      property_id: hotel,
+      bookings_elsewhere_done: true,
+    });
     assert.equal(unsigned.json().code, 'TERMS_NOT_ACCEPTED');
     assert.equal(list.terms_accepted, false);
     assert.equal((await ask('owner', 'GET', '/admin/me')).json().terms_due, true);
@@ -168,7 +174,10 @@ describe('hotel setup', () => {
     assert.equal(terms.accepted[0].person, 'owner');
     assert.match(terms.accepted[0].text, /data controller[\s\S]*Cloudflare/);
     assert.equal((await ask('owner', 'GET', '/admin/me')).json().terms_due, false);
-    const refused = await ask('owner', 'POST', '/admin/setup/go-live', { bookings_elsewhere_done: true });
+    const refused = await ask('owner', 'POST', '/admin/setup/go-live', {
+      property_id: hotel,
+      bookings_elsewhere_done: true,
+    });
     assert.equal(refused.statusCode, 409);
     assert.equal(refused.json().code, 'SETUP_INCOMPLETE');
     assert.deepEqual(refused.json().details.fields, [
@@ -220,6 +229,9 @@ describe('hotel setup', () => {
       assert.deepEqual(answer.json().details.fields, [field]);
     }
     assert.deepEqual((await ask('owner', 'GET', '/admin/hotel')).json().hotel, before);
+    // A form that names a hotel of a different business changes nothing.
+    const theirs = await patch({ property_id: otherHotel, name: 'Not mine' });
+    assert.equal(theirs.statusCode, 404);
   });
 
   test('7.2.8 7.2.9 7.2.10 a change keeps the old and the new value, and a second save loses', async () => {
@@ -227,8 +239,11 @@ describe('hotel setup', () => {
     assert.equal(start.tips_on, false);
     assert.equal(start.lost_item_days, 90);
     const old = start.version;
-    assert.equal((await ask('owner', 'PATCH', '/admin/hotel', { version: old, tips_on: true })).statusCode, 200);
-    const late = await ask('owner', 'PATCH', '/admin/hotel', { version: old, name: 'Late name' });
+    assert.equal(
+      (await ask('owner', 'PATCH', '/admin/hotel', { property_id: hotel, version: old, tips_on: true })).statusCode,
+      200,
+    );
+    const late = await ask('owner', 'PATCH', '/admin/hotel', { property_id: hotel, version: old, name: 'Late name' });
     assert.equal(late.json().code, 'VERSION_CONFLICT');
     const now = (await ask('manager', 'GET', '/admin/hotel')).json().hotel;
     assert.equal(now.tips_on, true);
@@ -363,6 +378,9 @@ describe('hotel setup', () => {
 
   test('7.5.4 7.5.5 T-162 an address works after its record points here, and only for 1 business', async () => {
     assert.equal((await settings()).domain_target, 'hotel-a.rezervate.test');
+    // A lone dot is no address. It must not save as an empty one.
+    assert.equal((await change({ custom_domain: '.' })).statusCode, 200);
+    assert.equal((await settings()).custom_domain, null);
     for (const custom_domain of ['hotel-b.rezervate.test', 'https://book.example', 'localhost']) {
       const wrong = await change({ custom_domain });
       assert.deepEqual(wrong.json().details.fields, ['custom_domain'], custom_domain);

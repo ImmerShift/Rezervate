@@ -29,11 +29,12 @@ interface Deps {
 
 /** The newest version of each text of a hotel. A hotel without a row has version 0 and an empty text. */
 export async function latestTexts(tx: Transaction, propertyId: number) {
+  // 1 row for each kind, so old versions of 20,000 characters are not read on each guest page.
   const rows = await tx
-    .select()
+    .selectDistinctOn([guestTexts.kind])
     .from(guestTexts)
     .where(eq(guestTexts.propertyId, propertyId))
-    .orderBy(desc(guestTexts.version));
+    .orderBy(guestTexts.kind, desc(guestTexts.version));
   const of = (kind: string) => {
     const row = rows.find((found) => found.kind === kind);
     return { body: row?.body ?? '', version: row?.version ?? 0 };

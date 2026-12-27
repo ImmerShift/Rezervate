@@ -92,3 +92,27 @@ test('a parked page, an empty page and a private address each say why', async ()
     'blocked',
   );
 });
+
+test('a hostile page or style file does not hold the server', async () => {
+  const long = (piece: string) => piece.repeat(Math.ceil(1_000_000 / piece.length));
+  const pages = [
+    long('a'),
+    long('<link '),
+    long('<style>'),
+    `<img ${long('a')}>`,
+    `<img ${long('a =')}>`,
+    '<link rel="stylesheet" href="/a.css">',
+  ];
+  const sheets = [long('a'), long('/*'), long('a{'), long('}'), long('a{b:c}')];
+  const started = performance.now();
+  for (const [n, html] of pages.entries()) {
+    const { get } = site({
+      'https://h.example/': `${html}<style>h1{color:#8b7249}</style>`,
+      'https://h.example/a.css': sheets[0] as string,
+    });
+    await scanWebsite('h.example', get).catch(() => assert.ok(n >= 0));
+  }
+  for (const css of sheets) findColors(css);
+  // The patterns that start again at each position need minutes here.
+  assert.ok(performance.now() - started < 8000);
+});

@@ -72,6 +72,7 @@ export function HotelTab() {
       'whatsapp',
     ];
     const body = {
+      property_id: hotel.id,
       version: hotel.version,
       ...Object.fromEntries([...names, 'email', 'check_in_time', 'check_out_time'].map((name) => [name, value(name)])),
       latitude: numberOrText(value('latitude')),

@@ -31,7 +31,8 @@ export function Tabs({ label, tabs, start }: { label: string; tabs: readonly Tab
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div role="tablist" aria-label={label} className="flex overflow-x-auto border-b border-outline">
+      {/* The tabs go to a second line on a phone, so no tab hides past the edge. */}
+      <div role="tablist" aria-label={label} className="flex flex-wrap border-b border-outline">
         {tabs.map((tab, index) => {
           const on = tab.key === current?.key;
           return (

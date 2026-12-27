@@ -90,7 +90,8 @@ function LookForm({ data, load }: { data: Look; load: () => Promise<void> }) {
     setFound({ colors, fonts, logo: Boolean(picture) });
     if (colors[0]) setColor(colors[0]);
     if (nearest) setFont(nearest);
-    if (picture) setLogo(`data:image/png;base64,${picture}`);
+    // A scan with no logo must not keep the logo of an earlier scan.
+    setLogo(picture ? `data:image/png;base64,${picture}` : undefined);
   }
 
   async function submit(event: FormEvent) {
@@ -115,7 +116,7 @@ function LookForm({ data, load }: { data: Look; load: () => Promise<void> }) {
               onKeyDown={(event) => {
                 if (event.key !== 'Enter') return;
                 event.preventDefault();
-                if (url.trim().length >= 4) readWebsite();
+                if (url.trim().length >= 4 && !scan.busy) readWebsite();
               }}
               inputMode="url"
               autoCapitalize="none"

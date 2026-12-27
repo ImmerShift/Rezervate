@@ -6,10 +6,11 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
-import { currentHotel, recordChange } from './shared.ts';
+import { currentHotel, namedHotel, recordChange } from './shared.ts';
 import { termsAccepted } from './terms-routes.ts';
 
 const goLiveBody = z.object({
+  property_id: z.int().positive(),
   // 34.3.2: each booking from a different place blocks its nights here.
   bookings_elsewhere_done: z.literal(true),
 });
@@ -86,9 +87,9 @@ export function setupRoutes(server: FastifyInstance, { pool, web, hotel, now }: 
   });
 
   server.post('/admin/setup/go-live', { preHandler: change }, async (request, reply) => {
-    goLiveBody.parse(request.body);
+    const { property_id: propertyId } = goLiveBody.parse(request.body);
     const failure = await withAccount(pool, request.accountId as number, async (tx) => {
-      const current = await currentHotel(tx, request.staff as Staff);
+      const current = await namedHotel(tx, request.staff as Staff, propertyId);
       if (!current) return { status: 404, body: { code: ERROR_CODES.notFound } };
       // A clear message of its own, before the list of open steps (7.5.14).
       if (!current.email || !current.whatsappE164) {

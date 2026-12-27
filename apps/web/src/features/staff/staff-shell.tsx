@@ -129,7 +129,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
               {words.staff.signOutFailed}
             </p>
           )}
-          {me.terms_due && path !== '/admin/data-terms' && (
+          {/* The setup page has a card for the terms, so it needs no second notice. */}
+          {me.terms_due && path !== '/admin/data-terms' && path !== '/admin/setup' && (
             <div className="mb-4 flex flex-wrap items-center gap-x-3 rounded-lg border border-outline bg-info-soft px-4 py-2">
               <p className="min-w-0 flex-1 font-semibold">{words.terms.due}</p>
               <Link href="/admin/data-terms" className="flex min-h-11 items-center font-semibold text-link underline">

@@ -29,6 +29,10 @@ const SCAN_MS = 8000;
 const MAX_HTML = 3_000_000;
 const MAX_CSS = 1_500_000;
 const MAX_SHEETS = 60;
+const MAX_ALL_CSS = 4_000_000;
+/** A real website stays far below this. It limits the memory that 1 scan can take. */
+const MAX_DECLARATIONS = 200_000;
+const MAX_LOGO_TRIES = 5;
 
 const PARKED =
   /parked (free|domain)|parkingpage|domain (is )?(parked|for sale)|buy this domain|domain (name )?has expired|domain registration expired|expired-banner|sedoparking|parkingcrew|lander\.parity|hugedomains/i;
@@ -81,11 +85,31 @@ interface Declaration {
   value: string;
 }
 
+// This file reads pages that strangers control, on the 1 thread that serves every business. So each step
+// passes over the text 1 time. A pattern that starts again at each position can stop the server for minutes.
+function withoutComments(css: string): string {
+  const kept: string[] = [];
+  let from = 0;
+  for (let open = css.indexOf('/*'); open >= 0; open = css.indexOf('/*', from)) {
+    kept.push(css.slice(from, open));
+    const close = css.indexOf('*/', open + 2);
+    from = close < 0 ? css.length : close + 2;
+  }
+  return kept.join('') + css.slice(from);
+}
+
 function declarations(css: string): Declaration[] {
   const found: Declaration[] = [];
-  for (const rule of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
-    const selector = (rule[1] as string).trim().toLowerCase();
-    for (const line of (rule[2] as string).split(';')) {
+  // Each piece ends where a rule ends. Its last "{" opens the rule, and the one before ends the selector.
+  for (const piece of withoutComments(css).split('}').slice(0, -1)) {
+    const brace = piece.lastIndexOf('{');
+    if (brace < 0) continue;
+    const before = piece.slice(0, brace);
+    const selector = before
+      .slice(before.lastIndexOf('{') + 1)
+      .trim()
+      .toLowerCase();
+    for (const line of piece.slice(brace + 1).split(';')) {
       const colon = line.indexOf(':');
       if (colon < 1) continue;
       const name = line.slice(0, colon).trim().toLowerCase();
@@ -94,6 +118,7 @@ function declarations(css: string): Declaration[] {
         .replace(/!important/i, '')
         .trim();
       found.push({ selector, name, value });
+      if (found.length >= MAX_DECLARATIONS) return found;
     }
   }
   return found;
@@ -212,14 +237,29 @@ export function findFonts(css: string, links: readonly string[]): { fonts: strin
 
 /** The values of the attributes of each tag with this name. */
 function tags(html: string, name: string): Record<string, string>[] {
-  return [...html.matchAll(new RegExp(`<${name}\\b([^>]*)>`, 'gi'))].map((match) =>
+  // "<" ends a tag too, and a name starts only where no name character stands before it: see above.
+  return [...html.matchAll(new RegExp(`<${name}\\b([^<>]*)>`, 'gi'))].map((match) =>
     Object.fromEntries(
-      [...(match[1] as string).matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)].map((part) => [
-        (part[1] as string).toLowerCase(),
-        (part[2] ?? part[3] ?? part[4] ?? '').replace(/&#0?38;|&amp;/g, '&'),
-      ]),
+      [...(match[1] as string).matchAll(/(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)].map(
+        (part) => [
+          (part[1] as string).toLowerCase(),
+          (part[2] ?? part[3] ?? part[4] ?? '').replace(/&#0?38;|&amp;/g, '&'),
+        ],
+      ),
     ),
   );
+}
+
+/** The text of each style element. */
+function styleBlocks(html: string): string[] {
+  return html
+    .split(/<style\b/i)
+    .slice(1)
+    .map((part) => {
+      const open = part.indexOf('>');
+      const close = part.search(/<\/style>/i);
+      return open >= 0 && close > open ? part.slice(open + 1, close) : '';
+    });
 }
 
 const sameSite = (a: URL, b: URL) => a.hostname.replace(/^www\./, '') === b.hostname.replace(/^www\./, '');
@@ -241,7 +281,7 @@ export async function scanWebsite(typed: string, get: Get = safeGet): Promise<Si
   if (html.length < 60_000 && PARKED.test(html)) throw new SiteScanError('parked');
 
   const links = tags(html, 'link');
-  const inline = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1] as string);
+  const inline = styleBlocks(html);
   const sheets = links
     .filter((link) => link.rel?.toLowerCase().includes('stylesheet') && link.href)
     .map((link) => URL.parse(link.href as string, page.url))
@@ -250,20 +290,23 @@ export async function scanWebsite(typed: string, get: Get = safeGet): Promise<Si
     .slice(0, MAX_SHEETS);
   const texts: string[] = new Array(sheets.length).fill('');
   let next = 0;
+  let bytes = 0;
   await Promise.all(
     Array.from({ length: 8 }, async () => {
-      while (next < sheets.length) {
+      while (next < sheets.length && bytes < MAX_ALL_CSS) {
         const at = next++;
         try {
           const sheet = await get(sheets[at] as URL, MAX_CSS, signal);
-          if (sheet.status === 200) texts[at] = sheet.body.toString('utf8');
+          if (sheet.status !== 200) continue;
+          bytes += sheet.body.length;
+          texts[at] = sheet.body.toString('utf8');
         } catch {
           // 1 file that does not load leaves the others.
         }
       }
     }),
   );
-  const css = [...inline, ...texts].join('\n');
+  const css = [...inline, ...texts].join('\n').slice(0, MAX_ALL_CSS);
 
   const theme = tags(html, 'meta').find((meta) => meta.name?.toLowerCase() === 'theme-color')?.content;
   const colors = findColors(css, theme);
@@ -278,7 +321,8 @@ export async function scanWebsite(typed: string, get: Get = safeGet): Promise<Si
     .filter(
       ({ words }) => /logo/i.test(words) && !/footer|preload|favicon|tripadvisor|partner|payment|award/i.test(words),
     );
-  for (const src of new Set(pictures.map((picture) => picture.src).filter(Boolean)).values()) {
+  const sources = [...new Set(pictures.map((picture) => picture.src).filter(Boolean))];
+  for (const src of sources.slice(0, MAX_LOGO_TRIES)) {
     const address = URL.parse(src as string, page.url);
     if (!address || !/\.png($|\?)/i.test(address.pathname + address.search)) continue;
     try {
