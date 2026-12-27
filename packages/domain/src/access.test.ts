@@ -5,7 +5,8 @@ import { ACTIONS, type Action, can, canHelp, canSeeHotel, needsSecondCode, ROLES
 
 // The row of the table in build file 02 for each action.
 // helpOwner and the IT role are not in the table yet. They have their own test below.
-const ROWS: Record<Exclude<Action, 'helpOwner'>, string> = {
+// readVouchers comes from requests B65 and B68 of section 6. It has its own test below.
+const ROWS: Record<Exclude<Action, 'helpOwner' | 'readVouchers'>, string> = {
   changeOwnAccount: 'Change own name, language and password',
   manageStaff: 'Change hotel profile, settings, keys and staff accounts',
   seeAlerts: 'See and close alerts',
@@ -13,6 +14,8 @@ const ROWS: Record<Exclude<Action, 'helpOwner'>, string> = {
   seeBookings: 'See bookings',
   seeGuests: 'See guest records',
   readRooms: 'Read rooms, prices, rate plans and rules',
+  changeRooms: 'Change rooms, prices, rate plans and rules',
+  closeDates: 'Close and open room dates',
   changeVouchers: 'Change extras and vouchers',
   seeBookingSites: 'See booking sites and resolve conflicts',
   approveRefunds: 'Approve and record refunds',
@@ -68,4 +71,11 @@ test('a manager helps staff of the same hotels, but no owner and no other manage
   assert.equal(canHelp({ role: 'manager', hotels: null }, { role: 'accountant', hotels: null }), true);
   assert.equal(canHelp({ role: 'owner', hotels: null }, { role: 'manager', hotels: null }), true);
   assert.equal(canHelp({ role: 'reservations', hotels: null }, { role: 'housekeeping', hotels: [1] }), false);
+});
+
+test('B65 and B68: the front desk reads extras and vouchers, and the accountant does not', () => {
+  assert.deepEqual(
+    ROLES.filter((role) => can(role, 'readVouchers')),
+    ['owner', 'manager', 'reservations', 'marketing'],
+  );
 });

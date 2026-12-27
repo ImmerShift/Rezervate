@@ -5,6 +5,7 @@ import {
   char,
   time as clock,
   customType,
+  date,
   inet,
   integer,
   jsonb,
@@ -182,4 +183,231 @@ export const termsAcceptances = pgTable('terms_acceptances', {
   acceptedBy: bigint('accepted_by', { mode: 'number' }).notNull(),
   acceptedAt: moment('accepted_at').notNull().defaultNow(),
   body: text('body').notNull(),
+});
+
+const hotelBusiness = {
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  propertyId: bigint('property_id', { mode: 'number' }).notNull(),
+};
+const rupiah = (name: string) => bigint(name, { mode: 'number' });
+const night = (name: string) => date(name, { mode: 'string' });
+/** The texts of a room type in other languages (6.2.12). */
+export type RoomTexts = {
+  id?: { name?: string; short_description?: string; description?: string; before_you_book_notes?: string };
+};
+
+export const unitTypes = pgTable('unit_types', {
+  id: id(),
+  ...hotelBusiness,
+  code: varchar('code', { length: 16 }).notNull(),
+  name: varchar('name', { length: 120 }).notNull(),
+  inventoryMode: varchar('inventory_mode', { length: 16 }).notNull(),
+  shortDescription: varchar('short_description', { length: 240 }),
+  description: varchar('description', { length: 5000 }),
+  beforeYouBookNotes: varchar('before_you_book_notes', { length: 1000 }),
+  bedrooms: smallint('bedrooms').notNull(),
+  bathrooms: numeric('bathrooms', { precision: 3, scale: 1 }).notNull(),
+  sizeSqm: integer('size_sqm'),
+  bedSetup: varchar('bed_setup', { length: 120 }),
+  guestsIncluded: smallint('guests_included').notNull(),
+  maxGuests: smallint('max_guests').notNull(),
+  baseRateIdr: rupiah('base_rate_idr').notNull(),
+  extraGuestFeeIdr: rupiah('extra_guest_fee_idr').notNull().default(0),
+  cleaningFeeIdr: rupiah('cleaning_fee_idr').notNull().default(0),
+  defaultMinNights: smallint('default_min_nights').notNull().default(1),
+  translations: jsonb('translations').$type<RoomTexts>().notNull().default({}),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+  rowVersion: integer('row_version').notNull().default(1),
+});
+
+export const units = pgTable('units', {
+  id: id(),
+  ...hotelBusiness,
+  unitTypeId: bigint('unit_type_id', { mode: 'number' }).notNull(),
+  code: varchar('code', { length: 16 }).notNull(),
+  name: varchar('name', { length: 120 }).notNull(),
+  floor: varchar('floor', { length: 16 }),
+  floorRateIdr: rupiah('floor_rate_idr'),
+  ceilingRateIdr: rupiah('ceiling_rate_idr'),
+  bookableOnline: boolean('bookable_online').notNull().default(true),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+  rowVersion: integer('row_version').notNull().default(1),
+});
+
+export const unitLinks = pgTable('unit_links', {
+  ...hotelBusiness,
+  wholeUnitId: bigint('whole_unit_id', { mode: 'number' }).notNull(),
+  partUnitId: bigint('part_unit_id', { mode: 'number' }).notNull(),
+});
+
+export const blocks = pgTable('blocks', {
+  id: id(),
+  ...hotelBusiness,
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  blockType: varchar('block_type', { length: 24 }).notNull(),
+  startDate: night('start_date').notNull(),
+  endDate: night('end_date').notNull(),
+  note: varchar('note', { length: 200 }),
+  createdBy: bigint('created_by', { mode: 'number' }),
+  releasedAt: moment('released_at'),
+  createdAt: time('created_at'),
+});
+
+export const unitNights = pgTable('unit_nights', {
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  nightDate: night('night_date').notNull(),
+  kind: varchar('kind', { length: 16 }).$type<'hold' | 'confirmed' | 'block'>().notNull(),
+  blockId: bigint('block_id', { mode: 'number' }),
+  linkedUnitId: bigint('linked_unit_id', { mode: 'number' }),
+  createdAt: time('created_at'),
+});
+
+export const policies = pgTable('policies', {
+  id: id(),
+  ...hotelBusiness,
+  code: varchar('code', { length: 24 }).notNull(),
+  name: varchar('name', { length: 120 }).notNull(),
+  preset: varchar('preset', { length: 24 }).notNull(),
+  windows: jsonb('windows').$type<{ days_before: number; refund_percent: number }[]>().notNull(),
+  refundBasis: varchar('refund_basis', { length: 24 }).notNull().default('percent_of_paid'),
+  depositPercent: smallint('deposit_percent').notNull(),
+  balanceDueDays: smallint('balance_due_days').notNull(),
+  description: varchar('description', { length: 1000 }).notNull(),
+  translations: jsonb('translations').$type<{ id?: { description?: string } }>().notNull().default({}),
+  rowVersion: integer('row_version').notNull().default(1),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+});
+
+export const ratePlans = pgTable('rate_plans', {
+  id: id(),
+  ...hotelBusiness,
+  policyId: bigint('policy_id', { mode: 'number' }).notNull(),
+  code: varchar('code', { length: 16 }).notNull(),
+  name: varchar('name', { length: 120 }).notNull(),
+  derivationType: varchar('derivation_type', { length: 16 }).notNull(),
+  derivationValue: rupiah('derivation_value').notNull().default(0),
+  minNights: smallint('min_nights').notNull().default(1),
+  maxNights: smallint('max_nights'),
+  advancePurchaseMinDays: smallint('advance_purchase_min_days'),
+  bookingFrom: night('booking_from'),
+  bookingUntil: night('booking_until'),
+  stayFrom: night('stay_from'),
+  stayUntil: night('stay_until'),
+  mealsIncluded: varchar('meals_included', { length: 32 }).notNull().default('none'),
+  translations: jsonb('translations').$type<{ id?: { name?: string } }>().notNull().default({}),
+  isPublic: boolean('is_public').notNull().default(true),
+  isActive: boolean('is_active').notNull().default(true),
+  rowVersion: integer('row_version').notNull().default(1),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+});
+
+export const unitRatePlans = pgTable('unit_rate_plans', {
+  ...hotelBusiness,
+  ratePlanId: bigint('rate_plan_id', { mode: 'number' }).notNull(),
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+});
+
+export const seasons = pgTable('seasons', {
+  rowVersion: integer('row_version').notNull().default(1),
+  id: id(),
+  ...hotelBusiness,
+  name: varchar('name', { length: 80 }).notNull(),
+  startDate: night('start_date').notNull(),
+  endDate: night('end_date').notNull(),
+  priority: smallint('priority').notNull().default(10),
+  createdAt: time('created_at'),
+});
+
+export const seasonRates = pgTable('season_rates', {
+  ...hotelBusiness,
+  seasonId: bigint('season_id', { mode: 'number' }).notNull(),
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  nightlyRateIdr: rupiah('nightly_rate_idr').notNull(),
+  minNights: smallint('min_nights'),
+});
+
+export const dateOverrides = pgTable('date_overrides', {
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  nightDate: night('night_date').notNull(),
+  nightlyRateIdr: rupiah('nightly_rate_idr'),
+  minNights: smallint('min_nights'),
+  closedToArrival: boolean('closed_to_arrival').notNull().default(false),
+  closedToDeparture: boolean('closed_to_departure').notNull().default(false),
+  stopSell: boolean('stop_sell').notNull().default(false),
+  note: varchar('note', { length: 200 }),
+  updatedAt: time('updated_at'),
+});
+
+export const weekdayRules = pgTable('weekday_rules', {
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  weekday: smallint('weekday').notNull(),
+  adjustmentType: varchar('adjustment_type', { length: 16 }).$type<'none' | 'percent' | 'fixed_idr'>().notNull(),
+  adjustmentValue: rupiah('adjustment_value').notNull(),
+  arrivalAllowed: boolean('arrival_allowed').notNull(),
+  updatedAt: time('updated_at'),
+});
+
+export const houseRules = pgTable('house_rules', {
+  ...hotelBusiness,
+  version: integer('version').notNull(),
+  content: varchar('content', { length: 20000 }).notNull(),
+  contentId: varchar('content_id', { length: 20000 }),
+  createdAt: time('created_at'),
+});
+
+export const addons = pgTable('addons', {
+  id: id(),
+  ...hotelBusiness,
+  name: varchar('name', { length: 120 }).notNull(),
+  description: varchar('description', { length: 500 }),
+  pricingMode: varchar('pricing_mode', { length: 16 }).notNull(),
+  priceIdr: rupiah('price_idr').notNull(),
+  maxQuantity: smallint('max_quantity').notNull().default(10),
+  translations: jsonb('translations').$type<{ id?: { name?: string; description?: string } }>().notNull().default({}),
+  isPublic: boolean('is_public').notNull().default(true),
+  isActive: boolean('is_active').notNull().default(true),
+  rowVersion: integer('row_version').notNull().default(1),
+  createdAt: time('created_at'),
+});
+
+export const promoCodes = pgTable('promo_codes', {
+  id: id(),
+  ...hotelBusiness,
+  code: varchar('code', { length: 40 }).notNull(),
+  discountType: varchar('discount_type', { length: 16 }).notNull(),
+  discountValue: rupiah('discount_value').notNull(),
+  minNights: smallint('min_nights').notNull().default(1),
+  validFrom: night('valid_from'),
+  validUntil: night('valid_until'),
+  stayFrom: night('stay_from'),
+  stayUntil: night('stay_until'),
+  maxUses: integer('max_uses'),
+  usesCount: integer('uses_count').notNull().default(0),
+  roomIds: bigint('room_ids', { mode: 'number' }).array().notNull().default([]),
+  isActive: boolean('is_active').notNull().default(true),
+  rowVersion: integer('row_version').notNull().default(1),
+  createdAt: time('created_at'),
+});
+
+export const unitPhotos = pgTable('unit_photos', {
+  id: id(),
+  ...hotelBusiness,
+  unitTypeId: bigint('unit_type_id', { mode: 'number' }),
+  unitId: bigint('unit_id', { mode: 'number' }),
+  position: smallint('position').notNull(),
+  altText: varchar('alt_text', { length: 160 }).notNull(),
+  originalKey: varchar('original_key', { length: 80 }).notNull(),
+  key1600: varchar('key_1600', { length: 80 }).notNull(),
+  key800: varchar('key_800', { length: 80 }).notNull(),
+  key400: varchar('key_400', { length: 80 }).notNull(),
+  createdAt: time('created_at'),
 });

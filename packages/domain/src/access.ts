@@ -28,6 +28,10 @@ export const ACTIONS = {
   seeBookings: DESK_AND_MONEY,
   seeGuests: OFFICE,
   readRooms: OFFICE,
+  changeRooms: MANAGERS,
+  closeDates: DESK,
+  // B65 and B68: the front desk reads extras and vouchers, and only these roles change them.
+  readVouchers: ['owner', 'manager', 'reservations', 'marketing'],
   changeVouchers: ['owner', 'manager', 'marketing'],
   seeBookingSites: DESK,
   approveRefunds: ['owner', 'manager', 'accountant'],

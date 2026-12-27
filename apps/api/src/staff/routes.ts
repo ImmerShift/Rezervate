@@ -1,8 +1,10 @@
 // The staff requests of section 26.9. This file holds sign in (B01) and sign out (B03), and adds the others.
 import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { hashPassword, type Keys, type Pool, users, verifyPassword, withAccount } from '@rezervate/db';
 import { needsSecondCode, normalizePhone, type Role } from '@rezervate/domain';
-import { pointsTo, type SendEmail, scanWebsite } from '@rezervate/integrations';
+import { createLocalFileStore, type FileStore, pointsTo, type SendEmail, scanWebsite } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -15,6 +17,12 @@ import { setupRoutes } from '../hotel/setup-routes.ts';
 import { termsRoutes } from '../hotel/terms-routes.ts';
 import { textRoutes } from '../hotel/text-routes.ts';
 import { requireHotel } from '../hotel-scope.ts';
+import { closedDateRoutes } from '../rooms/closed-date-routes.ts';
+import { offerRoutes } from '../rooms/offer-routes.ts';
+import { unitPhotoRoutes } from '../rooms/photo-routes.ts';
+import { planRoutes } from '../rooms/plan-routes.ts';
+import { priceRoutes } from '../rooms/price-routes.ts';
+import { roomRoutes } from '../rooms/room-routes.ts';
 import { emailRoutes } from './email-routes.ts';
 import { lockUnchanged, openSession } from './finish-sign-in.ts';
 import { meRoutes } from './me-routes.ts';
@@ -39,6 +47,8 @@ export interface StaffOptions {
   /** A test gives its own, so it calls no website. */
   scan?: typeof scanWebsite;
   points?: typeof pointsTo;
+  /** Where the photos of hotels are kept. */
+  files?: FileStore;
 }
 
 const loginBody = z.object({
@@ -56,7 +66,19 @@ const loginAnswer = z.object({
 
 export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   server,
-  { pool, redis, baseDomain, keys, send, webUrl, now = () => new Date(), scan = scanWebsite, points = pointsTo },
+  {
+    pool,
+    redis,
+    baseDomain,
+    keys,
+    send,
+    webUrl,
+    now = () => new Date(),
+    scan = scanWebsite,
+    points = pointsTo,
+    // A test that keeps no file needs no folder of its own. The program always gives one.
+    files = createLocalFileStore(path.join(tmpdir(), 'rezervate-test-files')),
+  },
 ) => {
   // A wrong email checks this value, so it takes the same time as a wrong password (26.3.2).
   const noUser = await hashPassword(randomBytes(32).toString('base64'));
@@ -85,6 +107,12 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   scanRoutes(server, { pool, redis, hotel, now, scan });
   textRoutes(server, { pool, hotel, now });
   termsRoutes(server, { pool, hotel, now });
+  roomRoutes(server, { pool, hotel, now });
+  priceRoutes(server, { pool, hotel, now });
+  unitPhotoRoutes(server, { pool, hotel, now, files });
+  planRoutes(server, { pool, hotel, now });
+  offerRoutes(server, { pool, hotel, now });
+  closedDateRoutes(server, { pool, hotel, now });
 
   // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.

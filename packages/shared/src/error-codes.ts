@@ -30,6 +30,16 @@ export const ERROR_CODES = {
   termsNotAccepted: 'TERMS_NOT_ACCEPTED',
   domainInUse: 'DOMAIN_IN_USE',
   domainNotPointed: 'DOMAIN_NOT_POINTED',
+  // Rooms and closed dates (6.10).
+  typeInUse: 'TYPE_IN_USE',
+  roomInUse: 'ROOM_IN_USE',
+  uniqueTypeHasRoom: 'UNIQUE_TYPE_HAS_ROOM',
+  roomTaken: 'ROOM_TAKEN',
+  seasonExists: 'SEASON_EXISTS',
+  imageTooSmall: 'IMAGE_TOO_SMALL',
+  tooManyPhotos: 'TOO_MANY_PHOTOS',
+  voucherUsed: 'VOUCHER_USED',
+  linkClash: 'LINK_CLASH',
   // The website scan, not yet in the SRS.
   siteUnreadable: 'SITE_UNREADABLE',
   siteParked: 'SITE_PARKED',

@@ -40,6 +40,13 @@ export function Layer({
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
+      // Esc asks the screen, so a changed form can ask first.
+      onCancel={(event) => {
+        // A closed file window of a field inside also sends "cancel".
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        onClose();
+      }}
       className={`shadow-floating ${navy ? 'on-navy bg-navy text-white' : 'bg-surface text-ink'} ${className}`}
     >
       <div className="flex max-h-full flex-col gap-4 overflow-y-auto p-4">

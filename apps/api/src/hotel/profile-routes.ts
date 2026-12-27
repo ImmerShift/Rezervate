@@ -14,18 +14,10 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
 import { record } from '../staff/finish-sign-in.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
-import { currentHotel, namedHotel, recordChange } from './shared.ts';
+import { currentHotel, namedHotel, optionalText, recordChange } from './shared.ts';
 
 const TYPES = ['villa', 'hotel', 'resort'] as const;
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-/** An empty text removes the value. */
-const text = (most: number) =>
-  z
-    .string()
-    .trim()
-    .max(most)
-    .transform((value) => value || null);
-
 const switches = Object.fromEntries(HOTEL_SWITCHES.map((key) => [key, z.boolean().optional()])) as Record<
   HotelSwitch,
   z.ZodOptional<z.ZodBoolean>
@@ -36,16 +28,16 @@ const changeBody = z.object({
   version: z.int().positive(),
   name: z.string().trim().min(2).max(160).optional(),
   property_type: z.enum(TYPES).optional(),
-  address_line: text(255).optional(),
-  city: text(80).optional(),
-  region: text(80).optional(),
+  address_line: optionalText(255).optional(),
+  city: optionalText(80).optional(),
+  region: optionalText(80).optional(),
   country_code: z
     .string()
     .trim()
     .toUpperCase()
     .regex(/^[A-Z]{2}$/)
     .optional(),
-  postal_code: text(16).optional(),
+  postal_code: optionalText(16).optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   // A number without a country code is an Indonesian number.

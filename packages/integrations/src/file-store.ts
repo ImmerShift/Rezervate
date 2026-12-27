@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { assertNoOpenTransaction } from '@rezervate/db';
 
@@ -20,6 +20,12 @@ export function createLocalFileStore(root: string) {
       return key;
     },
 
+    /** Removes a file of this business. A key of another business, or a removed file, changes nothing. */
+    async remove(accountId: number, key: string): Promise<void> {
+      assertNoOpenTransaction('File storage');
+      if (KEY.exec(key)?.[1] === String(accountId)) await rm(path.join(root, key), { force: true });
+    },
+
     /** Returns null for a file of another business, so the answer does not show that the file exists. */
     async get(accountId: number, key: string): Promise<Buffer | null> {
       assertNoOpenTransaction('File storage');
@@ -33,3 +39,5 @@ export function createLocalFileStore(root: string) {
     },
   };
 }
+
+export type FileStore = ReturnType<typeof createLocalFileStore>;
