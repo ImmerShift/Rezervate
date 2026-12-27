@@ -12,6 +12,8 @@ interface Props {
   methods: Method[];
   /** The way that already got a code request, or null when the person must select. */
   start: Method | null;
+  /** False for a person with a phone number only. */
+  canEmail: boolean;
   /** Why the first email code did not go out. */
   failed: Answer | null;
   onDone: () => void;
@@ -19,7 +21,7 @@ interface Props {
   onBack: (answer: Answer | null) => void;
 }
 
-export function SecondCode({ methods, start, failed, onDone, onBack }: Props) {
+export function SecondCode({ methods, start, failed, canEmail, onDone, onBack }: Props) {
   const words = messages('en').staff;
   const setUp = methods.length === 0;
   const [method, setMethod] = useState<Method | null>(start);
@@ -83,7 +85,7 @@ export function SecondCode({ methods, start, failed, onDone, onBack }: Props) {
     else send('/admin/auth/second-factor', { method, code }, onDone);
   }
 
-  const offerEmail = setUp || methods.includes('email');
+  const offerEmail = canEmail && (setUp || methods.includes('email'));
   const offerApp = setUp || methods.includes('app');
 
   return (

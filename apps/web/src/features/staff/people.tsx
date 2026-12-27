@@ -14,7 +14,10 @@ import { useMe } from './staff-shell.tsx';
 export interface Person {
   id: number;
   name: string;
-  email: string;
+  email: string | null;
+  phone: string | null;
+  can_set_temporary: boolean;
+  temporary: boolean;
   title: string | null;
   role: Role;
   hotel_ids: number[] | null;
@@ -71,6 +74,8 @@ export function People() {
       <StatusLabel tone="plain">{text.switchedOff}</StatusLabel>
     ) : person.invited ? (
       <StatusLabel tone="waiting">{text.invited}</StatusLabel>
+    ) : person.temporary ? (
+      <StatusLabel tone="waiting">{text.temporary}</StatusLabel>
     ) : (
       <StatusLabel tone="good">{text.active}</StatusLabel>
     );
@@ -121,7 +126,7 @@ export function People() {
                   {status(person)}
                 </div>
                 {person.title && <p className="font-semibold">{person.title}</p>}
-                <p className="break-all text-muted">{person.email}</p>
+                <p className="break-all text-muted">{person.email ?? person.phone}</p>
                 <p>{words.roles[person.role]}</p>
                 <p className="text-small text-muted">
                   {text.lastSignIn}: {lastSignIn(person)}
@@ -144,7 +149,7 @@ export function People() {
                       <div>
                         {name(person)}
                         {person.title && <p>{person.title}</p>}
-                        <p className="break-all text-muted">{person.email}</p>
+                        <p className="break-all text-muted">{person.email ?? person.phone}</p>
                       </div>
                     </div>
                   ),

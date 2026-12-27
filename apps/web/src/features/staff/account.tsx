@@ -7,6 +7,7 @@ import { Button, Card, PasswordField, SelectField, TextField } from '@rezervate/
 import type { FormEvent } from 'react';
 import { PhotoPicker, photoSrc } from './photo.tsx';
 import { Problem } from './problem.tsx';
+import { SignInDetails } from './sign-in-details.tsx';
 import { useMe } from './staff-shell.tsx';
 import { useSend } from './use-send.ts';
 
@@ -86,7 +87,6 @@ export function Account() {
 
       <Card title={text.profile}>
         <form onSubmit={saveProfile} className="flex flex-col gap-4">
-          <p className="break-all text-muted">{user.email}</p>
           <TextField label={text.name} name="name" defaultValue={user.name} required minLength={2} maxLength={120} />
           <TextField
             label={text.jobTitle}
@@ -118,10 +118,14 @@ export function Account() {
         </form>
       </Card>
 
+      <Card title={text.signInDetails}>
+        <SignInDetails words={words} language={language} />
+      </Card>
+
       <Card title={text.passwordTitle}>
         <form onSubmit={savePassword} className="flex flex-col gap-4">
           {/* A password manager needs the address to save the new password for the right account. */}
-          <input type="email" autoComplete="username" value={user.email} readOnly hidden />
+          <input type="email" autoComplete="username" value={user.email ?? user.phone ?? ''} readOnly hidden />
           {current}
           <PasswordField
             label={words.staff.newPassword}

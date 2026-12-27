@@ -15,6 +15,8 @@ export interface Answer {
     secret?: string;
     otpauth_url?: string;
     email_sent?: boolean;
+    has_email?: boolean;
+    temporary_password?: string;
   };
 }
 

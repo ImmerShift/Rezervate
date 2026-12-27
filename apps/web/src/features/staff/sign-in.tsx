@@ -17,7 +17,12 @@ export function SignIn({ next }: { next?: string | undefined }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Answer | null>(null);
   /** Set after a right password when a second code is missing. */
-  const [second, setSecond] = useState<{ methods: Method[]; start: Method | null; failed: Answer | null } | null>(null);
+  const [second, setSecond] = useState<{
+    methods: Method[];
+    start: Method | null;
+    failed: Answer | null;
+    canEmail: boolean;
+  } | null>(null);
   // Before the page is ready, a press would send the password in a way that this page does not control.
   useEffect(() => setReady(true), []);
   const enter = () => window.location.assign(safeNext(next));
@@ -28,19 +33,24 @@ export function SignIn({ next }: { next?: string | undefined }) {
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setProblem(null);
-    const answer = await call('/admin/auth/login', { email: form.get('email'), password: form.get('password') });
+    const answer = await call('/admin/auth/login', { login: form.get('login'), password: form.get('password') });
     if (answer.status === 200 && answer.body.next === 'done') {
       enter();
       return;
     }
     if (answer.status === 200) {
       const methods = answer.body.methods ?? [];
+      const canEmail = answer.body.has_email !== false;
       // With the app, the person only types. With email only, send the code now.
       const start = methods[0] ?? null;
       if (start === 'email') {
         const sent = await call('/admin/auth/second-factor', { method: 'email' });
-        setSecond(sent.status === 200 ? { methods, start, failed: null } : { methods, start: null, failed: sent });
-      } else setSecond({ methods, start, failed: null });
+        setSecond(
+          sent.status === 200
+            ? { methods, start, failed: null, canEmail }
+            : { methods, start: null, failed: sent, canEmail },
+        );
+      } else setSecond({ methods, start, failed: null, canEmail });
       setBusy(false);
     } else {
       setBusy(false);
@@ -65,14 +75,7 @@ export function SignIn({ next }: { next?: string | undefined }) {
         <>
           <h1 className="text-title font-bold">{words.signInTitle}</h1>
           <form method="post" onSubmit={submit} className="flex flex-col gap-4">
-            <TextField
-              label={words.email}
-              name="email"
-              type="email"
-              autoComplete="username"
-              autoCapitalize="none"
-              required
-            />
+            <TextField label={words.emailOrPhone} name="login" autoComplete="username" autoCapitalize="none" required />
             <PasswordField
               label={words.password}
               showText={words.show}

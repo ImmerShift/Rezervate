@@ -36,6 +36,7 @@ export function ForgotPassword() {
       ) : (
         <form method="post" onSubmit={submit} className="flex flex-col gap-4">
           <p>{words.forgotIntro}</p>
+          <p className="text-muted">{words.noEmailHelp}</p>
           <TextField
             label={words.email}
             name="email"

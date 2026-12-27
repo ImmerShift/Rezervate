@@ -21,6 +21,7 @@ export function Problem({ answer, language = 'en', also }: Props) {
     UNAUTHENTICATED: words.timeEnded,
     PASSWORD_WEAK: words.passwordWeak,
     EMAIL_WAIT: words.emailWait,
+    PASSWORD_UNCHANGED: words.passwordUnchanged,
     ...also,
   };
   return (

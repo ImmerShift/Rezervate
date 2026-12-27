@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { call } from './api.ts';
+import { ChoosePassword } from './choose-password.tsx';
 import { hrefFor, mayOpen, pageAt } from './menu-pages.ts';
 import { photoSrc } from './photo.tsx';
 
@@ -15,7 +16,9 @@ interface Me {
   user: {
     id: number;
     name: string;
-    email: string;
+    email: string | null;
+    phone: string | null;
+    must_change_password: boolean;
     title: string | null;
     role: Role;
     locale: string;
@@ -79,6 +82,14 @@ export function StaffShell({ children }: { children: ReactNode }) {
     if (answer.status !== 200) return setSignOutFailed(true);
     // A full load removes each value that this page holds in memory.
     window.location.assign('/admin/sign-in');
+  }
+
+  if (me.user.must_change_password) {
+    return (
+      <div lang={language}>
+        <ChoosePassword language={language} onDone={load} onSignOut={signOut} />
+      </div>
+    );
   }
 
   return (
