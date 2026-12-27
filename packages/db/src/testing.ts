@@ -93,6 +93,56 @@ export async function createTestDatabase() {
          VALUES ($1, $2, '2030-01-01', 'block', $3)`,
         [accountId, whole, block.rows[0]?.id],
       );
+      // 1 row in each table of the prices.
+      const here = [accountId, hotel.rows[0]?.id];
+      const policy = await client.query<{ id: string }>(
+        `INSERT INTO policies (account_id, property_id, code, name, preset, windows, deposit_percent,
+           balance_due_days, description)
+         VALUES ($1, $2, 'EXAMPLE', 'Example', 'custom', '[]', 0, 0, 'Example rule') RETURNING id`,
+        here,
+      );
+      const plan = await client.query<{ id: string }>(
+        `INSERT INTO rate_plans (account_id, property_id, policy_id, code, name, derivation_type)
+         VALUES ($1, $2, $3, 'EXAMPLE', 'Example', 'none') RETURNING id`,
+        [...here, policy.rows[0]?.id],
+      );
+      await client.query(
+        'INSERT INTO unit_rate_plans (account_id, property_id, rate_plan_id, unit_id) VALUES ($1, $2, $3, $4)',
+        [...here, plan.rows[0]?.id, whole],
+      );
+      const season = await client.query<{ id: string }>(
+        `INSERT INTO seasons (account_id, property_id, name, start_date, end_date)
+         VALUES ($1, $2, 'Example', '2030-01-01', '2030-01-31') RETURNING id`,
+        here,
+      );
+      await client.query(
+        `INSERT INTO season_rates (account_id, property_id, season_id, unit_id, nightly_rate_idr)
+         VALUES ($1, $2, $3, $4, 0)`,
+        [...here, season.rows[0]?.id, whole],
+      );
+      await client.query(
+        "INSERT INTO date_overrides (account_id, unit_id, night_date) VALUES ($1, $2, '2030-01-01')",
+        [accountId, whole],
+      );
+      await client.query(
+        `INSERT INTO weekday_rules (account_id, unit_id, weekday, adjustment_type, adjustment_value, arrival_allowed)
+         VALUES ($1, $2, 1, 'none', 0, true)`,
+        [accountId, whole],
+      );
+      await client.query(
+        "INSERT INTO house_rules (account_id, property_id, version, content) VALUES ($1, $2, 1, 'Example rules')",
+        here,
+      );
+      await client.query(
+        `INSERT INTO addons (account_id, property_id, name, pricing_mode, price_idr)
+         VALUES ($1, $2, 'Example', 'per_stay', 0)`,
+        here,
+      );
+      await client.query(
+        `INSERT INTO promo_codes (account_id, property_id, code, discount_type, discount_value)
+         VALUES ($1, $2, 'EXAMPLE', 'percent', 1)`,
+        here,
+      );
       await client.query('INSERT INTO activity_logs (account_id, action, subject_type) VALUES ($1, $2, $3)', [
         accountId,
         'example.added',

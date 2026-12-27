@@ -5,20 +5,30 @@ import { assertSafeDatabaseUser, canPassRowRules } from './pool.ts';
 import {
   accounts,
   activityLogs,
+  addons,
   authTokens,
   blocks,
   brandLogos,
+  dateOverrides,
   exchangeRates,
   guestTexts,
+  houseRules,
   messageLogs,
+  policies,
+  promoCodes,
   properties,
+  ratePlans,
+  seasonRates,
+  seasons,
   termsAcceptances,
   unitLinks,
   unitNights,
+  unitRatePlans,
   units,
   unitTypes,
   userSessions,
   users,
+  weekdayRules,
 } from './schema.ts';
 import { findAccountByHost, parseHost, withAccount } from './tenant.ts';
 import { createTestDatabase } from './testing.ts';
@@ -87,6 +97,61 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     add: (business) =>
       `INSERT INTO unit_nights (account_id, unit_id, night_date, kind) VALUES (${business}, 1, '2031-01-01', 'hold')`,
   },
+  policies: {
+    change: "name = 'changed'",
+    add: (business) =>
+      `INSERT INTO policies (account_id, property_id, code, name, preset, windows, deposit_percent, balance_due_days, description)
+       VALUES (${business}, 1, 'X', 'X', 'custom', '[]', 0, 0, 'x')`,
+  },
+  rate_plans: {
+    change: "name = 'changed'",
+    add: (business) =>
+      `INSERT INTO rate_plans (account_id, property_id, policy_id, code, name, derivation_type)
+       VALUES (${business}, 1, 1, 'XX', 'X', 'none')`,
+  },
+  unit_rate_plans: {
+    change: 'unit_id = unit_id',
+    add: (business) =>
+      `INSERT INTO unit_rate_plans (account_id, property_id, rate_plan_id, unit_id) VALUES (${business}, 1, 1, 99)`,
+  },
+  seasons: {
+    change: "name = 'changed'",
+    add: (business) =>
+      `INSERT INTO seasons (account_id, property_id, name, start_date, end_date)
+       VALUES (${business}, 1, 'X', '2031-01-01', '2031-01-02')`,
+  },
+  season_rates: {
+    change: 'min_nights = 1',
+    add: (business) =>
+      `INSERT INTO season_rates (account_id, property_id, season_id, unit_id, nightly_rate_idr) VALUES (${business}, 1, 1, 99, 0)`,
+  },
+  date_overrides: {
+    change: "note = 'changed'",
+    add: (business) =>
+      `INSERT INTO date_overrides (account_id, unit_id, night_date) VALUES (${business}, 1, '2031-01-01')`,
+  },
+  weekday_rules: {
+    change: 'arrival_allowed = false',
+    add: (business) =>
+      `INSERT INTO weekday_rules (account_id, unit_id, weekday, adjustment_type, adjustment_value, arrival_allowed)
+       VALUES (${business}, 1, 2, 'none', 0, true)`,
+  },
+  house_rules: {
+    change: "content = 'changed'",
+    add: (business) =>
+      `INSERT INTO house_rules (account_id, property_id, version, content) VALUES (${business}, 1, 9, 'x')`,
+  },
+  addons: {
+    change: "name = 'changed'",
+    add: (business) =>
+      `INSERT INTO addons (account_id, property_id, name, pricing_mode, price_idr) VALUES (${business}, 1, 'x', 'per_stay', 0)`,
+  },
+  promo_codes: {
+    change: 'is_active = false',
+    add: (business) =>
+      `INSERT INTO promo_codes (account_id, property_id, code, discount_type, discount_value)
+       VALUES (${business}, 1, 'XXX', 'percent', 1)`,
+  },
   user_sessions: {
     change: "user_agent = 'changed'",
     add: (business) =>
@@ -116,13 +181,19 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
 
 // Other rows point to these rows, so a test delete removes those in the same statement. The row rules show
 // only the own rows of them: a delete that reached a row of a different hotel would still fail.
-const ROOMS = ['unit_nights', 'blocks', 'unit_links'];
+const PLANS = ['unit_rate_plans', 'rate_plans'];
+const ROOMS = ['unit_nights', 'blocks', 'unit_links', 'unit_rate_plans', 'season_rates', 'date_overrides',
+  'weekday_rules'];
 const POINTED_AT: Record<string, string[]> = {
-  properties: ['guest_texts', 'units', 'unit_types', ...ROOMS],
+  properties: ['guest_texts', 'units', 'unit_types', 'rate_plans', 'policies', 'seasons', 'house_rules', 'addons',
+    'promo_codes', ...ROOMS],
   users: ['terms_acceptances'],
   unit_types: ['units', ...ROOMS],
   units: ROOMS,
   blocks: ['unit_nights'],
+  policies: PLANS,
+  rate_plans: ['unit_rate_plans'],
+  seasons: ['season_rates'],
 };
 const deleteFrom = (table: string) => {
   const first = (POINTED_AT[table] ?? []).map((other) => `gone_${other} AS (DELETE FROM ${other})`);
@@ -371,6 +442,16 @@ describe('separation of hotels', () => {
       unitLinks,
       blocks,
       unitNights,
+      policies,
+      ratePlans,
+      unitRatePlans,
+      seasons,
+      seasonRates,
+      dateOverrides,
+      weekdayRules,
+      houseRules,
+      addons,
+      promoCodes,
     ]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(
