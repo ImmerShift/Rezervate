@@ -87,6 +87,8 @@ export const en = {
     photoUnreadable: 'We cannot read this file. Use a JPG or PNG photo.',
     invite: 'Invite a person',
     name: 'Name',
+    jobTitle: 'Job title',
+    jobTitleHint: 'For example, Front office supervisor.',
     role: 'Role',
     hotels: 'Hotels',
     allHotels: 'All hotels',

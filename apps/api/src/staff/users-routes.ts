@@ -28,6 +28,7 @@ const inviteBody = z.object({
   name: z.string().trim().min(2).max(120),
   email: z.string().trim().toLowerCase().max(190).pipe(z.email()),
   role: z.enum(ROLES),
+  title: z.string().trim().max(80).optional(),
   hotel_ids: z.array(z.int().positive()).max(500).optional(),
   // Rooms come with build file 4. Until then no room can be named.
   room_ids: z.array(z.never()).optional(),
@@ -36,6 +37,7 @@ const userId = z.object({ id: z.coerce.number().int().positive() });
 const changeBody = z.object({
   name: inviteBody.shape.name.optional(),
   role: inviteBody.shape.role.optional(),
+  title: inviteBody.shape.title,
   hotel_ids: inviteBody.shape.hotel_ids,
   room_ids: inviteBody.shape.room_ids,
   is_active: z.boolean().optional(),
@@ -49,6 +51,7 @@ const listAnswer = z.object({
       id: z.number(),
       name: z.string(),
       email: z.string(),
+      title: z.string().nullable(),
       role: z.enum(ROLES),
       hotel_ids: z.array(z.number()).nullable(),
       is_active: z.boolean(),
@@ -133,6 +136,7 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
           accountId,
           name: body.name,
           email: body.email,
+          title: body.title || null,
           role: body.role,
           propertyScope: hotels.length ? hotels : null,
         })
@@ -190,6 +194,7 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
             id: user.id,
             name: user.name,
             email: user.email,
+            title: user.title,
             role: user.role,
             hotel_ids: user.propertyScope,
             is_active: user.isActive,
@@ -237,14 +242,15 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
       if (reset) changes.push('staff.second_factor_reset');
       const name = body.name !== user.name ? body.name : undefined;
       const newScope = scope !== undefined && String(scope) !== String(user.propertyScope) ? scope : undefined;
+      const title = body.title !== undefined && (body.title || null) !== user.title ? body.title || null : undefined;
       // A change of role, a switch off and a reset end each session of the person at once (26.5.3).
       const endSessions = changes.length > 0;
-      if (name !== undefined || newScope !== undefined) changes.push('staff.changed');
+      if (name !== undefined || newScope !== undefined || title !== undefined) changes.push('staff.changed');
       if (!changes.length) return { user, reset };
 
       await tx
         .update(users)
-        .set({ name, role, isActive: active, propertyScope: newScope, ...(reset ? NO_SECOND_CODE : {}) })
+        .set({ name, title, role, isActive: active, propertyScope: newScope, ...(reset ? NO_SECOND_CODE : {}) })
         .where(eq(users.id, user.id));
       if (endSessions) await tx.delete(userSessions).where(eq(userSessions.userId, user.id));
       if (!active) await endLinks(tx, user.email, time);

@@ -15,13 +15,14 @@ interface Props {
   words: ReturnType<typeof messages>;
   hotels: Hotel[];
   name?: string;
+  title?: string | null | undefined;
   role?: Role;
   /** Null means all hotels. */
   limit?: number[] | null;
   roleLocked?: boolean;
 }
 
-export function PersonFields({ words, hotels, name, role = 'reservations', limit = null, roleLocked }: Props) {
+export function PersonFields({ words, hotels, name, title, role = 'reservations', limit = null, roleLocked }: Props) {
   const text = words.accounts;
   const [picked, setPicked] = useState<Role>(role);
   const [all, setAll] = useState(limit === null);
@@ -30,6 +31,13 @@ export function PersonFields({ words, hotels, name, role = 'reservations', limit
   return (
     <>
       <TextField label={text.name} name="name" defaultValue={name} required minLength={2} maxLength={120} />
+      <TextField
+        label={text.jobTitle}
+        hint={text.jobTitleHint}
+        name="title"
+        defaultValue={title ?? ''}
+        maxLength={80}
+      />
       <SelectField
         label={text.role}
         name="role"
@@ -74,6 +82,11 @@ export function readPerson(form: FormData) {
   const ids = form.get('all_hotels') ? [] : form.getAll('hotel').map(Number);
   return {
     missingHotel: shown && !form.get('all_hotels') && ids.length === 0,
-    values: { name: form.get('name'), ...(role ? { role } : {}), ...(shown ? { hotel_ids: ids } : {}) },
+    values: {
+      name: form.get('name'),
+      title: form.get('title'),
+      ...(role ? { role } : {}),
+      ...(shown ? { hotel_ids: ids } : {}),
+    },
   };
 }

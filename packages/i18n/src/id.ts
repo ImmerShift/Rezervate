@@ -88,6 +88,8 @@ export const id: Translation = {
     photoUnreadable: 'File ini tidak bisa dibaca. Gunakan foto JPG atau PNG.',
     invite: 'Undang orang',
     name: 'Nama',
+    jobTitle: 'Jabatan',
+    jobTitleHint: 'Contoh: Supervisor front office.',
     role: 'Peran',
     hotels: 'Hotel',
     allHotels: 'Semua hotel',

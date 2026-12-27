@@ -98,6 +98,7 @@ export function PersonForm({ words, language, hotels, changed, person, onlyOwner
               words={words}
               hotels={hotels}
               name={person.name}
+              title={person.title}
               role={person.role}
               limit={person.hotel_ids}
               roleLocked={onlyOwner}

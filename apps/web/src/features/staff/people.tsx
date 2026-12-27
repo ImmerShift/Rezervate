@@ -15,6 +15,7 @@ export interface Person {
   id: number;
   name: string;
   email: string;
+  title: string | null;
   role: Role;
   hotel_ids: number[] | null;
   is_active: boolean;
@@ -119,6 +120,7 @@ export function People() {
                   <div className="min-w-0 grow">{name(person)}</div>
                   {status(person)}
                 </div>
+                {person.title && <p className="font-semibold">{person.title}</p>}
                 <p className="break-all text-muted">{person.email}</p>
                 <p>{words.roles[person.role]}</p>
                 <p className="text-small text-muted">
@@ -141,6 +143,7 @@ export function People() {
                       {picture(person)}
                       <div>
                         {name(person)}
+                        {person.title && <p>{person.title}</p>}
                         <p className="break-all text-muted">{person.email}</p>
                       </div>
                     </div>

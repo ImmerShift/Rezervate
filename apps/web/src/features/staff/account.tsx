@@ -29,7 +29,12 @@ export function Account() {
     const hotel = form.get('hotel');
     const saved = await profile.send(
       '/admin/me',
-      { name: form.get('name'), locale: form.get('locale'), ...(hotel ? { active_hotel_id: Number(hotel) } : {}) },
+      {
+        name: form.get('name'),
+        title: form.get('title'),
+        locale: form.get('locale'),
+        ...(hotel ? { active_hotel_id: Number(hotel) } : {}),
+      },
       'PATCH',
     );
     if (!saved) return;
@@ -83,6 +88,13 @@ export function Account() {
         <form onSubmit={saveProfile} className="flex flex-col gap-4">
           <p className="break-all text-muted">{user.email}</p>
           <TextField label={text.name} name="name" defaultValue={user.name} required minLength={2} maxLength={120} />
+          <TextField
+            label={text.jobTitle}
+            hint={text.jobTitleHint}
+            name="title"
+            defaultValue={user.title ?? ''}
+            maxLength={80}
+          />
           <SelectField label={text.language} name="locale" defaultValue={language}>
             <option value="en">{text.languages.en}</option>
             <option value="id">{text.languages.id}</option>

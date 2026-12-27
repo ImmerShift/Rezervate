@@ -13,6 +13,7 @@ export interface Staff {
   secondCode: string[];
   name: string;
   email: string;
+  title: string | null;
   role: Role;
   locale: string;
   propertyScope: number[] | null;
@@ -66,6 +67,7 @@ export function requireStaff(pool: Pool, action: Action, now: () => Date): preHa
       secondCode: [user.totpEnabledAt && 'app', user.email2faEnabledAt && 'email'].filter(Boolean) as string[],
       name: user.name,
       email: user.email,
+      title: user.title,
       role,
       locale: user.preferredLocale,
       propertyScope: user.propertyScope,

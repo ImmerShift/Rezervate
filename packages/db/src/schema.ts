@@ -45,6 +45,7 @@ export const users = pgTable('users', {
   accountId: bigint('account_id', { mode: 'number' }).notNull(),
   name: varchar('name', { length: 160 }).notNull(),
   email: varchar('email', { length: 190 }).notNull(),
+  title: varchar('title', { length: 80 }),
   passwordHash: text('password_hash'),
   role: varchar('role', { length: 24 }).notNull(),
   propertyScope: bigint('property_scope', { mode: 'number' }).array(),

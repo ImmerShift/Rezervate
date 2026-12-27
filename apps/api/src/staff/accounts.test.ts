@@ -384,4 +384,17 @@ describe('staff accounts', () => {
     }
     assert.equal((await me(wayan)).json().user.photo, null);
   });
+
+  test('a person writes their own job title, and an owner can change it', async () => {
+    const putu = await sessionOf('putu');
+    assert.equal((await request('PATCH', '/admin/me', putu, { title: '  Senior accountant ' })).statusCode, 200);
+    assert.equal((await me(putu)).json().user.title, 'Senior accountant');
+    assert.equal((await change('putu', { title: 'Finance lead' })).statusCode, 200);
+    const list = (await request('GET', '/admin/users', await sessionOf('boss'))).json().items;
+    assert.equal(list.find((item: { id: number }) => item.id === ids.putu).title, 'Finance lead');
+    // The title gives no right. An empty title removes it.
+    assert.equal((await request('GET', '/admin/users', putu)).statusCode, 403);
+    assert.equal((await request('PATCH', '/admin/me', putu, { title: '' })).statusCode, 200);
+    assert.equal((await me(putu)).json().user.title, null);
+  });
 });

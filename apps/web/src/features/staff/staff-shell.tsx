@@ -16,6 +16,7 @@ interface Me {
     id: number;
     name: string;
     email: string;
+    title: string | null;
     role: Role;
     locale: string;
     second_factor: string[];

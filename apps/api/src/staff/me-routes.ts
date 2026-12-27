@@ -43,6 +43,7 @@ const meAnswer = z.object({
     id: z.number(),
     name: z.string(),
     email: z.string(),
+    title: z.string().nullable(),
     role: z.string(),
     locale: z.string(),
     second_factor: z.array(z.string()),
@@ -58,6 +59,8 @@ const meAnswer = z.object({
 const changeBody = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   locale: z.enum(['en', 'id']).optional(),
+  // An empty title removes it.
+  title: z.string().trim().max(80).optional(),
   active_hotel_id: z.int().positive().optional(),
   current_password: z.string().max(200).optional(),
   // The password rule answers for the length, so the person gets 1 clear message.
@@ -93,6 +96,7 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
         id: staff.userId,
         name: staff.name,
         email: staff.email,
+        title: staff.title,
         role: staff.role,
         locale: staff.locale,
         second_factor: staff.secondCode,
@@ -154,8 +158,9 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
       }
       const name = body.name !== before.name ? body.name : undefined;
       const locale = body.locale !== before.preferredLocale ? body.locale : undefined;
-      if (name !== undefined || locale !== undefined) {
-        await tx.update(users).set({ name, preferredLocale: locale }).where(eq(users.id, staff.userId));
+      const title = body.title !== undefined && (body.title || null) !== before.title ? body.title || null : undefined;
+      if (name !== undefined || locale !== undefined || title !== undefined) {
+        await tx.update(users).set({ name, title, preferredLocale: locale }).where(eq(users.id, staff.userId));
         await record(tx, request, staff.userId, 'staff.changed');
       }
       if (passwordHash) {
