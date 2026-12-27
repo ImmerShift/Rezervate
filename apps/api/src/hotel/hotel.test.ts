@@ -77,7 +77,13 @@ describe('hotel setup', () => {
     redis.disconnect();
   });
 
-  function ask(role: Role | null, method: 'GET' | 'POST' | 'PATCH', url: string, body?: object, host = 'hotel-a') {
+  function ask(
+    role: Role | null,
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+    url: string,
+    body?: object,
+    host = 'hotel-a',
+  ) {
     return server.inject({
       method,
       url,
@@ -100,6 +106,9 @@ describe('hotel setup', () => {
     { method: 'POST', url: '/admin/hotels', may: ['owner'] },
     { method: 'POST', url: '/admin/setup/go-live', may: ['owner'] },
     { method: 'POST', url: '/admin/setup/close', may: ['owner'] },
+    { method: 'GET', url: '/admin/settings', may: ['owner'] },
+    { method: 'PATCH', url: '/admin/settings', may: ['owner'] },
+    { method: 'PUT', url: '/admin/exchange-rates/AUD', may: ['owner'] },
   ] as const;
 
   test('26.1.3 7.1.3 7.1.4 7.2.4 each request refuses each other role and a person with no sign in', async () => {
@@ -216,5 +225,51 @@ describe('hotel setup', () => {
     assert.equal(theirs.n, 1);
     assert.equal((await ask(null, 'GET', '/public/hotel?hotel=second-villa')).json().hotel.takes_bookings, false);
     assert.equal((await ask(null, 'GET', '/public/hotel?hotel=nothing')).statusCode, 404);
+  });
+
+  const money = async () => (await ask('owner', 'GET', '/admin/settings')).json();
+  const saveMoney = async (values: object) =>
+    ask('owner', 'PATCH', '/admin/settings', { version: (await money()).version, ...values });
+
+  test('7.3.1 7.3.5 7.3.6 T-156 a wrong value names its field, and saving the tax ends the tax step', async () => {
+    const step = async () =>
+      (await ask('owner', 'GET', '/admin/setup')).json().items.find((item: { key: string }) => item.key === 'tax').done;
+    assert.equal(await step(), false);
+    for (const [values, field] of [
+      [{ tax_percent: '31' }, 'tax_percent'],
+      [{ service_charge_percent: '-1' }, 'service_charge_percent'],
+      [{ rounding_step_idr: 2000 }, 'rounding_step_idr'],
+      [{ free_child_max_age: 12 }, 'free_child_max_age'],
+      [{ currencies: ['IDR'] }, 'currencies'],
+    ] as const) {
+      const answer = await saveMoney(values);
+      assert.equal(answer.statusCode, 400, field);
+      assert.deepEqual(answer.json().details.fields, [field]);
+    }
+    const saved = await saveMoney({ tax_percent: '10', service_charge_percent: '7.5', rounding_step_idr: 5000 });
+    assert.equal(saved.statusCode, 200);
+    const now = await money();
+    assert.equal(now.service_charge_percent, '7.50');
+    assert.equal(now.rounding_step_idr, 5000);
+    assert.equal(await step(), true);
+    const late = await ask('owner', 'PATCH', '/admin/settings', { version: 1, tax_percent: '5' });
+    assert.equal(late.json().code, 'VERSION_CONFLICT');
+  });
+
+  test('7.3.8 7.3.10 7.3.11 an old rate hides, and a fixed rate shows', async () => {
+    await sql(
+      `INSERT INTO exchange_rates (currency, idr_per_unit, fetched_at)
+       VALUES ('AUD', 10500, NOW() - INTERVAL '73 hours'), ('USD', 16000, NOW())`,
+    );
+    assert.equal((await saveMoney({ currencies: ['AUD', 'USD'] })).statusCode, 200);
+    const rateOf = async (currency: string) =>
+      (await money()).rates.find((rate: { currency: string }) => rate.currency === currency).rate;
+    assert.equal(await rateOf('AUD'), null);
+    assert.equal(await rateOf('USD'), 16000);
+    assert.equal((await ask('owner', 'PUT', '/admin/exchange-rates/AUD', { fixed_rate: 11000 })).statusCode, 200);
+    assert.equal(await rateOf('AUD'), 11000);
+    assert.equal((await ask('owner', 'PUT', '/admin/exchange-rates/AUD', { fixed_rate: null })).statusCode, 200);
+    assert.equal(await rateOf('AUD'), null);
+    assert.equal((await ask('owner', 'PUT', '/admin/exchange-rates/IDR', { fixed_rate: 1 })).statusCode, 400);
   });
 });

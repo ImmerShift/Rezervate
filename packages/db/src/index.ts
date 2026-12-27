@@ -7,6 +7,7 @@ export {
   accounts,
   activityLogs,
   authTokens,
+  exchangeRates,
   messageLogs,
   properties,
   userPhotos,

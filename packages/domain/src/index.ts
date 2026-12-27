@@ -13,6 +13,9 @@ export {
 export { CURRENCIES, type Currency, RATE_LIFE_MS, shownRate } from './currency.ts';
 export { normalizePhone } from './phone.ts';
 export {
+  GUEST_AGES,
+  type GuestAges,
+  guestAges,
   HOTEL_SWITCHES,
   type HotelSwitch,
   hotelSwitches,
@@ -22,5 +25,6 @@ export {
   type SetupStep,
   setupSteps,
   takesBookings,
+  wrongAges,
 } from './setup.ts';
 export { percentValue, type TaxRules, type Total, withTax } from './tax.ts';

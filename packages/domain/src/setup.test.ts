@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HOTEL_SWITCHES, hotelSwitches, type SetupFacts, setupSteps, takesBookings } from './setup.ts';
+import {
+  guestAges,
+  HOTEL_SWITCHES,
+  hotelSwitches,
+  type SetupFacts,
+  setupSteps,
+  takesBookings,
+  wrongAges,
+} from './setup.ts';
 
 const complete: SetupFacts = {
   hotel: {
@@ -48,4 +56,10 @@ test('7.2.10 a new hotel has each function off and 90 days for found items', () 
     true,
   );
   assert.equal(hotelSwitches({ tips_on: true }).tips_on, true);
+});
+
+test('7.3.6 a free child is younger than an adult, and an infant is within the free ages', () => {
+  assert.deepEqual(wrongAges(guestAges({})), []);
+  assert.deepEqual(wrongAges(guestAges({ free_child_max_age: 12 })), ['free_child_max_age']);
+  assert.deepEqual(wrongAges(guestAges({ free_child_max_age: 0 })), ['infant_below_age']);
 });

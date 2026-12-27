@@ -153,3 +153,9 @@ export const messageLogs = pgTable('message_logs', {
   errorMessage: text('error_message'),
   createdAt: time('created_at'),
 });
+
+export const exchangeRates = pgTable('exchange_rates', {
+  currency: char('currency', { length: 3 }).primaryKey(),
+  idrPerUnit: numeric('idr_per_unit', { precision: 20, scale: 8 }).notNull(),
+  fetchedAt: moment('fetched_at').notNull(),
+});

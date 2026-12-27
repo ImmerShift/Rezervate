@@ -73,3 +73,30 @@ export function hotelSwitches(settings: Record<string, unknown>) {
   const days = settings.lost_item_days;
   return { ...switches, lost_item_days: typeof days === 'number' ? days : LOST_ITEM_DAYS.initial };
 }
+
+/**
+ * Ages of a business that did not set its own. A child up to `free_child_max_age` does not count as a
+ * guest, so the value 4 means "younger than 5" (3.8.10, 7.3.6).
+ */
+export const GUEST_AGES = { free_child_max_age: 4, adult_from_age: 12, infant_below_age: 2 } as const;
+export type GuestAges = Record<keyof typeof GUEST_AGES, number>;
+
+export function guestAges(settings: Record<string, unknown>): GuestAges {
+  const age = (key: keyof typeof GUEST_AGES) => {
+    const value = settings[key];
+    return typeof value === 'number' ? value : GUEST_AGES[key];
+  };
+  return {
+    free_child_max_age: age('free_child_max_age'),
+    adult_from_age: age('adult_from_age'),
+    infant_below_age: age('infant_below_age'),
+  };
+}
+
+/** The names of the values that do not fit each other. */
+export function wrongAges(ages: GuestAges): (keyof GuestAges)[] {
+  const wrong: (keyof GuestAges)[] = [];
+  if (ages.free_child_max_age >= ages.adult_from_age) wrong.push('free_child_max_age');
+  if (ages.infant_below_age > ages.free_child_max_age + 1) wrong.push('infant_below_age');
+  return wrong;
+}
