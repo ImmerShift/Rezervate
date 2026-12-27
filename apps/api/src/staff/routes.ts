@@ -12,6 +12,7 @@ import { requireHotel } from '../hotel-scope.ts';
 import { emailRoutes } from './email-routes.ts';
 import { lockUnchanged, openSession } from './finish-sign-in.ts';
 import { meRoutes } from './me-routes.ts';
+import { ownerHelpRoutes } from './owner-help-routes.ts';
 import { passwordRoutes } from './password-routes.ts';
 import { photoRoutes } from './photo-routes.ts';
 import { secondCodeRoutes } from './second-code-routes.ts';
@@ -65,6 +66,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   secondCodeRoutes(server, { pool, redis, keys, send, hotel, now });
   passwordRoutes(server, { pool, redis, send, web, hotel, now });
   usersRoutes(server, { pool, redis, send, web, hotel, now });
+  ownerHelpRoutes(server, { pool, redis, send, web, hotel, now });
   meRoutes(server, { pool, redis, send, hotel, now });
   photoRoutes(server, { pool, hotel, now });
   emailRoutes(server, { pool, redis, send, hotel, now });

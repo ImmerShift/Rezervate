@@ -99,6 +99,17 @@ export const id: Translation = {
     phoneSaved: 'Nomor telepon tersimpan.',
     savePhone: 'Simpan nomor telepon',
     temporary: 'Kata sandi sementara',
+    helpOwnerTitle: 'Bantu pemilik',
+    helpOwnerIntro:
+      'Bantu pemilik yang tidak bisa masuk. Pastikan dulu pemilik yang memintanya. Pemilik menerima email setiap kali.',
+    sendResetLink: 'Kirim tautan kata sandi',
+    resetLinkSent: 'Kami mengirim tautan kata sandi ke {email}.',
+    resetOwnerCode: 'Hapus kode kedua',
+    resetOwnerCodeSure: 'Hapus kode kedua {name}? Perangkatnya akan keluar.',
+    ownerCodeReset: 'Kode kedua sudah dihapus. {name} membuatnya saat masuk berikutnya.',
+    ownerNoEmail: 'Pemilik ini tidak punya alamat email. Hubungi Rezervate: support@rezervate.com.',
+    noOwners: 'Belum ada pemilik yang bisa masuk.',
+    ownerHelpMore: 'Jika ini tidak membantu, tulis ke support@rezervate.com.',
     setTemporary: 'Buat kata sandi sementara',
     temporaryShown:
       'Berikan kata sandi ini kepada {name}. Hanya muncul sekarang. Mereka membuat sendiri saat masuk pertama.',
@@ -163,6 +174,7 @@ export const id: Translation = {
       accountant: 'Uang, pengembalian dana, dan laporan.',
       marketing: 'Voucher, data tamu, dan 2 laporan.',
       housekeeping: 'Daftar kebersihan, laporan kerusakan, dan barang temuan.',
+      it_support: 'Membantu pemilik yang tidak bisa masuk. Tanpa pemesanan, tamu atau uang.',
     },
   },
   email: {
@@ -174,6 +186,10 @@ export const id: Translation = {
     secondCodeOn: 'Kode masuk kedua diaktifkan pada {time}. Jika bukan Anda, segera beri tahu pemilik hotel.',
     passwordChanged: 'Kata sandi Anda diganti pada {time}. Jika bukan Anda, segera beri tahu pemilik hotel.',
     emailChanged: 'Alamat email akun Anda diubah pada {time}. Jika bukan Anda, segera beri tahu pemilik hotel.',
+    secondCodeResetByIt:
+      '{name} (Dukungan IT) menghapus kode masuk kedua Anda pada {time}. Anda membuatnya lagi saat masuk berikutnya. Jika Anda tidak memintanya, ganti kata sandi sekarang dan tulis ke support@rezervate.com.',
+    helpResetText:
+      '{name} (Dukungan IT) meminta kami mengirim tautan ini. Buka untuk membuat kata sandi baru:\n{link}\nTautan berlaku 60 menit. Jika Anda tidak meminta bantuan, jangan buka dan tulis ke support@rezervate.com.',
     confirmSubject: 'Konfirmasi alamat email Anda',
     confirmText: 'Kode Anda {code}. Berlaku 10 menit. Jika Anda tidak memintanya, abaikan saja.',
     resetSubject: 'Buat kata sandi baru',
@@ -190,6 +206,7 @@ export const id: Translation = {
     accountant: 'Akuntan',
     marketing: 'Pemasaran',
     housekeeping: 'Tata graha',
+    it_support: 'Dukungan IT',
   },
   menuGroups: {
     frontDesk: 'Front office',

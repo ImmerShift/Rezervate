@@ -1,12 +1,12 @@
 // Staff accounts, for the owner (26.2, 26.5): requests B70, B71, B72 and B81.
 
-import { randomInt } from 'node:crypto';
 import {
   accounts,
   hashPassword,
   type Pool,
   properties,
   type Transaction,
+  temporaryPassword,
   userSessions,
   users,
   withAccount,
@@ -105,13 +105,6 @@ type User = typeof users.$inferSelect;
  * email to set a new one with. Other people use "I forgot my password".
  */
 const mayGetPassword = (user: User) => user.isActive && (!user.passwordHash || !user.email || user.mustChangePassword);
-
-// No letters and digits that look the same, so a person can read it from a paper.
-const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
-const temporaryPassword = () => {
-  const part = () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
-  return `${part()}-${part()}-${part()}`;
-};
 
 export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, hotel, now }: Deps) {
   const owner = [hotel, requireStaff(pool, 'manageStaff', now)];

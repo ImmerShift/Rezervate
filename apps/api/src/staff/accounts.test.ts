@@ -501,4 +501,48 @@ describe('staff accounts', () => {
     answers(await request('POST', '/admin/me/email/confirm', cookie, { email: address, code }), 400, 'CODE_EXPIRED');
     assert.equal((await signIn(address, own)).statusCode, 200);
   });
+
+  test('IT support helps a locked out owner by email only, and sees nothing else', async () => {
+    const [{ id }] = await sql(
+      `INSERT INTO users (account_id, name, email, role, password_hash, email_2fa_enabled_at)
+       VALUES ($1, 'helper', $2, 'it_support', $3, NOW()) RETURNING id`,
+      [account, email('helper'), await hashPassword(PASSWORD)],
+    );
+    ids.helper = Number(id);
+    const it = await sessionOf('helper');
+    const path = `/admin/owners/${ids.boss}`;
+    await sql('UPDATE users SET email_2fa_enabled_at = NOW() WHERE id = $1', [ids.boss]);
+    const boss = await sessionOf('boss');
+
+    // No other data of the business, and no other account.
+    assert.equal((await request('GET', '/admin/users', it)).statusCode, 403);
+    assert.equal((await request('POST', `/admin/users/${ids.wayan}/temporary-password`, it, {})).statusCode, 403);
+    assert.equal((await request('POST', `/admin/owners/${ids.wayan}/reset-link`, it, {})).statusCode, 404);
+    assert.equal((await request('POST', `/admin/owners/${otherPerson}/reset-link`, it, {})).statusCode, 404);
+    assert.equal((await request('GET', '/admin/owners', boss)).statusCode, 403);
+    const list = (await request('GET', '/admin/owners', it)).json();
+    assert.ok(list.items.some((owner: { id: number }) => owner.id === ids.boss));
+
+    sent.length = 0;
+    const link = await request('POST', `${path}/reset-link`, it, {});
+    assert.equal(link.statusCode, 200);
+    // The link is only in the email of the owner, not in the answer.
+    assert.deepEqual(link.json(), { sent: true });
+    assert.equal(sent[0]?.to, email('boss'));
+    assert.match(sent[0]?.text ?? '', /helper \(IT support\)[\s\S]*set-password#/);
+    answers(await request('POST', `${path}/reset-link`, it, {}), 429, 'EMAIL_WAIT');
+
+    sent.length = 0;
+    assert.equal((await request('POST', `${path}/reset-second-code`, it, {})).statusCode, 200);
+    const [row] = await sql('SELECT email_2fa_enabled_at FROM users WHERE id = $1', [ids.boss]);
+    assert.equal(row.email_2fa_enabled_at, null);
+    assert.equal((await me(boss)).statusCode, 401);
+    assert.equal(sent[0]?.to, email('boss'));
+    assert.match(sent[0]?.text ?? '', /helper \(IT support\) removed/);
+
+    // An owner with no email gets no notice, so IT support cannot act. Rezervate helps that owner.
+    await sql(`UPDATE users SET email = NULL, phone = '+6281200000999' WHERE id = $1`, [ids.boss]);
+    answers(await request('POST', `${path}/reset-link`, it, {}), 409, 'STATE_NOT_ALLOWED');
+    await sql('UPDATE users SET email = $2, phone = NULL WHERE id = $1', [ids.boss, email('boss')]);
+  });
 });

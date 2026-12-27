@@ -6,6 +6,7 @@ import { messages, toLanguage } from '@rezervate/i18n';
 import { Avatar, Button, Empty, Failed, Loading, SidePanel, StatusLabel, Table } from '@rezervate/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { call } from './api.ts';
+import { OwnerHelp } from './owner-help.tsx';
 import type { Hotel } from './person-fields.tsx';
 import { InviteForm, PersonForm } from './person-forms.tsx';
 import { photoSrc } from './photo.tsx';
@@ -55,6 +56,7 @@ export function People() {
   }, [allowed, load]);
 
   const title = <h1 className="text-title font-bold">{words.menuItems.staff}</h1>;
+  if (can(user.role, 'helpOwner')) return <OwnerHelp words={words} language={language} />;
   if (!allowed) {
     return (
       <div className="flex flex-col gap-4">

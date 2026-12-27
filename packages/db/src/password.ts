@@ -1,5 +1,5 @@
 // Staff passwords (26.2.4, 26.2.5). The Argon2id values are from handover document 02, SEC-02.
-import { argon2, randomBytes, timingSafeEqual } from 'node:crypto';
+import { argon2, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 
@@ -14,6 +14,14 @@ const normal = (password: string) => password.normalize('NFKC');
 export function isWeakPassword(password: string): boolean {
   const length = [...normal(password)].length;
   return length < 12 || length > 200 || COMMON.has(normal(password).toLowerCase());
+}
+
+// No letters and digits that look the same, so a person can read it from a paper.
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+export function temporaryPassword(): string {
+  const part = () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
+  return `${part()}-${part()}-${part()}`;
 }
 
 const base64 = (value: Buffer) => value.toString('base64').replaceAll('=', '');

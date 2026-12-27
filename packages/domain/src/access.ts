@@ -1,7 +1,16 @@
 // Who may do what (26.1). Each action is 1 row of the table in build file 02.
 // access.test.ts compares them with that table. Add a row here when a request needs it.
 
-export const ROLES = ['owner', 'manager', 'reservations', 'accountant', 'marketing', 'housekeeping'] as const;
+// "it_support" is the IT person of the business. It helps a locked out owner, and sees no guests or money.
+export const ROLES = [
+  'owner',
+  'manager',
+  'reservations',
+  'accountant',
+  'marketing',
+  'housekeeping',
+  'it_support',
+] as const;
 /** "reservations" is the front desk role. */
 export type Role = (typeof ROLES)[number];
 
@@ -26,6 +35,7 @@ export const ACTIONS = {
   seeReports: OFFICE,
   seeSetup: MANAGERS,
   importData: OWNER,
+  helpOwner: ['it_support'],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Action = keyof typeof ACTIONS;
@@ -48,13 +58,15 @@ export interface Member {
  */
 export function canHelp(actor: Member, target: Member): boolean {
   if (actor.role === 'owner') return true;
-  if (actor.role !== 'manager' || helpsStaff(target.role)) return false;
+  // The IT person can reset the second code of an owner, so a manager does not reach that account.
+  if (actor.role !== 'manager' || helpsStaff(target.role) || target.role === 'it_support') return false;
   if (actor.hotels === null) return true;
   return target.hotels?.every((id) => actor.hotels?.includes(id)) ?? false;
 }
 
 /** These roles also enter a second code at sign in (26.3.3). */
-export const needsSecondCode = (role: Role): boolean => role === 'owner' || role === 'manager' || role === 'accountant';
+export const needsSecondCode = (role: Role): boolean =>
+  role === 'owner' || role === 'manager' || role === 'accountant' || role === 'it_support';
 
 /** The hotels that a user can see (26.1.4). Empty (null) means all. An empty list means none. */
 export const canSeeHotel = (scope: readonly number[] | null, hotelId: number): boolean =>

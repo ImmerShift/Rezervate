@@ -10,9 +10,11 @@ export async function changeEmail(
   deps: { pool: Pool; send: SendEmail },
   request: FastifyRequest,
   user: typeof users.$inferSelect,
-  change: 'secondCodeOn' | 'secondCodeReset' | 'passwordChanged' | 'emailChanged',
+  change: 'secondCodeOn' | 'secondCodeReset' | 'secondCodeResetByIt' | 'passwordChanged' | 'emailChanged',
   time: Date,
   timeZone = 'UTC',
+  /** The IT person who did the change. */
+  name = '',
 ): Promise<void> {
   // A person with a phone number only gets no email.
   if (!user.email) return;
@@ -22,6 +24,6 @@ export async function changeEmail(
   await sendStaffEmail(deps, user.accountId, 'M46', {
     to: user.email,
     subject: words.changeSubject,
-    text: fill(words[change], { time: when }),
+    text: fill(words[change], { time: when, name }),
   }).catch((error: Error) => request.log.error({ errorName: error.name }, 'email not sent'));
 }

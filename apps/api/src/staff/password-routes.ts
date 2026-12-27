@@ -36,39 +36,49 @@ interface Deps {
   now: () => Date;
 }
 
+/**
+ * Sends a link to set a new password to the address of an account. `helper` is the name of the IT person
+ * who asked for it. False when no email went out: no such account, or one went out less than 60 seconds ago.
+ */
+export async function sendResetLink(
+  { pool, redis, send, web, now }: Omit<Deps, 'hotel'>,
+  accountId: number,
+  email: string,
+  helper?: string,
+): Promise<boolean> {
+  const time = now();
+  const found = await withAccount(pool, accountId, async (tx) => {
+    const [user] = await tx
+      .select()
+      .from(users)
+      .where(and(eq(users.email, email), eq(users.isActive, true)));
+    // A person who did not set the first password yet needs a new invitation from the owner.
+    return user?.passwordHash ? user : null;
+  });
+  if (!found || !(await takeEmailTurn(redis, emailWait('password', accountId, email)))) return false;
+  const link = await withAccount(pool, accountId, (tx) =>
+    newLink(tx, { accountId, email, expiresAt: new Date(time.getTime() + RESET_LIFE_MS) }, web),
+  );
+  const words = messages(toLanguage(found.preferredLocale)).email;
+  await sendStaffEmail({ pool, send }, accountId, 'M12', {
+    to: email,
+    subject: words.resetSubject,
+    text: helper ? fill(words.helpResetText, { name: helper, link }) : fill(words.resetText, { link }),
+  });
+  return true;
+}
+
 export function passwordRoutes(server: FastifyInstance, { pool, redis, send, web, hotel, now }: Deps) {
   // Emails that go out after the answer. The server waits for them before it stops.
-  const pending = new Set<Promise<void>>();
+  const pending = new Set<Promise<unknown>>();
   server.addHook('onClose', async () => {
     await Promise.all(pending);
   });
 
-  async function sendLink(accountId: number, email: string) {
-    const time = now();
-    const found = await withAccount(pool, accountId, async (tx) => {
-      const [user] = await tx
-        .select()
-        .from(users)
-        .where(and(eq(users.email, email), eq(users.isActive, true)));
-      // A person who did not set the first password yet needs a new invitation from the owner.
-      return user?.passwordHash ? user : null;
-    });
-    if (!found || !(await takeEmailTurn(redis, emailWait('password', accountId, email)))) return;
-    const link = await withAccount(pool, accountId, (tx) =>
-      newLink(tx, { accountId, email, expiresAt: new Date(time.getTime() + RESET_LIFE_MS) }, web),
-    );
-    const words = messages(toLanguage(found.preferredLocale)).email;
-    await sendStaffEmail({ pool, send }, accountId, 'M12', {
-      to: email,
-      subject: words.resetSubject,
-      text: fill(words.resetText, { link }),
-    });
-  }
-
   server.post('/admin/auth/password-reset/request', { preHandler: hotel }, async (request, reply) => {
     const { email } = requestBody.parse(request.body);
     // The work runs after the answer, so a known and an unknown address take the same time (26.3.10).
-    const work: Promise<void> = sendLink(request.accountId as number, email)
+    const work: Promise<unknown> = sendResetLink({ pool, redis, send, web, now }, request.accountId as number, email)
       .catch((error: Error) => request.log.error({ errorName: error.name }, 'password email not sent'))
       .finally(() => pending.delete(work));
     pending.add(work);

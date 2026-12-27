@@ -98,6 +98,17 @@ export const en = {
     phoneSaved: 'Your phone number is saved.',
     savePhone: 'Save the phone number',
     temporary: 'Temporary password',
+    helpOwnerTitle: 'Help an owner',
+    helpOwnerIntro:
+      'Help an owner who cannot sign in. Make sure first that the owner asked you. The owner gets an email each time.',
+    sendResetLink: 'Send a password link',
+    resetLinkSent: 'We sent a password link to {email}.',
+    resetOwnerCode: 'Remove the second code',
+    resetOwnerCodeSure: 'Remove the second code of {name}? Their devices are signed out.',
+    ownerCodeReset: 'The second code is removed. {name} sets it up at the next sign in.',
+    ownerNoEmail: 'This owner has no email address. Ask Rezervate: support@rezervate.com.',
+    noOwners: 'No owner can sign in yet.',
+    ownerHelpMore: 'If this does not help, write to support@rezervate.com.',
     setTemporary: 'Set a temporary password',
     temporaryShown: 'Give this password to {name}. It shows only now. They choose their own at the first sign in.',
     copy: 'Copy',
@@ -161,6 +172,7 @@ export const en = {
       accountant: 'Money, refunds and reports.',
       marketing: 'Vouchers, guest records and 2 reports.',
       housekeeping: 'The cleaning list, fault reports and found items.',
+      it_support: 'Helps a locked out owner. No bookings, guests or money.',
     },
   },
   email: {
@@ -171,6 +183,10 @@ export const en = {
       'Your second sign in code was removed at {time}. You set it up again at your next sign in. If you did not expect this, tell your hotel owner now.',
     secondCodeOn: 'A second sign in code was turned on at {time}. If you did not do this, tell your hotel owner now.',
     passwordChanged: 'Your password was changed at {time}. If you did not do this, tell your hotel owner now.',
+    secondCodeResetByIt:
+      '{name} (IT support) removed your second sign in code at {time}. You set it up again at your next sign in. If you did not ask for this, change your password now and write to support@rezervate.com.',
+    helpResetText:
+      '{name} (IT support) asked us to send you this link. Open it to set a new password:\n{link}\nThe link works for 60 minutes. If you did not ask for help, do not open it and write to support@rezervate.com.',
     emailChanged:
       'The email address of your account was changed at {time}. If you did not do this, tell your hotel owner now.',
     confirmSubject: 'Confirm your email address',
@@ -189,6 +205,7 @@ export const en = {
     accountant: 'Accountant',
     marketing: 'Marketing',
     housekeeping: 'Housekeeping',
+    it_support: 'IT support',
   },
   menuGroups: {
     frontDesk: 'Front desk',

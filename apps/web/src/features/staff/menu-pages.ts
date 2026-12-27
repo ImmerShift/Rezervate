@@ -22,6 +22,6 @@ const PAGES: Record<MenuKey, { path: string; action: Action }> = {
 
 export const hrefFor = (key: MenuKey) => `/admin/${PAGES[key].path}`;
 export const mayOpen = (role: Role, key: MenuKey) =>
-  // A manager opens the staff page to help with photos and first passwords.
-  key === 'staff' ? helpsStaff(role) : can(role, PAGES[key].action);
+  // A manager opens the staff page to help with photos and first passwords, IT support to help an owner.
+  key === 'staff' ? helpsStaff(role) || can(role, 'helpOwner') : can(role, PAGES[key].action);
 export const pageAt = (path: string) => (Object.keys(PAGES) as MenuKey[]).find((key) => PAGES[key].path === path);
