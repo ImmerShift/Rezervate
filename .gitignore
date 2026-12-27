@@ -33,3 +33,4 @@ docs/diagrams/out/
 
 # Next.js writes this file again on each start.
 next-env.d.ts
+*.rdb

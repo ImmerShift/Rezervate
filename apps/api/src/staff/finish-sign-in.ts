@@ -35,12 +35,13 @@ export async function record(
   userId: number,
   action: string,
   subjectId = userId,
+  subjectType = 'user',
 ) {
   await tx.insert(activityLogs).values({
     accountId: request.accountId as number,
     actorUserId: userId,
     action,
-    subjectType: 'user',
+    subjectType,
     subjectId,
     ipAddress: addressOf(request),
   });

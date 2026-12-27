@@ -12,6 +12,7 @@
     "db:migrate": "node --env-file-if-exists=.env packages/db/src/migrate-cli.ts",
     "db:sample": "node --env-file-if-exists=.env packages/db/src/sample-cli.ts",
     "db:change-key": "node --env-file-if-exists=.env packages/db/src/change-key-cli.ts",
+    "db:create-hotel": "node --env-file-if-exists=.env packages/db/src/create-hotel-cli.ts",
     "db:recover-owner": "node --env-file-if-exists=.env packages/db/src/recover-owner-cli.ts",
     "dev": "turbo run dev",
     "build": "turbo run build",

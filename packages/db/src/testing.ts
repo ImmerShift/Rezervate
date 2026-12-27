@@ -57,6 +57,15 @@ export async function createTestDatabase() {
         owner.rows[0]?.id,
         accountId,
       ]);
+      await client.query(`INSERT INTO brand_logos (account_id, image) VALUES ($1, '\\x00')`, [accountId]);
+      await client.query(
+        `INSERT INTO guest_texts (account_id, property_id, kind, version, body) VALUES ($1, $2, 'terms', 1, '')`,
+        [accountId, hotel.rows[0]?.id],
+      );
+      await client.query(
+        "INSERT INTO terms_acceptances (account_id, version, accepted_by, body) VALUES ($1, $2, $3, 'x')",
+        [accountId, 'example', owner.rows[0]?.id],
+      );
       await client.query('INSERT INTO activity_logs (account_id, action, subject_type) VALUES ($1, $2, $3)', [
         accountId,
         'example.added',

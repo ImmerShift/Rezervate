@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { initials } from './avatar.tsx';
 import { type HotelLook, hotelLookVariables } from './theme.ts';
 
 interface GuestFrameProps {
@@ -13,13 +14,6 @@ interface GuestFrameProps {
   footer: ReactNode;
   children: ReactNode;
 }
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join('');
 
 /** Every guest page. It shows the hotel's brand and never the Rezervate name (3.1.2). */
 export function GuestFrame(props: GuestFrameProps) {

@@ -9,6 +9,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@rezervate/db": "workspace:*",
+    "@rezervate/domain": "workspace:*",
+    "@rezervate/integrations": "workspace:*",
     "@rezervate/shared": "workspace:*",
     "bullmq": "6.9.2",
     "ioredis": "6.2.0",

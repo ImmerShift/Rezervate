@@ -3,7 +3,7 @@
 // The frame of each signed in page. It asks the server who is signed in on each page change.
 import type { Role } from '@rezervate/domain';
 import { fill, messages, toLanguage } from '@rezervate/i18n';
-import { Avatar, Failed, Loading, StaffFrame } from '@rezervate/ui';
+import { Avatar, Failed, Loading, SelectField, StaffFrame } from '@rezervate/ui';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
@@ -28,6 +28,8 @@ interface Me {
   hotels: { id: number; name: string }[];
   active_hotel_id: number | null;
   open_alerts: number;
+  /** An owner who did not accept the data terms that apply now. */
+  terms_due: boolean;
 }
 
 /** `reload` asks the server again, after a change or when a request says that the session ended. */
@@ -42,6 +44,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
+  const [hotelFailed, setHotelFailed] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -74,6 +77,13 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const { id, role, name, photo } = me.user;
   const hotel = me.hotels.find(({ id }) => id === me.active_hotel_id);
   const current = pageAt(path.split('/')[2] ?? '');
+
+  /** 7.2.6 */
+  async function chooseHotel(hotelId: number) {
+    const answer = await call('/admin/me', { active_hotel_id: hotelId }, 'PATCH');
+    if (answer.status === 200 || answer.status === 401) await load();
+    else setHotelFailed(true);
+  }
 
   async function signOut() {
     setSignOutFailed(false);
@@ -118,6 +128,34 @@ export function StaffShell({ children }: { children: ReactNode }) {
             <p role="alert" className="mb-4 rounded-md bg-error-soft p-3 font-semibold text-error">
               {words.staff.signOutFailed}
             </p>
+          )}
+          {/* The setup page has a card for the terms, so it needs no second notice. */}
+          {me.terms_due && path !== '/admin/data-terms' && path !== '/admin/setup' && (
+            <div className="mb-4 flex flex-wrap items-center gap-x-3 rounded-lg border border-outline bg-info-soft px-4 py-2">
+              <p className="min-w-0 flex-1 font-semibold">{words.terms.due}</p>
+              <Link href="/admin/data-terms" className="flex min-h-11 items-center font-semibold text-link underline">
+                {words.terms.read}
+              </Link>
+            </div>
+          )}
+          {me.hotels.length > 1 && (
+            <div className="mb-4 max-w-xs">
+              <SelectField
+                label={words.settings.chooseHotel}
+                value={me.active_hotel_id ?? ''}
+                error={hotelFailed ? words.staff.fault : undefined}
+                onChange={(event) => {
+                  setHotelFailed(false);
+                  chooseHotel(Number(event.target.value));
+                }}
+              >
+                {me.hotels.map((other) => (
+                  <option key={other.id} value={other.id}>
+                    {other.name}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
           )}
           {children}
         </StaffFrame>

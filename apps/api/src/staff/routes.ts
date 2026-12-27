@@ -2,12 +2,18 @@
 import { randomBytes } from 'node:crypto';
 import { hashPassword, type Keys, type Pool, users, verifyPassword, withAccount } from '@rezervate/db';
 import { needsSecondCode, normalizePhone, type Role } from '@rezervate/domain';
-import type { SendEmail } from '@rezervate/integrations';
+import { pointsTo, type SendEmail, scanWebsite } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { profileRoutes } from '../hotel/profile-routes.ts';
+import { scanRoutes } from '../hotel/scan-routes.ts';
+import { settingsRoutes } from '../hotel/settings-routes.ts';
+import { setupRoutes } from '../hotel/setup-routes.ts';
+import { termsRoutes } from '../hotel/terms-routes.ts';
+import { textRoutes } from '../hotel/text-routes.ts';
 import { requireHotel } from '../hotel-scope.ts';
 import { emailRoutes } from './email-routes.ts';
 import { lockUnchanged, openSession } from './finish-sign-in.ts';
@@ -30,6 +36,9 @@ export interface StaffOptions {
   /** The address of the website. A link in an email takes its "https" and port from here. */
   webUrl: string;
   now?: () => Date;
+  /** A test gives its own, so it calls no website. */
+  scan?: typeof scanWebsite;
+  points?: typeof pointsTo;
 }
 
 const loginBody = z.object({
@@ -47,7 +56,7 @@ const loginAnswer = z.object({
 
 export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   server,
-  { pool, redis, baseDomain, keys, send, webUrl, now = () => new Date() },
+  { pool, redis, baseDomain, keys, send, webUrl, now = () => new Date(), scan = scanWebsite, points = pointsTo },
 ) => {
   // A wrong email checks this value, so it takes the same time as a wrong password (26.3.2).
   const noUser = await hashPassword(randomBytes(32).toString('base64'));
@@ -70,6 +79,12 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   meRoutes(server, { pool, redis, send, hotel, now });
   photoRoutes(server, { pool, hotel, now });
   emailRoutes(server, { pool, redis, send, hotel, now });
+  setupRoutes(server, { pool, web, hotel, now });
+  profileRoutes(server, { pool, hotel, now });
+  settingsRoutes(server, { pool, hotel, now, baseDomain, points });
+  scanRoutes(server, { pool, redis, hotel, now, scan });
+  textRoutes(server, { pool, hotel, now });
+  termsRoutes(server, { pool, hotel, now });
 
   // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.

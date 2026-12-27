@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ERROR_CODES } from '@rezervate/shared';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import * as z from 'zod';
+import { publicRoutes } from './hotel/public-routes.ts';
 import { type StaffOptions, staffRoutes } from './staff/routes.ts';
 
 const healthBody = z.object({ status: z.enum(['ok', 'down']), version: z.string() });
@@ -47,7 +48,10 @@ export function buildServer({
     return reply.code(status).send({ code: ERROR_CODES.validationFailed });
   });
 
-  if (staff) server.register(staffRoutes, staff);
+  if (staff) {
+    server.register(staffRoutes, staff);
+    server.register(async (guests) => publicRoutes(guests, staff));
+  }
 
   // W01 GET /health. Anyone can call it, so it does not say which part is down.
   server.get('/health', async (request, reply) => {

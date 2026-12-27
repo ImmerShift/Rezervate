@@ -5,7 +5,7 @@ export { Button, type ButtonKind, buttonClass } from './button.tsx';
 export { Card, Note } from './card.tsx';
 export { contrastRatio, isHexColor, MIN_CONTRAST, textOn } from './contrast.ts';
 export { Dialog, SidePanel } from './dialog.tsx';
-export { PasswordField, SelectField, TextField } from './field.tsx';
+export { PasswordField, SelectField, TextAreaField, TextField } from './field.tsx';
 export { GuestFrame } from './guest-frame.tsx';
 export { Icon } from './icon.tsx';
 export { type MenuGroupKey, type MenuKey, STAFF_MENU } from './menu.ts';

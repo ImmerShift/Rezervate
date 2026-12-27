@@ -3,9 +3,12 @@ import {
   bigint,
   boolean,
   char,
+  time as clock,
   customType,
   inet,
+  integer,
   jsonb,
+  numeric,
   pgTable,
   smallint,
   text,
@@ -24,6 +27,16 @@ export const accounts = pgTable('accounts', {
   customDomain: varchar('custom_domain', { length: 255 }),
   timezone: varchar('timezone', { length: 64 }).notNull().default('Asia/Makassar'),
   currency: char('currency', { length: 3 }).notNull().default('IDR'),
+  referencePrefix: varchar('reference_prefix', { length: 8 }).notNull().default('RZV'),
+  // Text from the database, for example "10.00". The money code reads it as hundredths of 1 percent.
+  taxPercent: numeric('tax_percent', { precision: 5, scale: 2 }).notNull().default('10.00'),
+  serviceChargePercent: numeric('service_charge_percent', { precision: 5, scale: 2 }).notNull().default('10.00'),
+  taxMode: varchar('tax_mode', { length: 16 }).notNull().default('added'),
+  taxCompoundsOnService: boolean('tax_compounds_on_service').notNull().default(true),
+  roundingStepIdr: integer('rounding_step_idr').notNull().default(1000),
+  roundingMode: varchar('rounding_mode', { length: 16 }).notNull().default('nearest'),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  rowVersion: integer('row_version').notNull().default(1),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: time('created_at'),
   updatedAt: time('updated_at'),
@@ -35,6 +48,21 @@ export const properties = pgTable('properties', {
   code: varchar('code', { length: 32 }).notNull(),
   name: varchar('name', { length: 160 }).notNull(),
   slug: varchar('slug', { length: 120 }).notNull(),
+  propertyType: varchar('property_type', { length: 24 }).notNull().default('villa'),
+  street: varchar('street', { length: 255 }),
+  kabupaten: varchar('kabupaten', { length: 120 }),
+  province: varchar('province', { length: 120 }).default('Bali'),
+  postalCode: varchar('postal_code', { length: 16 }),
+  countryCode: char('country_code', { length: 2 }).notNull().default('ID'),
+  latitude: numeric('latitude', { precision: 10, scale: 7 }),
+  longitude: numeric('longitude', { precision: 10, scale: 7 }),
+  whatsappE164: varchar('whatsapp_e164', { length: 24 }),
+  email: varchar('email', { length: 190 }),
+  checkInTime: clock('check_in_time').notNull().default('15:00'),
+  checkOutTime: clock('check_out_time').notNull().default('10:00'),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  onboardingCompletedAt: moment('onboarding_completed_at'),
+  rowVersion: integer('row_version').notNull().default(1),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: time('created_at'),
   updatedAt: time('updated_at'),
@@ -124,4 +152,34 @@ export const messageLogs = pgTable('message_logs', {
   providerMessageId: varchar('provider_message_id', { length: 160 }),
   errorMessage: text('error_message'),
   createdAt: time('created_at'),
+});
+
+export const exchangeRates = pgTable('exchange_rates', {
+  currency: char('currency', { length: 3 }).primaryKey(),
+  idrPerUnit: numeric('idr_per_unit', { precision: 20, scale: 8 }).notNull(),
+  fetchedAt: moment('fetched_at').notNull(),
+});
+
+export const brandLogos = pgTable('brand_logos', {
+  accountId: bigint('account_id', { mode: 'number' }).primaryKey(),
+  image: bytes('image').notNull(),
+  updatedAt: moment('updated_at').notNull().defaultNow(),
+});
+
+export const guestTexts = pgTable('guest_texts', {
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  propertyId: bigint('property_id', { mode: 'number' }).notNull(),
+  kind: varchar('kind', { length: 16 }).notNull(),
+  version: integer('version').notNull(),
+  body: varchar('body', { length: 20000 }).notNull(),
+  createdAt: moment('created_at').notNull().defaultNow(),
+});
+
+export const termsAcceptances = pgTable('terms_acceptances', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  version: varchar('version', { length: 24 }).notNull(),
+  acceptedBy: bigint('accepted_by', { mode: 'number' }).notNull(),
+  acceptedAt: moment('accepted_at').notNull().defaultNow(),
+  body: text('body').notNull(),
 });

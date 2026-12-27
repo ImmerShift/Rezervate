@@ -2,12 +2,27 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { getTableColumns, getTableName, sql } from 'drizzle-orm';
 import { assertSafeDatabaseUser, canPassRowRules } from './pool.ts';
-import { accounts, activityLogs, authTokens, messageLogs, properties, userSessions, users } from './schema.ts';
+import {
+  accounts,
+  activityLogs,
+  authTokens,
+  brandLogos,
+  exchangeRates,
+  guestTexts,
+  messageLogs,
+  properties,
+  termsAcceptances,
+  userSessions,
+  users,
+} from './schema.ts';
 import { findAccountByHost, parseHost, withAccount } from './tenant.ts';
 import { createTestDatabase } from './testing.ts';
 
 // Tables that hold no hotel data. Add a table here only with the reason.
-const NOT_HOTEL_DATA = new Map([['schema_migrations', 'the record of database changes']]);
+const NOT_HOTEL_DATA = new Map([
+  ['schema_migrations', 'the record of database changes'],
+  ['exchange_rates', 'public market rates, the same for each business'],
+]);
 
 // For each table with hotel data: a change with a fixed value, and a new row for a given business.
 // A new table needs an entry here, or the test fails (24.2.4).
@@ -24,6 +39,20 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     change: "name = 'changed'",
     add: (business) =>
       `INSERT INTO users (account_id, name, email, role) VALUES (${business}, 'X', 'x@example.test', 'owner')`,
+  },
+  brand_logos: {
+    change: 'updated_at = NOW()',
+    add: (business) => `INSERT INTO brand_logos (account_id, image) VALUES (${business}, '\\x00')`,
+  },
+  guest_texts: {
+    change: "body = 'changed'",
+    add: (business) =>
+      `INSERT INTO guest_texts (account_id, property_id, kind, version, body) VALUES (${business}, 1, 'terms', 9, 'x')`,
+  },
+  terms_acceptances: {
+    change: "version = 'changed'",
+    add: (business) =>
+      `INSERT INTO terms_acceptances (account_id, version, accepted_by, body) VALUES (${business}, 'x', 1000, 'x')`,
   },
   user_sessions: {
     change: "user_agent = 'changed'",
@@ -51,6 +80,12 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     add: (business) => `INSERT INTO activity_logs (account_id, action, subject_type) VALUES (${business}, 'x', 'x')`,
   },
 };
+
+// History rows point to these rows, so a test delete removes the history in the same statement. The row rules
+// of the history show only the own rows: a delete that reached a row of a different hotel would still fail.
+const POINTED_AT: Record<string, string> = { properties: 'guest_texts', users: 'terms_acceptances' };
+const deleteFrom = (table: string) =>
+  `${POINTED_AT[table] ? `WITH gone AS (DELETE FROM ${POINTED_AT[table]}) ` : ''}DELETE FROM ${table}`;
 
 const ownerColumn = (table: string) => (table === 'accounts' ? 'id' : 'account_id');
 
@@ -165,7 +200,7 @@ describe('separation of hotels', () => {
         // No WHERE and a fixed value: the database then uses only the rule for this kind of change.
         const changed = await changedRows(a.accountId, `UPDATE ${table} SET ${attack.change}`, who);
         assert.ok(changed <= mine, `${at}: change reached ${changed} rows`);
-        const deleted = await changedRows(a.accountId, `DELETE FROM ${table}`, who);
+        const deleted = await changedRows(a.accountId, deleteFrom(table), who);
         assert.ok(deleted <= mine, `${at}: delete reached ${deleted} rows`);
         // Hotel A tries to give its own rows to hotel B.
         const move = `UPDATE ${table} SET ${owner} = ${b.accountId}`;
@@ -182,7 +217,7 @@ describe('separation of hotels', () => {
         const at = `${table} as ${who}`;
         assert.equal((await as(null, `SELECT 1 FROM ${table}`, who)).rowCount, 0, `${at}: read`);
         assert.equal(await changedRows(null, `UPDATE ${table} SET ${attack.change}`, who), 0, `${at}: change`);
-        assert.equal(await changedRows(null, `DELETE FROM ${table}`, who), 0, `${at}: delete`);
+        assert.equal(await changedRows(null, deleteFrom(table), who), 0, `${at}: delete`);
         await assert.rejects(as(null, attack.add(a.accountId), who), { code: '42501' }, `${at}: add`);
       }
     }
@@ -266,8 +301,10 @@ describe('separation of hotels', () => {
       await client.query(`SELECT set_config('app.lookup_slug', 'hotel-a', true)`);
       assert.deepEqual((await client.query('SELECT slug FROM accounts')).rows, [{ slug: 'hotel-a' }]);
       assert.equal((await client.query('SELECT 1 FROM properties')).rowCount, 0);
+      // Without a chosen business, the row rules let no change through.
+      assert.equal((await client.query("UPDATE accounts SET name = 'x'")).rowCount, 0);
       // Last, because a refused statement ends the work of this transaction.
-      await assert.rejects(client.query("UPDATE accounts SET name = 'x'"), { code: '42501' });
+      await assert.rejects(client.query("UPDATE accounts SET slug = 'x'"), { code: '42501' });
     } finally {
       await client.query('ROLLBACK');
       client.release();
@@ -275,7 +312,19 @@ describe('separation of hotels', () => {
   });
 
   test('the table shapes in the code match the database', async () => {
-    for (const table of [accounts, properties, users, userSessions, activityLogs, authTokens, messageLogs]) {
+    for (const table of [
+      accounts,
+      properties,
+      users,
+      userSessions,
+      activityLogs,
+      authTokens,
+      messageLogs,
+      exchangeRates,
+      brandLogos,
+      guestTexts,
+      termsAcceptances,
+    ]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(
         'SELECT column_name AS name FROM information_schema.columns WHERE table_name = $1',

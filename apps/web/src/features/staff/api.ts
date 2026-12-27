@@ -17,6 +17,13 @@ export interface Answer {
     email_sent?: boolean;
     has_email?: boolean;
     temporary_password?: string;
+    /** The suggestion of a website scan. */
+    colors?: string[];
+    fonts?: string[];
+    font?: string | null;
+    logo?: string | null;
+    /** The fields or the setup steps that stop a change. */
+    details?: { fields?: string[] };
   };
 }
 

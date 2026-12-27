@@ -36,9 +36,11 @@ export async function newLink(
     tokenHash: hash,
     expiresAt,
   });
-  const [hotel] = await tx.select({ slug: accounts.slug, customDomain: accounts.customDomain }).from(accounts);
+  const [hotel] = await tx.select({ slug: accounts.slug }).from(accounts);
   const address = new URL('/admin/set-password', web.url);
-  address.hostname = hotel?.customDomain ?? `${hotel?.slug}.${web.baseDomain}`;
+  // Never the own web address of the business: its domain can end and get a new holder, who would then
+  // read the secret. shortcut: use it again when a job checks the DNS record each day.
+  address.hostname = `${hotel?.slug}.${web.baseDomain}`;
   address.hash = secret;
   return address.toString();
 }

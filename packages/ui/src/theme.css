@@ -4,6 +4,56 @@
  * with the values of the hotel. See theme.ts.
  */
 
+/* The 5 fonts that a hotel can choose (7.5.3). A browser loads only the font that a page uses. */
+@font-face {
+  font-family: "Inter";
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lora";
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("./fonts/lora-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("./fonts/source-sans-3-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Playfair Display";
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("./fonts/playfair-display-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/poppins-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/poppins-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/poppins-latin-700-normal.woff2") format("woff2");
+}
+
 @font-face {
   font-family: "Sora";
   font-style: normal;

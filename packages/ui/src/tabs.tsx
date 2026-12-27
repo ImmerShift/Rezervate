@@ -9,9 +9,9 @@ export interface Tab {
 }
 
 /** Left, right, Home and End move between the tabs. */
-export function Tabs({ label, tabs }: { label: string; tabs: readonly Tab[] }) {
+export function Tabs({ label, tabs, start }: { label: string; tabs: readonly Tab[]; start?: string | undefined }) {
   const id = useId();
-  const [selected, setSelected] = useState(tabs[0]?.key);
+  const [selected, setSelected] = useState(start ?? tabs[0]?.key);
   const current = tabs.find((tab) => tab.key === selected) ?? tabs[0];
 
   function move(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -31,7 +31,8 @@ export function Tabs({ label, tabs }: { label: string; tabs: readonly Tab[] }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div role="tablist" aria-label={label} className="flex overflow-x-auto border-b border-outline">
+      {/* The tabs go to a second line on a phone, so no tab hides past the edge. */}
+      <div role="tablist" aria-label={label} className="flex flex-wrap border-b border-outline">
         {tabs.map((tab, index) => {
           const on = tab.key === current?.key;
           return (
