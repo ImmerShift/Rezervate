@@ -90,6 +90,7 @@ function LookForm({ data, load }: { data: Look; load: () => Promise<void> }) {
     <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-4">
       <Card title={text.logoTitle}>
         {shown ? (
+          // biome-ignore lint/performance/noImgElement: a new file is a data address, which next/image cannot resize.
           <img src={shown} alt={text.logoTitle} className="max-h-24 max-w-full self-start object-contain" />
         ) : (
           <p className="text-muted">{text.logoNone}</p>
@@ -163,6 +164,7 @@ function LookForm({ data, load }: { data: Look; load: () => Promise<void> }) {
         >
           <div className="flex items-center gap-2 border-b border-outline bg-surface p-3">
             {shown ? (
+              // biome-ignore lint/performance/noImgElement: the same data address as above.
               <img src={shown} alt="" className="size-10 rounded-md object-contain" />
             ) : (
               <span
