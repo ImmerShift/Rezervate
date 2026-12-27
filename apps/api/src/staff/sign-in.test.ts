@@ -45,6 +45,7 @@ describe('staff sign in', () => {
         baseDomain: 'rezervate.test',
         keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
         send: async () => {},
+        webUrl: 'https://rezervate.test',
         now: () => clock,
       },
     });

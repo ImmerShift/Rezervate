@@ -14,6 +14,10 @@ Date: 2026-12-27. Asked by: Enos, "continue build", for Section B.
 - Passwords use Argon2id from Node.js. No library is necessary.
 - The limit of 5 tries counts each email address of a hotel. Redis holds the count.
 - A change from a different web address is refused.
+- A link from an email holds its secret after `#`, so the secret does not reach a server log. The address
+  of the link comes from the database, `BASE_DOMAIN` and `WEB_URL`. It never comes from the request.
+- A person with no password yet gets no password email. The owner sends the invitation again.
+- A new password removes the block of 5 wrong tries, so the person can sign in at once.
 - The second code has 15 minutes after the password. The cookie changes when the code is right.
 - A person with no second code sets 1 up after the password. So the password is the only protection
   until that moment. Invitations (B.4) close this: the person sets the password and the code together.

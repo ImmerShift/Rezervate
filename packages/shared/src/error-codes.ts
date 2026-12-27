@@ -12,4 +12,7 @@ export const ERROR_CODES = {
   codeWrong: 'CODE_WRONG',
   codeExpired: 'CODE_EXPIRED',
   stateNotAllowed: 'STATE_NOT_ALLOWED',
+  linkInvalid: 'LINK_INVALID',
+  passwordWeak: 'PASSWORD_WEAK',
+  emailInUse: 'EMAIL_IN_USE',
 } as const;

@@ -15,6 +15,8 @@ function settings() {
       APP_VERSION: z.string().default('dev'),
       // A hotel has the address <its name>.<this value>.
       BASE_DOMAIN: z.string().toLowerCase().default('localhost'),
+      // The address of the website, for the links in emails.
+      WEB_URL: z.url().default('http://localhost:3000'),
       ENCRYPTION_KEYS: z.string(),
       // A folder that receives each email as a file. For your own computer.
       MAIL_OUTBOX: z.string().optional(),
@@ -47,7 +49,7 @@ const server = buildServer({
   version: config.APP_VERSION,
   checks: [() => pingDatabase(pool), () => redis.ping()],
   logger: true,
-  staff: { pool, redis, baseDomain: config.BASE_DOMAIN, keys, send },
+  staff: { pool, redis, baseDomain: config.BASE_DOMAIN, keys, send, webUrl: config.WEB_URL },
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

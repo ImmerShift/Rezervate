@@ -2,9 +2,11 @@
 
 // Sign in with email and password (26.3.1), then the second code for the roles that need it.
 import { messages } from '@rezervate/i18n';
-import { Button, Card, PasswordField, TextField } from '@rezervate/ui';
+import { Button, PasswordField, TextField } from '@rezervate/ui';
+import Link from 'next/link';
 import { type FormEvent, useEffect, useState } from 'react';
 import { type Answer, call, type Method, safeNext } from './api.ts';
+import { AuthPage } from './auth-page.tsx';
 import { Problem } from './problem.tsx';
 import { SecondCode } from './second-code.tsx';
 
@@ -49,51 +51,47 @@ export function SignIn({ next }: { next?: string | undefined }) {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-navy p-4">
-      {/* The approved logo file is for a dark background. */}
-      {/* biome-ignore lint/performance/noImgElement: a small SVG needs no resize. */}
-      <img src="/brand/rezervate-horizontal.svg" alt="Rezervate" width={182} height={28} />
-      <div className="w-full max-w-sm">
-        <Card>
-          {second ? (
-            <SecondCode
-              {...second}
-              onDone={enter}
-              onBack={(answer) => {
-                setProblem(answer);
-                setSecond(null);
-              }}
+    <AuthPage>
+      {second ? (
+        <SecondCode
+          {...second}
+          onDone={enter}
+          onBack={(answer) => {
+            setProblem(answer);
+            setSecond(null);
+          }}
+        />
+      ) : (
+        <>
+          <h1 className="text-title font-bold">{words.signInTitle}</h1>
+          <form method="post" onSubmit={submit} className="flex flex-col gap-4">
+            <TextField
+              label={words.email}
+              name="email"
+              type="email"
+              autoComplete="username"
+              autoCapitalize="none"
+              required
             />
-          ) : (
-            <>
-              <h1 className="text-title font-bold">{words.signInTitle}</h1>
-              <form method="post" onSubmit={submit} className="flex flex-col gap-4">
-                <TextField
-                  label={words.email}
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  required
-                />
-                <PasswordField
-                  label={words.password}
-                  showText={words.show}
-                  hideText={words.hide}
-                  name="password"
-                  autoComplete="current-password"
-                  required
-                  maxLength={200}
-                />
-                {problem && <Problem answer={problem} />}
-                <Button type="submit" kind="main" busy={busy} busyText={words.signingIn} disabled={!ready}>
-                  {words.signIn}
-                </Button>
-              </form>
-            </>
-          )}
-        </Card>
-      </div>
-    </main>
+            <PasswordField
+              label={words.password}
+              showText={words.show}
+              hideText={words.hide}
+              name="password"
+              autoComplete="current-password"
+              required
+              maxLength={200}
+            />
+            {problem && <Problem answer={problem} />}
+            <Button type="submit" kind="main" busy={busy} busyText={words.signingIn} disabled={!ready}>
+              {words.signIn}
+            </Button>
+          </form>
+          <Link href="/admin/forgot-password" className="min-h-11 content-center text-center font-semibold text-link">
+            {words.forgot}
+          </Link>
+        </>
+      )}
+    </AuthPage>
   );
 }

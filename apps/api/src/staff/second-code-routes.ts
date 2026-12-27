@@ -22,10 +22,11 @@ import { and, desc, eq, isNull, lt, or } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { changeEmail } from './change-email.ts';
 import { openSession, record } from './finish-sign-in.ts';
 import { requireStepOne } from './require-staff.ts';
 import { sendStaffEmail } from './staff-email.ts';
-import { clearTries, takeTry } from './try-limit.ts';
+import { clearTries, emailWait, takeEmailTurn, takeTry } from './try-limit.ts';
 
 const CODE_LIFE_MS = 10 * 60 * 1000;
 const WRONG_TRIES = 5;
@@ -73,26 +74,16 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
       return tx.select({ timezone: accounts.timezone }).from(accounts);
     });
     if (turnOn) {
-      const words = messages(toLanguage(user.preferredLocale)).email;
-      const when = new Intl.DateTimeFormat(user.preferredLocale, {
-        dateStyle: 'long',
-        timeStyle: 'short',
-        timeZone: business?.timezone ?? 'UTC',
-      }).format(time);
       // The sign in is done. A message that fails is in the record, and does not undo it.
-      await sendStaffEmail({ pool, send }, user.accountId, 'M46', {
-        to: user.email,
-        subject: words.changeSubject,
-        text: fill(words.secondCodeOn, { time: when }),
-      }).catch((error: Error) => request.log.error({ errorName: error.name }, 'email not sent'));
+      await changeEmail({ pool, send }, request, user, 'secondCodeOn', time, business?.timezone);
     }
     return reply.send({ next: 'done' });
   }
 
   /** Makes a new email code and ends the older ones. At most 1 email goes out in 60 seconds (26.3.9). */
   async function sendCode(user: User) {
-    const wait = `codemail:${user.accountId}:${hashLinkSecret(user.email)}`;
-    if (!(await redis.set(wait, '1', 'EX', 60, 'NX'))) return;
+    const wait = emailWait(user.accountId, user.email);
+    if (!(await takeEmailTurn(redis, wait))) return;
     try {
       const value = String(randomInt(1_000_000)).padStart(6, '0');
       const time = now();

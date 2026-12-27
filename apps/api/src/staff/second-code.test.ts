@@ -46,6 +46,7 @@ describe('second code', () => {
         send: async (message) => {
           sent.push(message);
         },
+        webUrl: 'https://rezervate.test',
         now: () => clock,
       },
     });

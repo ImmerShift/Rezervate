@@ -13,13 +13,20 @@ import {
 
 type User = typeof users.$inferSelect;
 
-export async function record(tx: Transaction, request: FastifyRequest, userId: number, action: string) {
+/** `userId` did the action. `subjectId` is the account that changed. */
+export async function record(
+  tx: Transaction,
+  request: FastifyRequest,
+  userId: number,
+  action: string,
+  subjectId = userId,
+) {
   await tx.insert(activityLogs).values({
     accountId: request.accountId as number,
     actorUserId: userId,
     action,
     subjectType: 'user',
-    subjectId: userId,
+    subjectId,
     ipAddress: request.ip,
   });
 }

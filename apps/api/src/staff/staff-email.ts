@@ -1,11 +1,11 @@
-// Sends an email to a staff member and keeps the record of it (section 26.9, messages M11 and M46).
+// Sends an email to a staff member and keeps the record of it (messages M11, M12, M14 and M46 of section 26).
 import { messageLogs, type Pool, withAccount } from '@rezervate/db';
 import type { Email, SendEmail } from '@rezervate/integrations';
 
 export async function sendStaffEmail(
   { pool, send }: { pool: Pool; send: SendEmail },
   accountId: number,
-  template: 'M11' | 'M46',
+  template: 'M11' | 'M12' | 'M14' | 'M46',
   email: Email,
 ): Promise<void> {
   let failure: Error | undefined;

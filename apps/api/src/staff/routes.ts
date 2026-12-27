@@ -20,10 +20,12 @@ import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { requireHotel } from '../hotel-scope.ts';
 import { openSession } from './finish-sign-in.ts';
+import { passwordRoutes } from './password-routes.ts';
 import { requireStaff } from './require-staff.ts';
 import { secondCodeRoutes } from './second-code-routes.ts';
 import { endSession, readCookie, sessionCookie } from './sessions.ts';
 import { clearTries, takeTry } from './try-limit.ts';
+import { usersRoutes } from './users-routes.ts';
 
 export interface StaffOptions {
   pool: Pool;
@@ -32,6 +34,8 @@ export interface StaffOptions {
   /** For the secret of the code app. */
   keys: Keys;
   send: SendEmail;
+  /** The address of the website. A link in an email takes its "https" and port from here. */
+  webUrl: string;
   now?: () => Date;
 }
 
@@ -59,7 +63,7 @@ const meAnswer = z.object({
 
 export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   server,
-  { pool, redis, baseDomain, keys, send, now = () => new Date() },
+  { pool, redis, baseDomain, keys, send, webUrl, now = () => new Date() },
 ) => {
   // A wrong email checks this value, so it takes the same time as a wrong password (26.3.2).
   const noUser = await hashPassword(randomBytes(32).toString('base64'));
@@ -74,7 +78,10 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
     }
   });
 
+  const web = { url: webUrl, baseDomain };
   secondCodeRoutes(server, { pool, redis, keys, send, hotel, now });
+  passwordRoutes(server, { pool, redis, send, web, hotel, now });
+  usersRoutes(server, { pool, send, web, hotel, now });
 
   // shortcut: the limit counts each email, not each sender. 1 sender can try many emails, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.
