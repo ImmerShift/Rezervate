@@ -13,7 +13,7 @@ interface FieldParts {
 }
 
 const control = (error?: string) =>
-  `min-h-11 w-full rounded-md border bg-surface px-3 text-body text-ink placeholder:text-muted ${error ? 'border-error' : 'border-muted'}`;
+  `min-h-11 w-full rounded-md border bg-surface px-3 text-body text-ink pointer-coarse:text-large placeholder:text-muted ${error ? 'border-error' : 'border-muted'}`;
 
 function Frame({ id, label, hint, error, hideLabel, children }: FieldParts & { id: string; children: ReactNode }) {
   return (

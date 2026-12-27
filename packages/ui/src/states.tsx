@@ -33,8 +33,23 @@ function Box({ children }: { children: ReactNode }) {
   );
 }
 
+interface LoadingProps {
+  words: StateWords;
+  onRetry: () => void;
+}
+
 /** The wait sign in the place of the data (34.4.1), and "Try again" after 10 seconds (34.4.3). */
-export function Loading({ words, onRetry }: { words: StateWords; onRetry: () => void }) {
+export function Loading({ words, onRetry }: LoadingProps) {
+  const [attempt, setAttempt] = useState(0);
+  // A new key starts the 2 timers again, so "Try again" shows the wait sign, not the old message.
+  const retry = () => {
+    setAttempt(attempt + 1);
+    onRetry();
+  };
+  return <Wait key={attempt} words={words} onRetry={retry} />;
+}
+
+function Wait({ words, onRetry }: LoadingProps) {
   const phase = useWaitPhase();
   if (phase === 'no-answer') return <Failed message={words.noAnswer} words={words} onRetry={onRetry} />;
   return (

@@ -3,7 +3,7 @@
 import { type ReactNode, useState } from 'react';
 import { Layer } from './dialog.tsx';
 import { Icon } from './icon.tsx';
-import { type MenuGroupKey, type MenuKey, releaseOneMenu } from './menu.ts';
+import { type MenuGroupKey, type MenuKey, STAFF_MENU } from './menu.ts';
 
 export interface StaffFrameWords {
   skipToContent: string;
@@ -27,27 +27,30 @@ interface StaffFrameProps {
   children: ReactNode;
 }
 
-function MenuList({ words, current, alertCount, hrefFor }: Omit<StaffFrameProps, 'children'>) {
+type MenuListProps = Omit<StaffFrameProps, 'children'> & { onSelect?: () => void };
+
+function MenuList({ words, current, alertCount, hrefFor, onSelect }: MenuListProps) {
   return (
     <nav aria-label={words.menu} className="flex flex-col gap-3">
-      {releaseOneMenu().map((group) => (
+      {STAFF_MENU.map((group) => (
         <div key={group.key} className="flex flex-col gap-1">
           <p className="px-2 text-small font-semibold uppercase tracking-wider text-light-blue">
             {words.groups[group.key]}
           </p>
           <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => {
-              const on = item.key === current;
+              const on = item === current;
               return (
-                <li key={item.key}>
+                <li key={item}>
                   <a
-                    href={hrefFor(item.key)}
+                    href={hrefFor(item)}
+                    onClick={onSelect}
                     aria-current={on ? 'page' : undefined}
-                    className={`flex min-h-11 items-center gap-2 rounded-md px-2 text-body lg:min-h-10 ${on ? 'bg-lime font-semibold text-navy' : 'text-white hover:bg-primary'}`}
+                    className={`flex min-h-10 items-center gap-2 rounded-md px-2 text-body pointer-coarse:min-h-11 ${on ? 'bg-lime font-semibold text-navy' : 'text-white hover:bg-primary'}`}
                   >
-                    <Icon name={item.icon} className="size-4.5" />
-                    <span className="min-w-0 grow">{words.items[item.key]}</span>
-                    {item.key === 'alerts' && alertCount > 0 && (
+                    <Icon name={item} className="size-4.5" />
+                    <span className="min-w-0 grow">{words.items[item]}</span>
+                    {item === 'alerts' && alertCount > 0 && (
                       <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-light-blue px-1 text-small font-semibold tabular-nums text-navy">
                         <span aria-hidden="true">{alertCount}</span>
                         <span className="sr-only">{words.openAlerts(alertCount)}</span>
@@ -81,7 +84,7 @@ export function StaffFrame(props: StaffFrameProps) {
     <div className="flex min-h-dvh flex-col lg:flex-row">
       <a
         href="#content"
-        className="sr-only z-10 rounded-md bg-surface p-3 text-link focus:not-sr-only focus:absolute focus:left-2 focus:top-2"
+        className="sr-only z-20 rounded-md bg-surface text-link focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:p-3"
       >
         {words.skipToContent}
       </a>
@@ -128,7 +131,7 @@ export function StaffFrame(props: StaffFrameProps) {
         tone="navy"
         className="m-0 mr-auto h-dvh max-h-dvh w-72 max-w-[85vw]"
       >
-        <MenuList {...props} />
+        <MenuList {...props} onSelect={() => setOpen(false)} />
         <Foot logoSrc={logoSrc} userLine={userLine} />
       </Layer>
 

@@ -26,7 +26,7 @@ export function GuestFrame(props: GuestFrameProps) {
   const { look, hotelName, hotelPlace, logoSrc, skipToContent, headerAction, footer, children } = props;
   return (
     <div style={hotelLookVariables(look) as CSSProperties} className="flex min-h-dvh flex-col font-sans text-large">
-      <a href="#content" className="sr-only p-3 text-link focus:not-sr-only">
+      <a href="#content" className="sr-only text-link focus:not-sr-only focus:p-3">
         {skipToContent}
       </a>
       <header className="border-b border-outline bg-surface">

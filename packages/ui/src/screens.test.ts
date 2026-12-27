@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ICON_PATHS } from './icons/paths.ts';
-import { releaseOneMenu, STAFF_MENU } from './menu.ts';
+import { STAFF_MENU } from './menu.ts';
 import { waitPhase } from './wait.ts';
 
-test('the Release 1 menu holds no function of a later release (34.3.3)', () => {
-  const shown = releaseOneMenu().flatMap((group) => group.items.map((item) => item.key));
+test('the menu holds the functions of Release 1 only, each with an icon (34.3.3)', () => {
+  const shown = STAFF_MENU.flatMap((group) => group.items);
   assert.deepEqual(shown, [
     'alerts',
     'calendar',
@@ -23,13 +23,7 @@ test('the Release 1 menu holds no function of a later release (34.3.3)', () => {
     'settings',
     'staff',
   ]);
-  assert.ok(releaseOneMenu().every((group) => group.items.every((item) => item.icon in ICON_PATHS)));
-});
-
-test('the menu list still holds the 22 modules of the design and the alert list', () => {
-  const all = STAFF_MENU.flatMap((group) => group.items.map((item) => item.key));
-  assert.equal(all.length, 23);
-  assert.equal(new Set(all).size, all.length);
+  assert.ok(shown.every((item) => item in ICON_PATHS));
 });
 
 test('a wait sign shows after 0.3 seconds and "Try again" after 10 seconds (34.4.1, 34.4.3)', () => {

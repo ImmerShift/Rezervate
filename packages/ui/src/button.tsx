@@ -5,9 +5,9 @@ import type { IconName } from './icons/paths.ts';
 export type ButtonKind = 'main' | 'second' | 'danger';
 
 const KINDS: Record<ButtonKind, string> = {
-  main: 'bg-action text-on-action border-link hover:brightness-95',
-  second: 'bg-surface text-link border-outline hover:bg-info-soft',
-  danger: 'bg-error text-white border-error hover:brightness-95',
+  main: 'bg-action text-on-action border-link hover:brightness-95 active:brightness-90',
+  second: 'bg-surface text-link border-outline hover:bg-info-soft active:bg-info-soft',
+  danger: 'bg-error text-white border-error hover:brightness-95 active:brightness-90',
 };
 
 export const buttonClass = (kind: ButtonKind) =>

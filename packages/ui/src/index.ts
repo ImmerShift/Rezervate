@@ -6,7 +6,7 @@ export { Dialog, SidePanel } from './dialog.tsx';
 export { SelectField, TextField } from './field.tsx';
 export { GuestFrame } from './guest-frame.tsx';
 export { Icon } from './icon.tsx';
-export { type MenuGroupKey, type MenuKey, releaseOneMenu, STAFF_MENU } from './menu.ts';
+export { type MenuGroupKey, type MenuKey, STAFF_MENU } from './menu.ts';
 export { StaffFrame, type StaffFrameWords } from './staff-frame.tsx';
 export { Empty, Failed, Loading, type StateWords } from './states.tsx';
 export { StatusLabel, type StatusTone } from './status.tsx';

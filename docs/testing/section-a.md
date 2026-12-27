@@ -102,8 +102,10 @@ Run `pnpm dev` and open `http://localhost:3000/review`.
 1. On the computer, open each part: buttons, forms, table, pop-ups, loading and errors.
 2. Press "Save changes". Expect: the button shows "Saving" and you cannot press it again.
 3. Press "Show loading again" and wait 11 seconds. Expect: a wait sign, then a "Try again" button.
+   Press "Try again". Expect: the wait sign comes back.
 4. Open "Staff screen". Then make the window narrow, or use the phone view of the browser (F12) at 360 wide.
    Expect: a menu button opens the menu. The page does not scroll to the side.
+   Select a page in the menu. Expect: the menu closes.
 5. Open "Guest page" at 320 wide. Try each color. Expect: you can read all text, and nothing on the page says Rezervate.
    The browser tab still says Rezervate. Build file 19 changes it.
 6. Change the language to ID. Note each Indonesian word that sounds wrong.
