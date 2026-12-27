@@ -12,6 +12,10 @@ export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0
  */
 async function transactionOnOwnConnection<T>(pool: pg.Pool, work: (tx: Transaction) => Promise<T>): Promise<T> {
   const client = await pool.connect();
+  // The pool listens for errors only while a connection waits. Without this listener, a database restart
+  // during a request stops the whole program.
+  const lost = (error: Error) => console.error(`Database connection lost: ${error.message}`);
+  client.on('error', lost);
   let ended = false;
   let failed = true;
   // pg reads `this` inside query, so it is bound to the connection.
@@ -30,6 +34,7 @@ async function transactionOnOwnConnection<T>(pool: pg.Pool, work: (tx: Transacti
     ended = true;
     // After a failure the connection is closed, not used again.
     client.release(failed);
+    client.off('error', lost);
   }
 }
 

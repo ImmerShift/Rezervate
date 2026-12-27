@@ -83,16 +83,23 @@ export async function changeKey(
     }
 
     // Opens each value, also those with the current key: a wrong key under the right number must show.
-    const all = await client.query<{ id: string; account: string; value: string }>(
-      `SELECT id, ${account} AS account, ${field} AS value FROM ${name} WHERE ${field} IS NOT NULL`,
-    );
-    for (const row of all.rows) {
-      const number = keyNumberOf(row.value) ?? 0;
-      result.valuesByKey.set(number, (result.valuesByKey.get(number) ?? 0) + 1);
-      try {
-        openValue(keys, row.value, { table, column, accountId: Number(row.account), rowId: Number(row.id) }, () => {});
-      } catch {
-        result.unreadable += 1;
+    let seen = 0;
+    for (;;) {
+      const { rows } = await client.query<{ id: string; account: string; value: string }>(
+        `SELECT id, ${account} AS account, ${field} AS value FROM ${name}
+         WHERE ${field} IS NOT NULL AND id > $1 ORDER BY id LIMIT $2`,
+        [seen, batchSize],
+      );
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        seen = Number(row.id);
+        const number = keyNumberOf(row.value) ?? 0;
+        result.valuesByKey.set(number, (result.valuesByKey.get(number) ?? 0) + 1);
+        try {
+          openValue(keys, row.value, { table, column, accountId: Number(row.account), rowId: seen }, () => {});
+        } catch {
+          result.unreadable += 1;
+        }
       }
     }
   }

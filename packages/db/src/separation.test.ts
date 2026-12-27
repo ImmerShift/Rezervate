@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { getTableColumns, getTableName } from 'drizzle-orm';
+import { getTableColumns, getTableName, sql } from 'drizzle-orm';
 import { assertSafeDatabaseUser, canPassRowRules } from './pool.ts';
 import { accounts, properties } from './schema.ts';
 import { findAccountByHost, parseHost, withAccount } from './tenant.ts';
@@ -193,6 +193,18 @@ describe('separation of hotels', () => {
     );
     const hotels = await withAccount(database.pool, a.accountId, (tx) => tx.select().from(properties));
     assert.equal(hotels.length, 1);
+  });
+
+  test('a lost database connection fails that request only, and the program keeps running', async () => {
+    const request = withAccount(database.pool, a.accountId, async (tx) => {
+      // The database closes this connection while no query runs, as in a restart.
+      const { rows } = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+      await database.pool.query('SELECT pg_terminate_backend($1)', [rows[0]?.pid]);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await tx.execute(sql`select 1`);
+    });
+    await assert.rejects(request);
+    assert.equal(await withAccount(database.pool, a.accountId, async () => 'next'), 'next');
   });
 
   test('withAccount refuses a missing business number', () => {
