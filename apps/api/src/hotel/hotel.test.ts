@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import { createTestDatabase, readKeys, withAccount } from '@rezervate/db';
+import { ROLES, type Role } from '@rezervate/domain';
+import { readSettings, redisUrl } from '@rezervate/shared';
+import { Redis } from 'ioredis';
+import { buildServer } from '../server.ts';
+import { COOKIE, startSession } from '../staff/sessions.ts';
+
+describe('hotel setup', () => {
+  const redis = new Redis(readSettings({ REDIS_URL: redisUrl }).REDIS_URL, { maxRetriesPerRequest: 1 });
+  let database: Awaited<ReturnType<typeof createTestDatabase>>;
+  let server: ReturnType<typeof buildServer>;
+  let account = 0;
+  let other = 0;
+  let hotel = 0;
+  let otherHotel = 0;
+  const ids: Partial<Record<Role, number>> = {};
+  const cookies: Partial<Record<Role, string>> = {};
+
+  async function sql(statement: string, values: unknown[] = [], business = account) {
+    const client = await database.migrator.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_account_id', $1, true)`, [String(business)]);
+      const result = await client.query(statement, values);
+      await client.query('COMMIT');
+      return result.rows;
+    } finally {
+      client.release();
+    }
+  }
+
+  before(async () => {
+    database = await createTestDatabase();
+    ({ accountId: account, propertyId: hotel } = await database.addBusiness('hotel-a'));
+    ({ accountId: other, propertyId: otherHotel } = await database.addBusiness('hotel-b'));
+    for (const role of ROLES) {
+      const [row] = await sql(
+        `INSERT INTO users (account_id, name, email, role, password_hash, email_2fa_enabled_at)
+         VALUES ($1, $2, $3, $2, 'none', NOW()) RETURNING id`,
+        [account, role, `${role}@example.test`],
+      );
+      const userId = Number(row.id);
+      ids[role] = userId;
+      const value = await withAccount(database.pool, account, (tx) =>
+        startSession(tx, {
+          accountId: account,
+          userId,
+          passwordHash: 'none',
+          complete: true,
+          ipAddress: null,
+          userAgent: 'test',
+          now: new Date(),
+        }),
+      );
+      cookies[role] = `${COOKIE}=${value}`;
+    }
+    server = buildServer({
+      version: 'test',
+      checks: [],
+      staff: {
+        pool: database.pool,
+        redis,
+        baseDomain: 'rezervate.test',
+        webUrl: 'https://rezervate.test',
+        keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
+        send: async () => {},
+      },
+    });
+    await server.ready();
+  });
+  after(async () => {
+    await server.close();
+    await database.drop();
+    redis.disconnect();
+  });
+
+  function ask(role: Role | null, method: 'GET' | 'POST' | 'PATCH', url: string, body?: object, host = 'hotel-a') {
+    return server.inject({
+      method,
+      url,
+      headers: {
+        host: `${host}.rezervate.test`,
+        ...(role ? { cookie: cookies[role] } : {}),
+      },
+      ...(body ? { payload: body } : {}),
+    });
+  }
+
+  const version = async () => (await ask('owner', 'GET', '/admin/hotel')).json().hotel.version as number;
+  const patch = async (values: object) =>
+    ask('owner', 'PATCH', '/admin/hotel', { version: await version(), ...values });
+
+  const REQUESTS = [
+    { method: 'GET', url: '/admin/setup', may: ['owner', 'manager'] },
+    { method: 'GET', url: '/admin/hotel', may: ['owner', 'manager'] },
+    { method: 'PATCH', url: '/admin/hotel', may: ['owner'] },
+    { method: 'POST', url: '/admin/hotels', may: ['owner'] },
+    { method: 'POST', url: '/admin/setup/go-live', may: ['owner'] },
+    { method: 'POST', url: '/admin/setup/close', may: ['owner'] },
+  ] as const;
+
+  test('26.1.3 7.1.3 7.1.4 7.2.4 each request refuses each other role and a person with no sign in', async () => {
+    for (const { method, url, may } of REQUESTS) {
+      const at = `${method} ${url}`;
+      assert.equal((await ask(null, method, url, method === 'GET' ? undefined : {})).statusCode, 401, at);
+      for (const role of ROLES) {
+        const status = (await ask(role, method, url, method === 'GET' ? undefined : {})).statusCode;
+        if ((may as readonly Role[]).includes(role)) assert.ok(status !== 401 && status !== 403, `${at} ${role}`);
+        else assert.equal(status, 403, `${at} ${role}`);
+      }
+      // A session of this business does nothing at the address of a different business.
+      assert.equal((await ask('owner', method, url, method === 'GET' ? undefined : {}, 'hotel-b')).statusCode, 401, at);
+    }
+  });
+
+  test('7.1.2 7.1.5 7.5.14 a new hotel is closed, and the server names each open step', async () => {
+    const list = (await ask('owner', 'GET', '/admin/setup')).json();
+    assert.equal(list.items.length, 8);
+    assert.equal(list.ready, false);
+    assert.equal(list.live, false);
+    assert.equal(list.booking_url, 'https://hotel-a.rezervate.test/');
+
+    const early = await ask('owner', 'POST', '/admin/setup/go-live', { bookings_elsewhere_done: true });
+    assert.equal(early.json().code, 'SUPPORT_CONTACT_MISSING');
+    await patch({ whatsapp: '0812 0000 0000', email: 'Hello@Example.test', address_line: 'Jalan Contoh 1' });
+    const refused = await ask('owner', 'POST', '/admin/setup/go-live', { bookings_elsewhere_done: true });
+    assert.equal(refused.statusCode, 409);
+    assert.equal(refused.json().code, 'SETUP_INCOMPLETE');
+    assert.deepEqual(refused.json().details.fields, [
+      'tax',
+      'rooms',
+      'rates',
+      'cancel_rule',
+      'house_rules',
+      'payment_keys',
+      // The first owner of this business has no second code yet.
+      'second_factor',
+    ]);
+    // 34.3.2: without the tick nothing happens.
+    assert.equal((await ask('owner', 'POST', '/admin/setup/go-live', {})).statusCode, 400);
+  });
+
+  test('7.1.7 7.1.8 7.1.9 the owner closes online booking, and the guest sees the contact', async () => {
+    const guest = async () => (await ask(null, 'GET', '/public/hotel')).json().hotel;
+    assert.equal((await guest()).takes_bookings, false);
+    const close = () => ask('owner', 'POST', '/admin/setup/close', { property_id: hotel });
+    // A hotel that never opened cannot close.
+    assert.equal((await close()).json().code, 'STATE_NOT_ALLOWED');
+
+    await sql('UPDATE properties SET onboarding_completed_at = NOW()');
+    assert.equal((await guest()).takes_bookings, true);
+    assert.equal((await close()).statusCode, 200);
+    assert.equal((await close()).statusCode, 409);
+    const closed = await guest();
+    assert.equal(closed.takes_bookings, false);
+    assert.equal(closed.whatsapp, '+6281200000000');
+    assert.equal(closed.email, 'hello@example.test');
+    // A hotel of a different business cannot be closed.
+    const theirs = await ask('owner', 'POST', '/admin/setup/close', { property_id: otherHotel });
+    assert.equal(theirs.statusCode, 409);
+  });
+
+  test('7.2.3 7.2.7 a wrong value names its field and changes nothing', async () => {
+    const before = (await ask('owner', 'GET', '/admin/hotel')).json().hotel;
+    for (const [values, field] of [
+      [{ check_out_time: '16:00' }, 'check_out_time'],
+      [{ name: 'x' }, 'name'],
+      [{ email: 'no' }, 'email'],
+      [{ whatsapp: 'no' }, 'whatsapp'],
+      [{ latitude: 91 }, 'latitude'],
+      [{ lost_item_days: 29 }, 'lost_item_days'],
+    ] as const) {
+      const answer = await patch(values);
+      assert.equal(answer.statusCode, 400, field);
+      assert.deepEqual(answer.json().details.fields, [field]);
+    }
+    assert.deepEqual((await ask('owner', 'GET', '/admin/hotel')).json().hotel, before);
+  });
+
+  test('7.2.8 7.2.9 7.2.10 a change keeps the old and the new value, and a second save loses', async () => {
+    const start = (await ask('owner', 'GET', '/admin/hotel')).json().hotel;
+    assert.equal(start.tips_on, false);
+    assert.equal(start.lost_item_days, 90);
+    const old = start.version;
+    assert.equal((await ask('owner', 'PATCH', '/admin/hotel', { version: old, tips_on: true })).statusCode, 200);
+    const late = await ask('owner', 'PATCH', '/admin/hotel', { version: old, name: 'Late name' });
+    assert.equal(late.json().code, 'VERSION_CONFLICT');
+    const now = (await ask('manager', 'GET', '/admin/hotel')).json().hotel;
+    assert.equal(now.tips_on, true);
+    assert.equal(now.name, start.name);
+
+    const [record] = await sql(
+      `SELECT actor_user_id, metadata_redacted FROM activity_logs WHERE action = 'hotel.changed' ORDER BY id DESC`,
+    );
+    assert.equal(Number(record.actor_user_id), ids.owner);
+    assert.deepEqual(record.metadata_redacted, { tips_on: { old: false, new: true } });
+  });
+
+  test('7.2.5 7.2.6 a second hotel starts closed, and the person can choose it', async () => {
+    const add = { name: 'Second Villa', hotel_code: 'SV' };
+    const made = await ask('owner', 'POST', '/admin/hotels', add);
+    assert.equal(made.statusCode, 201);
+    assert.equal((await ask('owner', 'POST', '/admin/hotels', add)).json().code, 'CODE_IN_USE');
+
+    assert.equal((await ask('owner', 'PATCH', '/admin/me', { active_hotel_id: made.json().id })).statusCode, 200);
+    const list = (await ask('owner', 'GET', '/admin/setup')).json();
+    assert.equal(list.hotel.name, 'Second Villa');
+    assert.equal(list.live, false);
+    // The first hotel stays as it was.
+    const [first] = await sql('SELECT name FROM properties WHERE id = $1', [hotel]);
+    assert.notEqual(first.name, 'Second Villa');
+    const [theirs] = await sql('SELECT count(*)::int AS n FROM properties', [], other);
+    assert.equal(theirs.n, 1);
+    assert.equal((await ask(null, 'GET', '/public/hotel?hotel=second-villa')).json().hotel.takes_bookings, false);
+    assert.equal((await ask(null, 'GET', '/public/hotel?hotel=nothing')).statusCode, 404);
+  });
+});

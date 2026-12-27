@@ -20,4 +20,9 @@ export const ERROR_CODES = {
   // Staff accounts, not yet in section 26.10.
   passwordChangeRequired: 'PASSWORD_CHANGE_REQUIRED',
   passwordUnchanged: 'PASSWORD_UNCHANGED',
+  // Hotel setup (7.11, 24.11).
+  setupIncomplete: 'SETUP_INCOMPLETE',
+  versionConflict: 'VERSION_CONFLICT',
+  codeInUse: 'CODE_IN_USE',
+  supportContactMissing: 'SUPPORT_CONTACT_MISSING',
 } as const;
