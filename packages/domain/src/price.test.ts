@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  CANCEL_TEMPLATES,
   type Change,
   type NightInput,
   nightPrice,
   paymentParts,
   placeGuests,
   refundPercent,
+  refundStepsFault,
   stayTotal,
   voucherDiscount,
   voucherValid,
@@ -176,4 +178,12 @@ test('T-63 3.8.21 3.8.22 takes the refund percent from the saved steps', () => {
   assert.equal(on('2027-03-05'), 50);
   assert.equal(on('2027-03-06'), 0);
   assert.equal(refundPercent([], '2027-02-01', '2027-03-12'), 0);
+});
+
+test('T-140 6.6.5 6.6.6 6.6.8 refuses 2 steps for 1 day and a percent that rises', () => {
+  const step = (days_before: number, refund_percent: number) => ({ days_before, refund_percent });
+  assert.equal(refundStepsFault([step(7, 50), step(7, 40)]), 'duplicate');
+  assert.equal(refundStepsFault([step(3, 80), step(14, 100), step(7, 50)]), 'rises');
+  assert.equal(refundStepsFault([step(3, 50), step(14, 100), step(7, 50)]), null);
+  for (const template of Object.values(CANCEL_TEMPLATES)) assert.equal(refundStepsFault(template.windows), null);
 });

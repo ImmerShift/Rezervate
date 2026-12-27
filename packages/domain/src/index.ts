@@ -15,6 +15,7 @@ export { addDays, addYears, nightCount, nightsBetween, todayIn, weekdayOf } from
 export { GUEST_FONTS, type GuestFont, isLogoPng, LOGO_MAX_BYTES } from './look.ts';
 export { normalizePhone } from './phone.ts';
 export {
+  CANCEL_TEMPLATES,
   type Cart,
   type Change,
   coveringSeason,
@@ -29,6 +30,7 @@ export {
   type RefundStep,
   type RoomLimits,
   refundPercent,
+  refundStepsFault,
   type SeasonPrice,
   stayTotal,
   type VoucherLimits,

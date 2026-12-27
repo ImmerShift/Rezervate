@@ -19,6 +19,7 @@ import { textRoutes } from '../hotel/text-routes.ts';
 import { requireHotel } from '../hotel-scope.ts';
 import { closedDateRoutes } from '../rooms/closed-date-routes.ts';
 import { unitPhotoRoutes } from '../rooms/photo-routes.ts';
+import { planRoutes } from '../rooms/plan-routes.ts';
 import { priceRoutes } from '../rooms/price-routes.ts';
 import { roomRoutes } from '../rooms/room-routes.ts';
 import { emailRoutes } from './email-routes.ts';
@@ -108,6 +109,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   roomRoutes(server, { pool, hotel, now });
   priceRoutes(server, { pool, hotel, now });
   unitPhotoRoutes(server, { pool, hotel, now, files });
+  planRoutes(server, { pool, hotel, now });
   closedDateRoutes(server, { pool, hotel, now });
 
   // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try

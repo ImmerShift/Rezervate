@@ -228,3 +228,39 @@ export function refundPercent(steps: readonly RefundStep[], date: string, arriva
   const met = steps.filter((step) => step.days_before <= left).sort((a, b) => b.days_before - a.days_before)[0];
   return met?.refund_percent ?? 0;
 }
+
+/**
+ * Why the refund steps of a cancel rule cannot be saved, or null (6.6.5, 6.6.6). Each number of days is used
+ * 1 time, and the percent does not rise when the days become fewer.
+ */
+export function refundStepsFault(steps: readonly RefundStep[]): 'duplicate' | 'rises' | null {
+  const sorted = [...steps].sort((a, b) => b.days_before - a.days_before);
+  if (new Set(sorted.map((step) => step.days_before)).size !== sorted.length) return 'duplicate';
+  const rises = sorted.some((step, index) => step.refund_percent > (sorted[index - 1]?.refund_percent ?? 100));
+  return rises ? 'rises' : null;
+}
+
+/**
+ * The starting templates of a cancel rule (6.6.8). The requirements name them and give no values, so these
+ * are our proposal. The hotel changes each value in the form.
+ */
+export const CANCEL_TEMPLATES = {
+  flexible: { windows: [{ days_before: 14, refund_percent: 100 }], deposit: 30, balanceDays: 14 },
+  moderate: {
+    windows: [
+      { days_before: 14, refund_percent: 100 },
+      { days_before: 7, refund_percent: 50 },
+    ],
+    deposit: 30,
+    balanceDays: 14,
+  },
+  strict: {
+    windows: [
+      { days_before: 30, refund_percent: 100 },
+      { days_before: 14, refund_percent: 50 },
+    ],
+    deposit: 50,
+    balanceDays: 30,
+  },
+  non_refundable: { windows: [] as RefundStep[], deposit: 100, balanceDays: 0 },
+};
