@@ -2,11 +2,65 @@
   "gstack": {
     "repo": "https://github.com/garrytan/gstack",
     "commit": "aeb98471d3454a3a6399194d3ea2cbd5d045343c",
-    "skip": ["captain"]
+    "skip": [
+      "captain"
+    ],
+    "license": "MIT"
   },
   "alireza": {
     "repo": "https://github.com/alirezarezvani/claude-skills",
     "commit": "40b19f35dbeb989f87fae219f700cbc7af635a61",
-    "skip": []
+    "skip": [],
+    "prefix": "alireza-",
+    "license": "MIT"
+  },
+  "kostja": {
+    "repo": "https://github.com/kostja94/marketing-skills",
+    "commit": "70987bad4ebe9dce1f74858c1c64f3f8810f18e4",
+    "license": "MIT",
+    "skip": [],
+    "prefix": "kostja-"
+  },
+  "indranil": {
+    "repo": "https://github.com/indranilbanerjee/digital-marketing-pro",
+    "commit": "d86675397ea51ee4cfe6db07fe8306d84335bd3b",
+    "license": "MIT",
+    "skip": [],
+    "prefix": "indranil-"
+  },
+  "uiux": {
+    "repo": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+    "commit": "6ee57c6a2942d0ab868b022229f5a20c306e9f9a",
+    "license": "MIT",
+    "skip": [],
+    "dir": ".claude/skills"
+  },
+  "ponytail": {
+    "repo": "https://github.com/DietrichGebert/ponytail",
+    "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+    "license": "MIT",
+    "skip": [],
+    "dir": "skills",
+    "only": [
+      "ponytail-task-to-pr"
+    ],
+    "manualOnly": true
+  },
+  "science": {
+    "repo": "https://github.com/google-deepmind/science-skills",
+    "commit": "370f8f33e5bb27dffe8289ea9bdec436686613ce",
+    "license": "Apache 2.0",
+    "skip": [],
+    "dir": "skills",
+    "prefix": "science-"
+  },
+  "archify": {
+    "repo": "https://github.com/tt-a1i/archify",
+    "commit": "61a8366a3cb50b2c6c69a0b9570adce324bcce15",
+    "license": "Apache 2.0",
+    "skip": [],
+    "only": [
+      "archify"
+    ]
   }
 }
