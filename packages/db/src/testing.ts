@@ -120,10 +120,10 @@ export async function createTestDatabase() {
          VALUES ($1, $2, $3, $4, 0)`,
         [...here, season.rows[0]?.id, whole],
       );
-      await client.query(
-        "INSERT INTO date_overrides (account_id, unit_id, night_date) VALUES ($1, $2, '2030-01-01')",
-        [accountId, whole],
-      );
+      await client.query("INSERT INTO date_overrides (account_id, unit_id, night_date) VALUES ($1, $2, '2030-01-01')", [
+        accountId,
+        whole,
+      ]);
       await client.query(
         `INSERT INTO weekday_rules (account_id, unit_id, weekday, adjustment_type, adjustment_value, arrival_allowed)
          VALUES ($1, $2, 1, 'none', 0, true)`,

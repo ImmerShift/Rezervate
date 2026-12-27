@@ -17,7 +17,7 @@ interface Room {
  * after it see the same nights. The database also refuses a double use (see 0013).
  * shortcut: 1 lock for each hotel, lock only the linked rooms when 1 hotel takes many bookings each second.
  */
-const lockHotel = (tx: Transaction, propertyId: number) =>
+export const lockHotel = (tx: Transaction, propertyId: number) =>
   tx.select({ id: properties.id }).from(properties).where(eq(properties.id, propertyId)).for('no key update');
 
 /** The rooms inside this room, or the whole unit around it. */

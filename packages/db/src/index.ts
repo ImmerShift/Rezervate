@@ -1,7 +1,7 @@
 export { type Keys, openValue, readKeys, sealValue, UnreadableValueError } from './encryption.ts';
 export { createLinkSecret, hashLinkSecret, matchesLinkSecret } from './link-secret.ts';
 export { migrate } from './migrate.ts';
-export { firstNightInUse, openNights, setRoomsInside, takeNights } from './nights.ts';
+export { firstNightInUse, lockHotel, openNights, setRoomsInside, takeNights } from './nights.ts';
 export { hashPassword, isWeakPassword, temporaryPassword, verifyPassword } from './password.ts';
 export { assertSafeDatabaseUser, createPool, type Pool, pingDatabase } from './pool.ts';
 export {
@@ -19,8 +19,8 @@ export {
   policies,
   promoCodes,
   properties,
-  ratePlans,
   type RoomTexts,
+  ratePlans,
   seasonRates,
   seasons,
   termsAcceptances,

@@ -35,6 +35,8 @@ export const ERROR_CODES = {
   roomInUse: 'ROOM_IN_USE',
   uniqueTypeHasRoom: 'UNIQUE_TYPE_HAS_ROOM',
   roomTaken: 'ROOM_TAKEN',
+  seasonExists: 'SEASON_EXISTS',
+  voucherUsed: 'VOUCHER_USED',
   linkClash: 'LINK_CLASH',
   // The website scan, not yet in the SRS.
   siteUnreadable: 'SITE_UNREADABLE',

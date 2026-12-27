@@ -73,7 +73,12 @@ const room = { included: 2, most: 3 };
 
 test('T-58 3.8.10 3.8.11 places 1 adult in each room, then the others with the oldest child first', () => {
   const placed = placeGuests([room, room], 3, [3, 8, 12], 4);
-  assert.deepEqual(placed, { rooms: [{ guests: 3, extra: 1 }, { guests: 2, extra: 0 }] });
+  assert.deepEqual(placed, {
+    rooms: [
+      { guests: 3, extra: 1 },
+      { guests: 2, extra: 0 },
+    ],
+  });
 });
 
 test('T-59 3.8.12 3.8.13 names too few adults and too many guests', () => {

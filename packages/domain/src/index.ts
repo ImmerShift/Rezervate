@@ -11,12 +11,13 @@ export {
   type Role,
 } from './access.ts';
 export { CURRENCIES, type Currency, RATE_LIFE_MS, shownRate } from './currency.ts';
-export { addDays, nightCount, nightsBetween, todayIn, weekdayOf } from './dates.ts';
+export { addDays, addYears, nightCount, nightsBetween, todayIn, weekdayOf } from './dates.ts';
 export { GUEST_FONTS, type GuestFont, isLogoPng, LOGO_MAX_BYTES } from './look.ts';
 export { normalizePhone } from './phone.ts';
 export {
   type Cart,
   type Change,
+  coveringSeason,
   type Discount,
   type Extra,
   type NightInput,

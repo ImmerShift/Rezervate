@@ -13,6 +13,14 @@ export const addDays = (date: string, days: number): string =>
 export const nightCount = (from: string, to: string): number =>
   (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS;
 
+/** The same day and month, years later. 29 February becomes 28 February (6.4.12). */
+export function addYears(date: string, years: number): string {
+  const moved = `${Number(date.slice(0, 4)) + years}${date.slice(4)}`;
+  return moved.endsWith('-02-29') && addDays(`${moved.slice(0, 4)}-02-28`, 1).endsWith('-03-01')
+    ? `${moved.slice(0, 4)}-02-28`
+    : moved;
+}
+
 /** 1 is Monday and 7 is Sunday. */
 export const weekdayOf = (date: string): number => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
 

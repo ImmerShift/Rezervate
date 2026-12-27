@@ -37,6 +37,15 @@ export interface NightInput {
 
 export type PriceSource = 'date' | 'season' | 'base';
 
+/** The season of a night: the highest priority, then the one made last (6.4.10, 6.4.11). */
+export const coveringSeason = <T extends Pick<SeasonPrice, 'id' | 'priority' | 'start' | 'end'>>(
+  seasons: readonly T[],
+  date: string,
+): T | undefined =>
+  seasons
+    .filter((season) => season.start <= date && date <= season.end)
+    .sort((a, b) => b.priority - a.priority || b.id - a.id)[0];
+
 /** `amount` in ten-thousandths of a rupiah, so 2 percent changes lose nothing before the rounding. */
 const changed = (amount: bigint, unit: bigint, change: Change): bigint => {
   if (change.type === 'percent') return amount * BigInt(100 + change.value);
@@ -46,9 +55,7 @@ const changed = (amount: bigint, unit: bigint, change: Change): bigint => {
 /** The base price of one night: date price, season with the highest priority, room (3.8.4). */
 function baseOf({ date, base, datePrice, seasons }: NightInput) {
   if (datePrice !== null) return { price: datePrice, source: 'date' as const, season: null };
-  const covering = seasons
-    .filter((season) => season.start <= date && date <= season.end)
-    .sort((a, b) => b.priority - a.priority || b.id - a.id)[0];
+  const covering = coveringSeason(seasons, date);
   if (covering?.price) return { price: covering.price, source: 'season' as const, season: covering.name };
   return { price: base, source: 'base' as const, season: null };
 }

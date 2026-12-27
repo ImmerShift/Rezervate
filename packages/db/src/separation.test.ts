@@ -182,11 +182,28 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
 // Other rows point to these rows, so a test delete removes those in the same statement. The row rules show
 // only the own rows of them: a delete that reached a row of a different hotel would still fail.
 const PLANS = ['unit_rate_plans', 'rate_plans'];
-const ROOMS = ['unit_nights', 'blocks', 'unit_links', 'unit_rate_plans', 'season_rates', 'date_overrides',
-  'weekday_rules'];
+const ROOMS = [
+  'unit_nights',
+  'blocks',
+  'unit_links',
+  'unit_rate_plans',
+  'season_rates',
+  'date_overrides',
+  'weekday_rules',
+];
 const POINTED_AT: Record<string, string[]> = {
-  properties: ['guest_texts', 'units', 'unit_types', 'rate_plans', 'policies', 'seasons', 'house_rules', 'addons',
-    'promo_codes', ...ROOMS],
+  properties: [
+    'guest_texts',
+    'units',
+    'unit_types',
+    'rate_plans',
+    'policies',
+    'seasons',
+    'house_rules',
+    'addons',
+    'promo_codes',
+    ...ROOMS,
+  ],
   users: ['terms_acceptances'],
   unit_types: ['units', ...ROOMS],
   units: ROOMS,

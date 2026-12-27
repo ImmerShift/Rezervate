@@ -38,7 +38,18 @@ export async function namedHotel(tx: Transaction, staff: Staff, propertyId: numb
   return (await hotelsOf(tx, staff)).find(({ id }) => id === propertyId);
 }
 
-type Subject = 'account' | 'property' | 'room_type' | 'room' | 'closed_dates';
+type Subject =
+  | 'account'
+  | 'property'
+  | 'room_type'
+  | 'room'
+  | 'closed_dates'
+  | 'season'
+  | 'cancel_rule'
+  | 'rate_plan'
+  | 'house_rules'
+  | 'extra'
+  | 'voucher';
 
 /**
  * Keeps who changed which value, when, from what and to what (7.2.8). It writes only the values that
