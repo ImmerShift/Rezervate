@@ -11,9 +11,30 @@ export {
   type Role,
 } from './access.ts';
 export { CURRENCIES, type Currency, RATE_LIFE_MS, shownRate } from './currency.ts';
-export { addDays, nightCount, nightsBetween, todayIn } from './dates.ts';
+export { addDays, nightCount, nightsBetween, todayIn, weekdayOf } from './dates.ts';
 export { GUEST_FONTS, type GuestFont, isLogoPng, LOGO_MAX_BYTES } from './look.ts';
 export { normalizePhone } from './phone.ts';
+export {
+  type Cart,
+  type Change,
+  type Discount,
+  type Extra,
+  type NightInput,
+  nightPrice,
+  type PaymentPart,
+  type PriceSource,
+  paymentParts,
+  placeGuests,
+  type RefundStep,
+  type RoomLimits,
+  refundPercent,
+  type SeasonPrice,
+  stayTotal,
+  type VoucherLimits,
+  voucherDiscount,
+  voucherValid,
+} from './price.ts';
+export { type SaleInput, saleFault } from './sale.ts';
 export {
   GUEST_AGES,
   type GuestAges,

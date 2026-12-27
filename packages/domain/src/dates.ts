@@ -13,5 +13,8 @@ export const addDays = (date: string, days: number): string =>
 export const nightCount = (from: string, to: string): number =>
   (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS;
 
+/** 1 is Monday and 7 is Sunday. */
+export const weekdayOf = (date: string): number => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+
 export const nightsBetween = (from: string, to: string): string[] =>
   Array.from({ length: Math.max(0, nightCount(from, to)) }, (_, index) => addDays(from, index));
