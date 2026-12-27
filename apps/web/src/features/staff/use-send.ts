@@ -18,7 +18,7 @@ export function useSend() {
     setDone('');
     const answer = await call(path, body, method);
     setBusy(false);
-    if (answer.status === 200) return answer;
+    if (answer.status === 200 || answer.status === 201) return answer;
     if (answer.body.code === 'UNAUTHENTICATED') await reload();
     else setProblem(answer);
     return null;

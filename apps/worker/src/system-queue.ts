@@ -2,7 +2,11 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 
 /** Jobs of the system itself. Each job must be safe to run two times. */
-export function startSystemQueue(redisUrl: string, prefix = 'rezervate') {
+export function startSystemQueue(
+  redisUrl: string,
+  prefix = 'rezervate',
+  jobs: Record<string, () => Promise<unknown>> = {},
+) {
   // BullMQ requires maxRetriesPerRequest: null for a worker.
   const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
   connection.on('error', (error) => console.error(`Redis connection lost: ${error.message}`));
@@ -21,7 +25,9 @@ export function startSystemQueue(redisUrl: string, prefix = 'rezervate') {
     'system',
     async (job) => {
       if (job.name === 'ping') return 'pong';
-      throw new Error(`Unknown job: ${job.name}`);
+      const run = jobs[job.name];
+      if (!run) throw new Error(`Unknown job: ${job.name}`);
+      await run();
     },
     { connection, prefix },
   );

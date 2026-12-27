@@ -87,6 +87,15 @@ importers:
 
   apps/worker:
     dependencies:
+      '@rezervate/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@rezervate/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@rezervate/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@rezervate/shared':
         specifier: workspace:*
         version: link:../../packages/shared

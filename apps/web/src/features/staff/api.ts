@@ -17,6 +17,8 @@ export interface Answer {
     email_sent?: boolean;
     has_email?: boolean;
     temporary_password?: string;
+    /** The fields or the setup steps that stop a change. */
+    details?: { fields?: string[] };
   };
 }
 

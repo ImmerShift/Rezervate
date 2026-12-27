@@ -7,7 +7,10 @@ import { findAccountByHost, parseHost, withAccount } from './tenant.ts';
 import { createTestDatabase } from './testing.ts';
 
 // Tables that hold no hotel data. Add a table here only with the reason.
-const NOT_HOTEL_DATA = new Map([['schema_migrations', 'the record of database changes']]);
+const NOT_HOTEL_DATA = new Map([
+  ['schema_migrations', 'the record of database changes'],
+  ['exchange_rates', 'public market rates, the same for each business'],
+]);
 
 // For each table with hotel data: a change with a fixed value, and a new row for a given business.
 // A new table needs an entry here, or the test fails (24.2.4).

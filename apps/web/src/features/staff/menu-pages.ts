@@ -16,7 +16,8 @@ const PAGES: Record<MenuKey, { path: string; action: Action }> = {
   reports: { path: 'reports', action: 'seeReports' },
   setup: { path: 'setup', action: 'seeSetup' },
   import: { path: 'import', action: 'importData' },
-  settings: { path: 'settings', action: 'manageStaff' },
+  // A manager reads the hotel profile there (7.2.4). Only an owner changes it.
+  settings: { path: 'settings', action: 'seeSetup' },
   staff: { path: 'staff', action: 'manageStaff' },
 };
 

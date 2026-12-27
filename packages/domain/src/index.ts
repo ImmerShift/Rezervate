@@ -10,6 +10,7 @@ export {
   ROLES,
   type Role,
 } from './access.ts';
+export { CURRENCIES, type Currency, RATE_LIFE_MS, shownRate } from './currency.ts';
 export { normalizePhone } from './phone.ts';
 export {
   HOTEL_SWITCHES,

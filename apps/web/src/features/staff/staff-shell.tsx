@@ -3,7 +3,7 @@
 // The frame of each signed in page. It asks the server who is signed in on each page change.
 import type { Role } from '@rezervate/domain';
 import { fill, messages, toLanguage } from '@rezervate/i18n';
-import { Avatar, Failed, Loading, StaffFrame } from '@rezervate/ui';
+import { Avatar, Failed, Loading, SelectField, StaffFrame } from '@rezervate/ui';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
@@ -42,6 +42,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
+  const [hotelFailed, setHotelFailed] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -74,6 +75,13 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const { id, role, name, photo } = me.user;
   const hotel = me.hotels.find(({ id }) => id === me.active_hotel_id);
   const current = pageAt(path.split('/')[2] ?? '');
+
+  /** 7.2.6 */
+  async function chooseHotel(hotelId: number) {
+    const answer = await call('/admin/me', { active_hotel_id: hotelId }, 'PATCH');
+    if (answer.status === 200 || answer.status === 401) await load();
+    else setHotelFailed(true);
+  }
 
   async function signOut() {
     setSignOutFailed(false);
@@ -118,6 +126,25 @@ export function StaffShell({ children }: { children: ReactNode }) {
             <p role="alert" className="mb-4 rounded-md bg-error-soft p-3 font-semibold text-error">
               {words.staff.signOutFailed}
             </p>
+          )}
+          {me.hotels.length > 1 && (
+            <div className="mb-4 max-w-xs">
+              <SelectField
+                label={words.settings.chooseHotel}
+                value={me.active_hotel_id ?? ''}
+                error={hotelFailed ? words.staff.fault : undefined}
+                onChange={(event) => {
+                  setHotelFailed(false);
+                  chooseHotel(Number(event.target.value));
+                }}
+              >
+                {me.hotels.map((other) => (
+                  <option key={other.id} value={other.id}>
+                    {other.name}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
           )}
           {children}
         </StaffFrame>

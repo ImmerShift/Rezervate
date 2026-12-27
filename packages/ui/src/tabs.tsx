@@ -9,9 +9,9 @@ export interface Tab {
 }
 
 /** Left, right, Home and End move between the tabs. */
-export function Tabs({ label, tabs }: { label: string; tabs: readonly Tab[] }) {
+export function Tabs({ label, tabs, start }: { label: string; tabs: readonly Tab[]; start?: string | undefined }) {
   const id = useId();
-  const [selected, setSelected] = useState(tabs[0]?.key);
+  const [selected, setSelected] = useState(start ?? tabs[0]?.key);
   const current = tabs.find((tab) => tab.key === selected) ?? tabs[0];
 
   function move(event: KeyboardEvent<HTMLButtonElement>, index: number) {
