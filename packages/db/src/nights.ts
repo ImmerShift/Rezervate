@@ -1,7 +1,7 @@
 // The only code that takes and frees nights of rooms, so linked rooms always move together (6.2.14 to 6.2.18).
 // Closed dates use it now. Room holds and bookings of later build files use it too.
 import { nightsBetween } from '@rezervate/domain';
-import { and, asc, eq, gte, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import { properties, unitLinks, unitNights, units } from './schema.ts';
 import type { Transaction } from './tenant.ts';
 
@@ -66,9 +66,41 @@ export async function takeNights(
   return null;
 }
 
-/** Frees the nights of closed dates, also in the linked rooms (6.5.3). */
-export const openNights = (tx: Transaction, blockId: number) =>
-  tx.delete(unitNights).where(eq(unitNights.blockId, blockId));
+/**
+ * Frees the nights of closed dates from today, also in the linked rooms (6.5.3). Past nights stay, because
+ * the room was closed on them.
+ */
+export const openNights = (tx: Transaction, blockId: number, today: string) =>
+  tx.delete(unitNights).where(and(eq(unitNights.blockId, blockId), gte(unitNights.nightDate, today)));
+
+/**
+ * The first night from today that 1 of the rooms uses, also through a linked room. `bookingsOnly` leaves out
+ * closed dates. The lock holds until the change that follows is saved.
+ */
+export async function firstNightInUse(
+  tx: Transaction,
+  {
+    propertyId,
+    unitIds,
+    today,
+    bookingsOnly = false,
+  }: { propertyId: number; unitIds: number[]; today: string; bookingsOnly?: boolean },
+): Promise<string | null> {
+  await lockHotel(tx, propertyId);
+  const [used] = await tx
+    .select({ night: unitNights.nightDate })
+    .from(unitNights)
+    .where(
+      and(
+        inArray(unitNights.unitId, unitIds),
+        gte(unitNights.nightDate, today),
+        bookingsOnly ? ne(unitNights.kind, 'block') : undefined,
+      ),
+    )
+    .orderBy(asc(unitNights.nightDate))
+    .limit(1);
+  return used?.night ?? null;
+}
 
 /**
  * Sets the rooms inside a whole unit. An empty list removes the links. `invalid`: a room of a different

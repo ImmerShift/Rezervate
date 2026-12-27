@@ -15,6 +15,8 @@ import { setupRoutes } from '../hotel/setup-routes.ts';
 import { termsRoutes } from '../hotel/terms-routes.ts';
 import { textRoutes } from '../hotel/text-routes.ts';
 import { requireHotel } from '../hotel-scope.ts';
+import { closedDateRoutes } from '../rooms/closed-date-routes.ts';
+import { roomRoutes } from '../rooms/room-routes.ts';
 import { emailRoutes } from './email-routes.ts';
 import { lockUnchanged, openSession } from './finish-sign-in.ts';
 import { meRoutes } from './me-routes.ts';
@@ -85,6 +87,8 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   scanRoutes(server, { pool, redis, hotel, now, scan });
   textRoutes(server, { pool, hotel, now });
   termsRoutes(server, { pool, hotel, now });
+  roomRoutes(server, { pool, hotel, now });
+  closedDateRoutes(server, { pool, hotel, now });
 
   // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.

@@ -3,7 +3,21 @@ import { activityLogs, properties, type Transaction } from '@rezervate/db';
 import { canSeeHotel } from '@rezervate/domain';
 import { asc, eq } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
+import * as z from 'zod';
 import type { Staff } from '../staff/require-staff.ts';
+
+/** A text field of a form. An empty text removes the value. */
+export const optionalText = (most: number) =>
+  z
+    .string()
+    .trim()
+    .max(most)
+    .transform((value) => value || null);
+
+/** The names of the fields that are not valid, so the form shows a message below each of them (6.1.7). */
+export const fieldsOf = (error: z.ZodError): string[] => [
+  ...new Set(error.issues.map((issue) => String(issue.path[0]))),
+];
 
 const hotelsOf = async (tx: Transaction, staff: Staff) => {
   const all = await tx.select().from(properties).where(eq(properties.isActive, true)).orderBy(asc(properties.id));
@@ -24,6 +38,8 @@ export async function namedHotel(tx: Transaction, staff: Staff, propertyId: numb
   return (await hotelsOf(tx, staff)).find(({ id }) => id === propertyId);
 }
 
+type Subject = 'account' | 'property' | 'room_type' | 'room' | 'closed_dates';
+
 /**
  * Keeps who changed which value, when, from what and to what (7.2.8). It writes only the values that
  * differ, and nothing when no value differs. Never give it a password, a key or guest data.
@@ -31,7 +47,7 @@ export async function namedHotel(tx: Transaction, staff: Staff, propertyId: numb
 export async function recordChange(
   tx: Transaction,
   request: FastifyRequest,
-  { action, subject, id }: { action: string; subject: 'account' | 'property'; id: number },
+  { action, subject, id }: { action: string; subject: Subject; id: number },
   before: Record<string, unknown>,
   after: Record<string, unknown>,
 ) {

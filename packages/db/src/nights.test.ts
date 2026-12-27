@@ -138,7 +138,7 @@ describe('nights of rooms', () => {
 
   test('6.5.3 opening the dates again frees each linked room', async () => {
     const blockId = await close(villa, march(10), march(12));
-    await inside((tx) => openNights(tx, blockId));
+    await inside((tx) => openNights(tx, blockId, today));
     assert.deepEqual(await rows(), []);
   });
 
