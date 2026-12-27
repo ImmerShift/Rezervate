@@ -29,3 +29,12 @@ export {
   wrongAges,
 } from './setup.ts';
 export { percentValue, type TaxRules, type Total, withTax } from './tax.ts';
+export {
+  BOOKING_PREFIX,
+  GUEST_DATA_KEEP_MONTHS,
+  ID_PHOTO_KEEP_DAYS,
+  isCustomDomain,
+  keepTimes,
+  TEXT_KINDS,
+  type TextKind,
+} from './web.ts';

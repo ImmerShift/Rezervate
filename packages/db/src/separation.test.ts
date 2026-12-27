@@ -8,8 +8,10 @@ import {
   authTokens,
   brandLogos,
   exchangeRates,
+  guestTexts,
   messageLogs,
   properties,
+  termsAcceptances,
   userSessions,
   users,
 } from './schema.ts';
@@ -42,6 +44,16 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     change: 'updated_at = NOW()',
     add: (business) => `INSERT INTO brand_logos (account_id, image) VALUES (${business}, '\\x00')`,
   },
+  guest_texts: {
+    change: "body = 'changed'",
+    add: (business) =>
+      `INSERT INTO guest_texts (account_id, property_id, kind, version, body) VALUES (${business}, 1, 'terms', 9, 'x')`,
+  },
+  terms_acceptances: {
+    change: "version = 'changed'",
+    add: (business) =>
+      `INSERT INTO terms_acceptances (account_id, version, accepted_by, body) VALUES (${business}, 'x', 1000, 'x')`,
+  },
   user_sessions: {
     change: "user_agent = 'changed'",
     add: (business) =>
@@ -68,6 +80,12 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     add: (business) => `INSERT INTO activity_logs (account_id, action, subject_type) VALUES (${business}, 'x', 'x')`,
   },
 };
+
+// History rows point to these rows, so a test delete removes the history in the same statement. The row rules
+// of the history show only the own rows: a delete that reached a row of a different hotel would still fail.
+const POINTED_AT: Record<string, string> = { properties: 'guest_texts', users: 'terms_acceptances' };
+const deleteFrom = (table: string) =>
+  `${POINTED_AT[table] ? `WITH gone AS (DELETE FROM ${POINTED_AT[table]}) ` : ''}DELETE FROM ${table}`;
 
 const ownerColumn = (table: string) => (table === 'accounts' ? 'id' : 'account_id');
 
@@ -182,7 +200,7 @@ describe('separation of hotels', () => {
         // No WHERE and a fixed value: the database then uses only the rule for this kind of change.
         const changed = await changedRows(a.accountId, `UPDATE ${table} SET ${attack.change}`, who);
         assert.ok(changed <= mine, `${at}: change reached ${changed} rows`);
-        const deleted = await changedRows(a.accountId, `DELETE FROM ${table}`, who);
+        const deleted = await changedRows(a.accountId, deleteFrom(table), who);
         assert.ok(deleted <= mine, `${at}: delete reached ${deleted} rows`);
         // Hotel A tries to give its own rows to hotel B.
         const move = `UPDATE ${table} SET ${owner} = ${b.accountId}`;
@@ -199,7 +217,7 @@ describe('separation of hotels', () => {
         const at = `${table} as ${who}`;
         assert.equal((await as(null, `SELECT 1 FROM ${table}`, who)).rowCount, 0, `${at}: read`);
         assert.equal(await changedRows(null, `UPDATE ${table} SET ${attack.change}`, who), 0, `${at}: change`);
-        assert.equal(await changedRows(null, `DELETE FROM ${table}`, who), 0, `${at}: delete`);
+        assert.equal(await changedRows(null, deleteFrom(table), who), 0, `${at}: delete`);
         await assert.rejects(as(null, attack.add(a.accountId), who), { code: '42501' }, `${at}: add`);
       }
     }
@@ -304,6 +322,8 @@ describe('separation of hotels', () => {
       messageLogs,
       exchangeRates,
       brandLogos,
+      guestTexts,
+      termsAcceptances,
     ]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(

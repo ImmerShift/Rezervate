@@ -1,6 +1,14 @@
 export { en } from './en.ts';
 export { id } from './id.ts';
 export {
+  DATA_TERMS_VERSION,
+  dataTerms,
+  dataTermsText,
+  STANDARD_TEXT_VERSION,
+  standardText,
+  type TextValues,
+} from './legal.ts';
+export {
   fill,
   LANGUAGES,
   type Language,

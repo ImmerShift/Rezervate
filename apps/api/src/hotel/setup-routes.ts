@@ -7,6 +7,7 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { currentHotel, recordChange } from './shared.ts';
+import { termsAccepted } from './terms-routes.ts';
 
 const goLiveBody = z.object({
   // 34.3.2: each booking from a different place blocks its nights here.
@@ -18,6 +19,8 @@ const setupAnswer = z.object({
   items: z.array(z.object({ key: z.string(), done: z.boolean() })),
   ready: z.boolean(),
   live: z.boolean(),
+  /** True when an owner accepted the data terms that apply now (24.1.1). */
+  terms_accepted: z.boolean(),
   /** The address of the booking page. */
   booking_url: z.string(),
   hotel: z.object({ id: z.number(), name: z.string() }),
@@ -66,16 +69,17 @@ export function setupRoutes(server: FastifyInstance, { pool, web, hotel, now }: 
   server.get('/admin/setup', { preHandler: read }, async (request, reply) => {
     const found = await withAccount(pool, request.accountId as number, async (tx) => {
       const current = await currentHotel(tx, request.staff as Staff);
-      return current ? { current, ...(await stepsOf(tx, current)) } : null;
+      return current ? { current, accepted: await termsAccepted(tx), ...(await stepsOf(tx, current)) } : null;
     });
     if (!found) return reply.code(404).send({ code: ERROR_CODES.notFound });
-    const { current, steps, business } = found;
+    const { current, steps, business, accepted } = found;
     const address = new URL('/', web.url);
     address.hostname = business?.customDomain ?? `${business?.slug}.${web.baseDomain}`;
     return setupAnswer.parse({
       items: steps,
       ready: steps.every((step) => step.done),
       live: takesBookings({ openedAt: current.onboardingCompletedAt, settings: current.settings }),
+      terms_accepted: accepted,
       booking_url: address.toString(),
       hotel: { id: current.id, name: current.name },
     });
@@ -90,6 +94,8 @@ export function setupRoutes(server: FastifyInstance, { pool, web, hotel, now }: 
       if (!current.email || !current.whatsappE164) {
         return { status: 409, body: { code: ERROR_CODES.supportContactMissing } };
       }
+      // 24.1.1. A new version later shows a notice and keeps an open hotel open (24.1.6).
+      if (!(await termsAccepted(tx))) return { status: 409, body: { code: ERROR_CODES.termsNotAccepted } };
       const open = (await stepsOf(tx, current)).steps.filter((step) => !step.done).map((step) => step.key);
       if (open.length) {
         return { status: 409, body: { code: ERROR_CODES.setupIncomplete, details: { fields: open } } };

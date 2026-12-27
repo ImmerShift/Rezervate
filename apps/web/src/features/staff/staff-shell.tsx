@@ -28,6 +28,8 @@ interface Me {
   hotels: { id: number; name: string }[];
   active_hotel_id: number | null;
   open_alerts: number;
+  /** An owner who did not accept the data terms that apply now. */
+  terms_due: boolean;
 }
 
 /** `reload` asks the server again, after a change or when a request says that the session ended. */
@@ -126,6 +128,14 @@ export function StaffShell({ children }: { children: ReactNode }) {
             <p role="alert" className="mb-4 rounded-md bg-error-soft p-3 font-semibold text-error">
               {words.staff.signOutFailed}
             </p>
+          )}
+          {me.terms_due && path !== '/admin/data-terms' && (
+            <div className="mb-4 flex flex-wrap items-center gap-x-3 rounded-lg border border-outline bg-info-soft px-4 py-2">
+              <p className="min-w-0 flex-1 font-semibold">{words.terms.due}</p>
+              <Link href="/admin/data-terms" className="flex min-h-11 items-center font-semibold text-link underline">
+                {words.terms.read}
+              </Link>
+            </div>
           )}
           {me.hotels.length > 1 && (
             <div className="mb-4 max-w-xs">

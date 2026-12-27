@@ -4,10 +4,12 @@
 import { can } from '@rezervate/domain';
 import { messages, toLanguage } from '@rezervate/i18n';
 import { Tabs } from '@rezervate/ui';
+import { DataTab } from './data-tab.tsx';
 import { HotelTab } from './hotel-tab.tsx';
 import { LookTab } from './look-tab.tsx';
 import { MoneyTab } from './money-tab.tsx';
 import { useMe } from './staff-shell.tsx';
+import { WebTab } from './web-tab.tsx';
 
 export function Settings({ start }: { start?: string | undefined }) {
   const { user } = useMe();
@@ -22,11 +24,13 @@ export function Settings({ start }: { start?: string | undefined }) {
     );
   }
   const tabs = [{ key: 'hotel', title: words.settings.hotel, content: <HotelTab /> }];
-  // Only an owner sees and changes the money and the look.
+  // Only an owner sees and changes the money, the look, the web address and the guest data.
   if (can(user.role, 'manageStaff')) {
     tabs.push(
       { key: 'money', title: words.settings.money, content: <MoneyTab /> },
       { key: 'look', title: words.settings.look, content: <LookTab /> },
+      { key: 'web', title: words.settings.web, content: <WebTab /> },
+      { key: 'data', title: words.settings.data, content: <DataTab /> },
     );
   }
   return (

@@ -1,6 +1,13 @@
 'use client';
 
-import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId, useState } from 'react';
+import {
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+  useId,
+  useState,
+} from 'react';
 import { Icon } from './icon.tsx';
 
 interface FieldParts {
@@ -90,6 +97,20 @@ export function PasswordField({
           {shown ? hideText : showText}
         </button>
       </div>
+    </Frame>
+  );
+}
+
+export function TextAreaField({
+  label,
+  hint,
+  error,
+  ...rest
+}: FieldParts & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = useId();
+  return (
+    <Frame id={id} label={label} hint={hint} error={error}>
+      <textarea {...rest} id={id} {...describe(id, { label, hint, error })} className={`${control(error)} py-2`} />
     </Frame>
   );
 }

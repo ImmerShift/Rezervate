@@ -1,16 +1,23 @@
-// Tax, rounding, guest ages, currencies and the look of a business (7.3, 7.5): requests B34, B35 and B76.
+// Tax, rounding, guest ages, currencies, look, web address and data times of a business (7.3, 7.5):
+// requests B34, B35 and B76.
 import { accounts, brandLogos, exchangeRates, type Pool, type Transaction, withAccount } from '@rezervate/db';
 import {
+  BOOKING_PREFIX,
   CURRENCIES,
   type Currency,
+  GUEST_DATA_KEEP_MONTHS,
   GUEST_FONTS,
   guestAges,
+  ID_PHOTO_KEEP_DAYS,
+  isCustomDomain,
   isLogoPng,
+  keepTimes,
   LOGO_MAX_BYTES,
   percentValue,
   shownRate,
   wrongAges,
 } from '@rezervate/domain';
+import type { pointsTo } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
@@ -47,6 +54,17 @@ const changeBody = z.object({
   font: z.enum(GUEST_FONTS).nullable().optional(),
   /** The PNG file as base64. Null removes the logo. */
   logo: z.base64().max(2_000_000).nullable().optional(),
+  reference_prefix: z.string().regex(BOOKING_PREFIX).optional(),
+  /** Only the name, such as book.yourhotel.com. Null removes it. */
+  custom_domain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((value) => value.replace(/\.$/, ''))
+    .nullable()
+    .optional(),
+  id_photo_keep_days: z.int().min(ID_PHOTO_KEEP_DAYS.least).max(ID_PHOTO_KEEP_DAYS.most).optional(),
+  guest_data_keep_months: z.int().min(GUEST_DATA_KEEP_MONTHS.least).max(GUEST_DATA_KEEP_MONTHS.most).optional(),
 });
 const rateParams = z.object({ currency: z.enum(CURRENCIES) });
 // Rupiah for 1 unit of the currency. Null returns to the daily rate (7.3.11).
@@ -76,6 +94,12 @@ const answer = z.object({
       fixed_rate: z.number().nullable(),
     }),
   ),
+  reference_prefix: z.string(),
+  custom_domain: z.string().nullable(),
+  /** The address that a CNAME record of the custom address must point to. */
+  domain_target: z.string(),
+  id_photo_keep_days: z.number(),
+  guest_data_keep_months: z.number(),
   version: z.number(),
 });
 
@@ -97,8 +121,15 @@ function money(business: Account) {
     currencies: listOf(business.settings),
     brand_color: (business.settings.brand_color as string | null | undefined) ?? null,
     font: (business.settings.font as string | null | undefined) ?? null,
+    reference_prefix: business.referencePrefix,
+    custom_domain: business.customDomain,
+    ...keepTimes(business.settings),
   };
 }
+
+/** True for the database refusal of a web address that a different business has (7.5.5). */
+const domainTaken = (error: unknown) =>
+  (error as { cause?: { constraint?: string } }).cause?.constraint === 'accounts_custom_domain_key';
 
 const logoVersion = async (tx: Transaction) =>
   (await tx.select({ updatedAt: brandLogos.updatedAt }).from(brandLogos))[0]?.updatedAt.getTime() ?? null;
@@ -122,9 +153,11 @@ interface Deps {
   pool: Pool;
   hotel: preHandlerAsyncHookHandler;
   now: () => Date;
+  baseDomain: string;
+  points: typeof pointsTo;
 }
 
-export function settingsRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) {
+export function settingsRoutes(server: FastifyInstance, { pool, hotel, now, baseDomain, points }: Deps) {
   const owner = [hotel, requireStaff(pool, 'manageStaff', now)];
 
   server.get('/admin/settings', { preHandler: owner }, async (request) =>
@@ -132,6 +165,7 @@ export function settingsRoutes(server: FastifyInstance, { pool, hotel, now }: De
       const [business] = (await tx.select().from(accounts)) as [Account];
       return answer.parse({
         ...money(business),
+        domain_target: `${business.slug}.${baseDomain}`,
         logo: await logoVersion(tx),
         rates: await ratesOf(tx, business, now()),
         version: business.rowVersion,
@@ -154,7 +188,20 @@ export function settingsRoutes(server: FastifyInstance, { pool, hotel, now }: De
     // The content decides, not the name of the file. An SVG picture can hold program code.
     if (image && !isLogoPng(image)) return reply.code(400).send({ code: ERROR_CODES.fileTypeNotAllowed });
 
-    const result = await withAccount(pool, request.accountId as number, async (tx) => {
+    const domain = values.custom_domain;
+    if (domain) {
+      if (!isCustomDomain(domain, baseDomain)) return invalid(['custom_domain']);
+      const [business] = await withAccount(pool, request.accountId as number, (tx) =>
+        tx.select({ slug: accounts.slug, current: accounts.customDomain }).from(accounts),
+      );
+      // Outside a transaction: the answer of a different server can take seconds. An address that is
+      // already saved needs no new check, so the rest of the form saves when that server is away.
+      if (domain !== business?.current && !(await points(domain, `${business?.slug}.${baseDomain}`))) {
+        return reply.code(409).send({ code: ERROR_CODES.domainNotPointed });
+      }
+    }
+
+    const saved = withAccount(pool, request.accountId as number, async (tx) => {
       const [business] = (await tx.select().from(accounts)) as [Account];
       const before = money(business);
       const after = { ...before, ...values };
@@ -170,6 +217,8 @@ export function settingsRoutes(server: FastifyInstance, { pool, hotel, now }: De
         currencies: [...new Set(after.currencies)],
         brand_color: after.brand_color,
         font: after.font,
+        id_photo_keep_days: after.id_photo_keep_days,
+        guest_data_keep_months: after.guest_data_keep_months,
         ...(taxSaved ? { tax_saved_at: now().toISOString() } : {}),
       };
       // New values apply to new prices only (7.3.7): a booking keeps the amounts that it has.
@@ -182,6 +231,8 @@ export function settingsRoutes(server: FastifyInstance, { pool, hotel, now }: De
           taxCompoundsOnService: after.tax_compounds_on_service,
           roundingStepIdr: after.rounding_step_idr,
           roundingMode: after.rounding_mode,
+          referencePrefix: after.reference_prefix,
+          customDomain: after.custom_domain,
           settings: sql`${accounts.settings} || ${JSON.stringify(settings)}::jsonb`,
           rowVersion: version + 1,
           updatedAt: now(),
@@ -203,8 +254,12 @@ export function settingsRoutes(server: FastifyInstance, { pool, hotel, now }: De
       await recordChange(tx, request, action, before, { ...after, ...picture });
       return null;
     });
+    const result = await saved.catch((error: unknown) => {
+      if (domainTaken(error)) return { status: 409, code: ERROR_CODES.domainInUse, fields: undefined };
+      throw error;
+    });
     if (result?.status === 400) return invalid(result.fields ?? []);
-    if (result) return reply.code(409).send({ code: ERROR_CODES.versionConflict });
+    if (result) return reply.code(409).send({ code: 'code' in result ? result.code : ERROR_CODES.versionConflict });
     return { saved: true, version: version + 1 };
   });
 

@@ -17,6 +17,7 @@ import { and, asc, eq, ne } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { termsAccepted } from '../hotel/terms-routes.ts';
 import { changeEmail } from './change-email.ts';
 import { lockUnchanged, record } from './finish-sign-in.ts';
 import { endLinks } from './password-links.ts';
@@ -55,6 +56,8 @@ const meAnswer = z.object({
   permissions: z.array(z.string()),
   open_alerts: z.number(),
   service_notice: z.string(),
+  /** True for an owner who did not accept the data terms that apply now (24.1.6). */
+  terms_due: z.boolean(),
 });
 
 const changeBody = z.object({
@@ -86,8 +89,9 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
 
   server.get('/admin/me', { preHandler: signedIn }, async (request) => {
     const staff = request.staff as Staff;
-    const { business, all, photos } = await withAccount(pool, request.accountId as number, async (tx) => ({
+    const { business, all, photos, termsDue } = await withAccount(pool, request.accountId as number, async (tx) => ({
       photos: await photoVersions(tx),
+      termsDue: staff.role === 'owner' && !(await termsAccepted(tx)),
       business: (await tx.select({ timezone: accounts.timezone }).from(accounts))[0],
       all: await tx.select().from(properties).where(eq(properties.isActive, true)).orderBy(asc(properties.id)),
     }));
@@ -114,6 +118,7 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
       // The alert list comes with build file 12, the failure notice with section 25.
       open_alerts: 0,
       service_notice: '',
+      terms_due: termsDue,
     });
   });
 

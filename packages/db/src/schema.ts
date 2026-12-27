@@ -165,3 +165,21 @@ export const brandLogos = pgTable('brand_logos', {
   image: bytes('image').notNull(),
   updatedAt: moment('updated_at').notNull().defaultNow(),
 });
+
+export const guestTexts = pgTable('guest_texts', {
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  propertyId: bigint('property_id', { mode: 'number' }).notNull(),
+  kind: varchar('kind', { length: 16 }).notNull(),
+  version: integer('version').notNull(),
+  body: varchar('body', { length: 20000 }).notNull(),
+  createdAt: moment('created_at').notNull().defaultNow(),
+});
+
+export const termsAcceptances = pgTable('terms_acceptances', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  version: varchar('version', { length: 24 }).notNull(),
+  acceptedBy: bigint('accepted_by', { mode: 'number' }).notNull(),
+  acceptedAt: moment('accepted_at').notNull().defaultNow(),
+  body: text('body').notNull(),
+});

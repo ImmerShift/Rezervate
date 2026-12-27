@@ -27,6 +27,9 @@ export const ERROR_CODES = {
   supportContactMissing: 'SUPPORT_CONTACT_MISSING',
   fileTooLarge: 'FILE_TOO_LARGE',
   fileTypeNotAllowed: 'FILE_TYPE_NOT_ALLOWED',
+  termsNotAccepted: 'TERMS_NOT_ACCEPTED',
+  domainInUse: 'DOMAIN_IN_USE',
+  domainNotPointed: 'DOMAIN_NOT_POINTED',
   // The website scan, not yet in the SRS.
   siteUnreadable: 'SITE_UNREADABLE',
   siteParked: 'SITE_PARKED',

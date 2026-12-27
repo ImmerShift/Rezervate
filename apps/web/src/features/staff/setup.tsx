@@ -14,6 +14,7 @@ interface SetupList {
   items: { key: string; done: boolean }[];
   ready: boolean;
   live: boolean;
+  terms_accepted: boolean;
   booking_url: string;
   hotel: { id: number; name: string };
 }
@@ -77,6 +78,19 @@ export function Setup() {
         </ol>
       </Card>
 
+      <Card title={words.terms.title}>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusLabel tone={data.terms_accepted ? 'good' : 'waiting'}>
+            {data.terms_accepted ? text.done : text.open}
+          </StatusLabel>
+          {user.role === 'owner' && (
+            <Link href="/admin/data-terms" className="flex min-h-11 items-center px-3 font-semibold text-link">
+              {words.terms.read}
+            </Link>
+          )}
+        </div>
+      </Card>
+
       <Card>
         {data.live ? (
           <>
@@ -112,7 +126,11 @@ export function Setup() {
                   <Problem
                     answer={open.problem}
                     language={toLanguage(user.locale)}
-                    also={{ SETUP_INCOMPLETE: text.faultIncomplete, SUPPORT_CONTACT_MISSING: text.faultContact }}
+                    also={{
+                      SETUP_INCOMPLETE: text.faultIncomplete,
+                      SUPPORT_CONTACT_MISSING: text.faultContact,
+                      TERMS_NOT_ACCEPTED: words.terms.faultNotAccepted,
+                    }}
                   />
                 )}
                 <div>

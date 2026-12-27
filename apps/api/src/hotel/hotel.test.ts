@@ -68,6 +68,7 @@ describe('hotel setup', () => {
         webUrl: 'https://rezervate.test',
         keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
         send: async () => {},
+        points: async (name) => name !== 'not-pointed.example',
         scan: async (url) => {
           if (url.startsWith('parked')) throw new SiteScanError('parked');
           return { colors: ['#b47e35'], fonts: ['Figtree'], font: 'Poppins', logo: Buffer.from('logo') };
@@ -115,6 +116,10 @@ describe('hotel setup', () => {
     { method: 'PATCH', url: '/admin/settings', may: ['owner'] },
     { method: 'PUT', url: '/admin/exchange-rates/AUD', may: ['owner'] },
     { method: 'POST', url: '/admin/look/scan', may: ['owner'] },
+    { method: 'GET', url: '/admin/settings/guest-texts', may: ['owner'] },
+    { method: 'PUT', url: '/admin/settings/guest-texts/terms', may: ['owner'] },
+    { method: 'GET', url: '/admin/data-terms', may: ['owner'] },
+    { method: 'POST', url: '/admin/data-terms/accept', may: ['owner'] },
   ] as const;
 
   test('26.1.3 7.1.3 7.1.4 7.2.4 each request refuses each other role and a person with no sign in', async () => {
@@ -131,7 +136,7 @@ describe('hotel setup', () => {
     }
   });
 
-  test('7.1.2 7.1.5 7.5.14 a new hotel is closed, and the server names each open step', async () => {
+  test('7.1.2 7.1.5 7.5.14 24.1.1 24.1.2 24.1.3 24.1.7 a new hotel is closed, and the server names each open step', async () => {
     const list = (await ask('owner', 'GET', '/admin/setup')).json();
     assert.equal(list.items.length, 8);
     assert.equal(list.ready, false);
@@ -141,6 +146,28 @@ describe('hotel setup', () => {
     const early = await ask('owner', 'POST', '/admin/setup/go-live', { bookings_elsewhere_done: true });
     assert.equal(early.json().code, 'SUPPORT_CONTACT_MISSING');
     await patch({ whatsapp: '0812 0000 0000', email: 'Hello@Example.test', address_line: 'Jalan Contoh 1' });
+    const unsigned = await ask('owner', 'POST', '/admin/setup/go-live', { bookings_elsewhere_done: true });
+    assert.equal(unsigned.json().code, 'TERMS_NOT_ACCEPTED');
+    assert.equal(list.terms_accepted, false);
+    assert.equal((await ask('owner', 'GET', '/admin/me')).json().terms_due, true);
+    assert.equal((await ask('manager', 'GET', '/admin/me')).json().terms_due, false);
+
+    // Only the version that the owner read. 2 presses leave 1 record.
+    const accept = (version: string) => ask('owner', 'POST', '/admin/data-terms/accept', { version, locale: 'en' });
+    assert.equal((await accept('draft-0')).statusCode, 400);
+    assert.equal((await accept('draft-1')).statusCode, 200);
+    assert.equal((await accept('draft-1')).statusCode, 200);
+    const terms = (await ask('owner', 'GET', '/admin/data-terms')).json();
+    assert.equal(terms.accepted_now, true);
+    assert.equal(terms.companies.length, 4);
+    // 'example' is the older version that the test business starts with.
+    assert.deepEqual(
+      terms.accepted.map((row: { version: string }) => row.version),
+      ['draft-1', 'example'],
+    );
+    assert.equal(terms.accepted[0].person, 'owner');
+    assert.match(terms.accepted[0].text, /data controller[\s\S]*Cloudflare/);
+    assert.equal((await ask('owner', 'GET', '/admin/me')).json().terms_due, false);
     const refused = await ask('owner', 'POST', '/admin/setup/go-live', { bookings_elsewhere_done: true });
     assert.equal(refused.statusCode, 409);
     assert.equal(refused.json().code, 'SETUP_INCOMPLETE');
@@ -328,5 +355,77 @@ describe('hotel setup', () => {
     assert.deepEqual(await money(), before);
     for (let n = 0; n < 3; n += 1) await ask('owner', 'POST', '/admin/look/scan', { url: 'hotel.example' });
     assert.equal((await ask('owner', 'POST', '/admin/look/scan', { url: 'hotel.example' })).statusCode, 429);
+  });
+
+  const settings = async () => (await ask('owner', 'GET', '/admin/settings')).json();
+  const change = async (values: object) =>
+    ask('owner', 'PATCH', '/admin/settings', { version: (await settings()).version, ...values });
+
+  test('7.5.4 7.5.5 T-162 an address works after its record points here, and only for 1 business', async () => {
+    assert.equal((await settings()).domain_target, 'hotel-a.rezervate.test');
+    for (const custom_domain of ['hotel-b.rezervate.test', 'https://book.example', 'localhost']) {
+      const wrong = await change({ custom_domain });
+      assert.deepEqual(wrong.json().details.fields, ['custom_domain'], custom_domain);
+    }
+    assert.equal((await change({ custom_domain: 'not-pointed.example' })).json().code, 'DOMAIN_NOT_POINTED');
+
+    await sql(`UPDATE accounts SET custom_domain = 'taken.example'`, [], other);
+    const taken = await change({ custom_domain: 'taken.example' });
+    assert.equal(taken.statusCode, 409);
+    assert.equal(taken.json().code, 'DOMAIN_IN_USE');
+
+    assert.equal((await change({ custom_domain: 'Book.Example.' })).statusCode, 200);
+    assert.equal((await settings()).custom_domain, 'book.example');
+    // The guest page answers at the new address and still at the old one.
+    const there = await server.inject({ method: 'GET', url: '/public/hotel', headers: { host: 'book.example' } });
+    assert.equal(there.statusCode, 200);
+    assert.equal((await ask(null, 'GET', '/public/hotel')).statusCode, 200);
+    assert.equal((await change({ custom_domain: null })).statusCode, 200);
+    assert.equal((await settings()).custom_domain, null);
+  });
+
+  test('7.5.6 7.5.8 7.5.9 the booking prefix and the data times keep their limits', async () => {
+    const start = await settings();
+    assert.equal(start.id_photo_keep_days, 30);
+    assert.equal(start.guest_data_keep_months, 60);
+    for (const [values, field] of [
+      [{ reference_prefix: 'A1' }, 'reference_prefix'],
+      [{ id_photo_keep_days: 400 }, 'id_photo_keep_days'],
+      [{ guest_data_keep_months: 6 }, 'guest_data_keep_months'],
+    ] as const) {
+      assert.deepEqual((await change(values)).json().details.fields, [field]);
+    }
+    const saved = await change({ reference_prefix: 'MRS', id_photo_keep_days: 0, guest_data_keep_months: 120 });
+    assert.equal(saved.statusCode, 200);
+    const next = await settings();
+    assert.deepEqual([next.reference_prefix, next.id_photo_keep_days, next.guest_data_keep_months], ['MRS', 0, 120]);
+    // A save of a different value keeps these.
+    await change({ tax_compounds_on_service: true });
+    assert.equal((await settings()).guest_data_keep_months, 120);
+  });
+
+  test('7.5.7 7.5.13 7.5.16 T-163 an empty text shows the standard one, and each version stays', async () => {
+    const shown = async (kind: string, locale = 'en') =>
+      (await ask(null, 'GET', `/public/texts/${kind}?locale=${locale}`)).json();
+    const standard = await shown('privacy');
+    assert.equal(standard.version, 'standard-1');
+    assert.match(standard.body, /hotel-a/);
+    assert.match((await shown('privacy', 'id')).body, /Singapura/);
+
+    const save = (body: string, property_id = hotel) =>
+      ask('owner', 'PUT', '/admin/settings/guest-texts/privacy', { property_id, body });
+    assert.equal((await save('Our own notice.')).json().version, 1);
+    // The same text again is no new version.
+    assert.equal((await save('Our own notice.')).json().version, 1);
+    assert.deepEqual(await shown('privacy'), { body: 'Our own notice.', version: 'own-1' });
+    assert.equal((await save('')).json().version, 2);
+    assert.equal((await shown('privacy')).version, 'standard-1');
+    assert.equal((await save('x'.repeat(20_001))).statusCode, 400);
+    assert.equal((await save('Theirs', otherHotel)).statusCode, 404);
+    const kept = await sql(`SELECT body FROM guest_texts WHERE kind = 'privacy' ORDER BY version`);
+    assert.deepEqual(
+      kept.map((row) => row.body),
+      ['Our own notice.', ''],
+    );
   });
 });
