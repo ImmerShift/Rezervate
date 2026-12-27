@@ -53,7 +53,7 @@ function Vouchers({ mayChange }: { mayChange: boolean }) {
       <Loading words={words.states} onRetry={retry} />
     );
   }
-  const rooms = types.data.items.flatMap((type) => type.rooms.filter((room) => room.is_active));
+  const rooms = types.data.items.flatMap((type) => type.rooms);
   const day = dayShown(language, { year: 'numeric' });
 
   return (
@@ -106,7 +106,10 @@ function Vouchers({ mayChange }: { mayChange: boolean }) {
       ))}
       <EditPanel
         open={editing !== null}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+          list.load();
+        }}
         title={editing?.voucher ? text.editVoucher : text.newVoucher}
       >
         {editing && (
@@ -114,7 +117,8 @@ function Vouchers({ mayChange }: { mayChange: boolean }) {
             key={`${editing.voucher?.id}-${editing.voucher?.version}`}
             voucher={editing.voucher}
             propertyId={list.data.hotel.id}
-            rooms={rooms}
+            // A room that is switched off stays in the list while the voucher has it.
+            rooms={rooms.filter((room) => room.is_active || editing.voucher?.room_ids.includes(room.id))}
             onSaved={async () => {
               setEditing(null);
               await list.load();
@@ -174,7 +178,10 @@ function Extras({ mayChange }: { mayChange: boolean }) {
       ))}
       <EditPanel
         open={editing !== null}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+          load();
+        }}
         title={editing?.extra ? text.editExtra : text.newExtra}
       >
         {editing && (

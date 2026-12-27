@@ -128,4 +128,11 @@ describe('photos', () => {
     }
     assert.equal((await upload(good, { room_type_id: '', room_id: String(theirRoom.id) })).statusCode, 404);
   });
+
+  it('only the photo upload reads a form', async () => {
+    const form = new FormData();
+    form.set('file', new Blob([new Uint8Array(100)]), 'x.jpg');
+    assert.equal((await app.ask(null, 'POST', '/admin/auth/password-reset/request', form)).statusCode, 415);
+    assert.equal((await app.ask(null, 'POST', '/admin/photos', form)).statusCode, 401);
+  });
 });

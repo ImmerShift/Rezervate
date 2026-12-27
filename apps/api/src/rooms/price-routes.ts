@@ -12,17 +12,17 @@ import {
 } from '@rezervate/db';
 import { addDays, addYears, nightCount, nightPrice, nightsBetween, weekdayOf } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
-import { currentHotel, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
+import { currentHotel, day, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { NO_CHANGE, pricedRooms, priceNights, priceStep } from './price-data.ts';
 import { todayOfBusiness } from './room-routes.ts';
 
 const MOST_ROOMS = 200;
 const MOST_NIGHTS = 366;
-const date = z.iso.date();
+const date = day;
 const roomIds = z.array(z.int().positive()).min(1).max(MOST_ROOMS);
 const price = z.int().min(10_000).max(1_000_000_000);
 const minNights = z.int().min(1).max(90);
@@ -80,6 +80,8 @@ const gridAnswer = z.object({
 
 const seasonBody = z.object({
   id: z.int().positive().optional(),
+  // The version that the person read. A change needs it (6.1.3).
+  version: z.int().positive().optional(),
   name: z.string().trim().min(2).max(80),
   start_date: date,
   end_date: date,
@@ -88,7 +90,8 @@ const seasonBody = z.object({
     .array(
       z.object({
         room_id: z.int().positive(),
-        price_idr: z.int().min(0).max(1_000_000_000),
+        // 0 is the room price (6.4.21). Any other price has the minimum of a room price (6.2.7).
+        price_idr: z.union([z.literal(0), price]),
         min_nights: minNights.nullable().optional(),
       }),
     )
@@ -101,6 +104,7 @@ const seasonAnswer = z.object({
   items: z.array(
     z.object({
       id: z.number(),
+      version: z.number(),
       name: z.string(),
       start_date: z.string(),
       end_date: z.string(),
@@ -124,6 +128,7 @@ const dayRule = z.object({
 });
 const weekdayBody = z.object({
   room_ids: roomIds,
+  loaded_at: z.iso.datetime({ offset: true }).optional(),
   days: z
     .array(dayRule)
     .length(7)
@@ -135,6 +140,7 @@ const weekdayBody = z.object({
     ),
 });
 const weekdayAnswer = z.object({
+  loaded_at: z.string(),
   hotel: z.object({ id: z.number(), name: z.string() }),
   rooms: z.array(
     z.object({
@@ -148,12 +154,13 @@ const weekdayAnswer = z.object({
 const byId = z.object({ id: z.coerce.number().int().positive() });
 
 /** The hotel that holds each of these active rooms. Undefined when the person cannot see each of them. */
-export async function hotelOfRooms(tx: Transaction, staff: Staff, ids: readonly number[]) {
+export async function hotelOfRooms(tx: Transaction, staff: Staff, ids: readonly number[], kept: number[] = []) {
   const wanted = [...new Set(ids)];
+  // `kept` are rooms that the record already has. They can stay when they are switched off.
   const found = await tx
     .select({ propertyId: units.propertyId })
     .from(units)
-    .where(and(inArray(units.id, wanted), eq(units.isActive, true)));
+    .where(and(inArray(units.id, wanted), or(eq(units.isActive, true), inArray(units.id, kept))));
   const [first] = found;
   if (!first || found.length !== wanted.length || found.some((room) => room.propertyId !== first.propertyId)) {
     return undefined;
@@ -166,6 +173,20 @@ interface Deps {
   hotel: preHandlerAsyncHookHandler;
   now: () => Date;
 }
+
+/** The time of the database now, to compare with `updated_at` at the next save. */
+const clockNow = async (tx: Transaction) => {
+  const found = await tx.execute<{ now: string }>(
+    sql`SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS now`,
+  );
+  return found.rows[0]?.now;
+};
+
+/** The prices of a season, for the change record (7.2.8). */
+const ratesOf = async (tx: Transaction, seasonId: number) =>
+  (await tx.select().from(seasonRates).where(eq(seasonRates.seasonId, seasonId)).orderBy(asc(seasonRates.unitId))).map(
+    (rate) => ({ room_id: rate.unitId, price_idr: rate.nightlyRateIdr, min_nights: rate.minNights }),
+  );
 
 export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) {
   const read = [hotel, requireStaff(pool, 'readRooms', now)];
@@ -182,9 +203,7 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       if (!current) return null;
       // Waits for a change that is being saved, so each later change has a later time than `loaded_at`.
       await tx.execute(sql`SELECT 1 FROM properties WHERE id = ${current.id} FOR SHARE`);
-      const clock = await tx.execute<{ now: string }>(
-        sql`SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS now`,
-      );
+      const loadedAt = await clockNow(tx);
       const today = await todayOfBusiness(tx, now());
       const from = parsed.data.from ?? today;
       const all = await pricedRooms(tx, current.id);
@@ -195,7 +214,7 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
         nightsBetween(from, addDays(from, days)),
       );
       const types = [...new Map(all.map((room) => [room.typeId, { id: room.typeId, name: room.type }])).values()];
-      return { hotel: current, today, from, loaded_at: clock.rows[0]?.now, types, rooms };
+      return { hotel: current, today, from, loaded_at: loadedAt, types, rooms };
     });
     if (!found) return reply.code(404).send({ code: ERROR_CODES.notFound });
     return gridAnswer.parse(found);
@@ -262,6 +281,11 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
           .limit(1);
         if (changed) return { conflict: changed.night };
       }
+      const old = await tx
+        .select()
+        .from(dateOverrides)
+        .where(and(inArray(dateOverrides.unitId, rooms), inArray(dateOverrides.nightDate, dates)))
+        .orderBy(asc(dateOverrides.unitId), asc(dateOverrides.nightDate));
       const updatedAt = sql`clock_timestamp()`;
       const rows = rooms.flatMap((unitId) =>
         dates.map((nightDate) => ({ ...written, accountId, unitId, nightDate, updatedAt })),
@@ -280,8 +304,20 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
         tx,
         request,
         { action: 'prices.changed', subject: 'property', id: found.id },
-        {},
-        { rooms, from, to, weekdays, ...set, removed: clear },
+        // The old values of each night that had a value of its own.
+        {
+          nights: old.map((night) => ({
+            room_id: night.unitId,
+            date: night.nightDate,
+            price_idr: night.nightlyRateIdr,
+            min_nights: night.minNights,
+            closed_to_arrival: night.closedToArrival,
+            closed_to_departure: night.closedToDeparture,
+            stop_sell: night.stopSell,
+            note: night.note,
+          })),
+        },
+        { rooms, from, to, weekdays, ...set, removed: clear, nights: rows.length },
       );
       return { nights_changed: rows.length };
     });
@@ -311,6 +347,7 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       rooms: found.rooms.map((room) => ({ id: room.id, name: room.name, base_rate_idr: room.base })),
       items: found.items.map((season) => ({
         id: season.id,
+        version: season.rowVersion,
         name: season.name,
         start_date: season.startDate,
         end_date: season.endDate,
@@ -327,7 +364,8 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const parsed = seasonBody.safeParse(request.body);
     if (!parsed.success) return invalid(fieldsOf(parsed.error));
-    const { id, name, start_date: startDate, end_date: endDate, priority, rates } = parsed.data;
+    const { id, version, name, start_date: startDate, end_date: endDate, priority, rates } = parsed.data;
+    if (id && !version) return invalid(['version']);
     // 6.4.19
     if (endDate < startDate) return invalid(['end_date']);
     if (new Set(rates.map((rate) => rate.room_id)).size !== rates.length) return invalid(['rates']);
@@ -350,9 +388,27 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
           .where(and(eq(seasons.id, seasonId), eq(seasons.propertyId, propertyId)))
           .for('no key update');
         if (!old) return null;
-        before = { name: old.name, startDate: old.startDate, endDate: old.endDate, priority: old.priority };
-        await tx.update(seasons).set(values).where(eq(seasons.id, seasonId));
-        await tx.delete(seasonRates).where(eq(seasonRates.seasonId, seasonId));
+        if (old.rowVersion !== version) return 'changed' as const;
+        before = {
+          name: old.name,
+          startDate: old.startDate,
+          endDate: old.endDate,
+          priority: old.priority,
+          rates: await ratesOf(tx, seasonId),
+        };
+        await tx
+          .update(seasons)
+          .set({ ...values, rowVersion: old.rowVersion + 1 })
+          .where(eq(seasons.id, seasonId));
+        // A room that is switched off is not in the form, so it keeps its price.
+        await tx
+          .delete(seasonRates)
+          .where(
+            and(
+              eq(seasonRates.seasonId, seasonId),
+              inArray(seasonRates.unitId, tx.select({ id: units.id }).from(units).where(eq(units.isActive, true))),
+            ),
+          );
       } else {
         const [row] = await tx
           .insert(seasons)
@@ -375,6 +431,7 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       return { id: seasonId };
     });
     if (!made) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    if (made === 'changed') return reply.code(409).send({ code: ERROR_CODES.versionConflict });
     return reply.code(id ? 200 : 201).send(made);
   });
 
@@ -383,9 +440,17 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
     const removed = await withAccount(pool, request.accountId as number, async (tx) => {
       const [season] = await tx.select().from(seasons).where(eq(seasons.id, id)).for('update');
       if (!season || !(await namedHotel(tx, request.staff as Staff, season.propertyId))) return false;
+      const before = {
+        name: season.name,
+        startDate: season.startDate,
+        endDate: season.endDate,
+        priority: season.priority,
+        rates: await ratesOf(tx, id),
+      };
       await tx.delete(seasons).where(eq(seasons.id, id));
       const what = { action: 'season.removed', subject: 'season', id } as const;
-      await recordChange(tx, request, what, { name: season.name }, { name: null });
+      const after = { name: null, startDate: null, endDate: null, priority: null, rates: null };
+      await recordChange(tx, request, what, before, after);
       return true;
     });
     if (!removed) return reply.code(404).send({ code: ERROR_CODES.notFound });
@@ -469,6 +534,9 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
     const found = await withAccount(pool, request.accountId as number, async (tx) => {
       const current = await currentHotel(tx, request.staff as Staff);
       if (!current) return null;
+      // As the grid does: wait for a save, then read the time.
+      await tx.execute(sql`SELECT 1 FROM properties WHERE id = ${current.id} FOR SHARE`);
+      const loadedAt = await clockNow(tx);
       const rooms = await pricedRooms(tx, current.id);
       const rules = await tx
         .select()
@@ -479,11 +547,12 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
             rooms.map((room) => room.id),
           ),
         );
-      return { current, rooms, rules, rounding: await priceStep(tx) };
+      return { current, loadedAt, rooms, rules, rounding: await priceStep(tx) };
     });
     if (!found) return reply.code(404).send({ code: ERROR_CODES.notFound });
     return weekdayAnswer.parse({
       hotel: found.current,
+      loaded_at: found.loadedAt,
       rooms: found.rooms.map((room) => ({
         id: room.id,
         name: room.name,
@@ -517,11 +586,47 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
     if (!parsed.success) {
       return reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields: fieldsOf(parsed.error) } });
     }
-    const { room_ids: ids, days } = parsed.data;
+    const { room_ids: ids, days, loaded_at: loadedAt } = parsed.data;
     const accountId = request.accountId as number;
     const saved = await withAccount(pool, accountId, async (tx) => {
       const found = await hotelOfRooms(tx, request.staff as Staff, ids);
-      if (!found) return false;
+      if (!found) return 'no room' as const;
+      await lockHotel(tx, found.id);
+      // 6.1.3
+      const old = await tx
+        .select()
+        .from(weekdayRules)
+        .where(inArray(weekdayRules.unitId, ids))
+        .orderBy(asc(weekdayRules.unitId), asc(weekdayRules.weekday));
+      if (loadedAt) {
+        const [changed] = await tx
+          .select({ weekday: weekdayRules.weekday })
+          .from(weekdayRules)
+          .where(and(inArray(weekdayRules.unitId, ids), gt(weekdayRules.updatedAt, sql`${loadedAt}::timestamptz`)))
+          .limit(1);
+        if (changed) return 'changed' as const;
+      }
+      // A night after these rules must not cost almost nothing. The floor of the room helps.
+      const rounding = await priceStep(tx);
+      const tooLow = (await pricedRooms(tx, found.id))
+        .filter((room) => ids.includes(room.id))
+        .some((room) =>
+          days.some(
+            (rule) =>
+              nightPrice({
+                ...rounding,
+                date: '2000-01-01',
+                base: room.base,
+                datePrice: null,
+                seasons: [],
+                weekday: { type: rule.adjustment_type, value: rule.adjustment_value },
+                rate: NO_CHANGE,
+                floor: room.floor,
+                ceiling: room.ceiling,
+              }).price < 10_000,
+          ),
+        );
+      if (tooLow) return 'too low' as const;
       await tx
         .insert(weekdayRules)
         .values(
@@ -533,6 +638,7 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
               adjustmentType: day.adjustment_type,
               adjustmentValue: day.adjustment_value,
               arrivalAllowed: day.arrival_allowed,
+              updatedAt: sql`clock_timestamp()`,
             })),
           ),
         )
@@ -542,19 +648,31 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
             adjustmentType: sql`excluded.adjustment_type`,
             adjustmentValue: sql`excluded.adjustment_value`,
             arrivalAllowed: sql`excluded.arrival_allowed`,
-            updatedAt: sql`NOW()`,
+            updatedAt: sql`clock_timestamp()`,
           },
         });
       await recordChange(
         tx,
         request,
         { action: 'weekday_rules.changed', subject: 'property', id: found.id },
-        {},
+        {
+          days: old.map((rule) => ({
+            room_id: rule.unitId,
+            weekday: rule.weekday,
+            adjustment_type: rule.adjustmentType,
+            adjustment_value: rule.adjustmentValue,
+            arrival_allowed: rule.arrivalAllowed,
+          })),
+        },
         { rooms: ids, days },
       );
-      return true;
+      return 'saved' as const;
     });
-    if (!saved) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    if (saved === 'no room') return reply.code(404).send({ code: ERROR_CODES.notFound });
+    if (saved === 'changed') return reply.code(409).send({ code: ERROR_CODES.versionConflict });
+    if (saved === 'too low') {
+      return reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields: ['days'] } });
+    }
     return { saved: true };
   });
 }

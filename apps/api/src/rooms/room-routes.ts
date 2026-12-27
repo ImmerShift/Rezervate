@@ -13,7 +13,7 @@ import {
 import { todayIn } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq } from 'drizzle-orm';
-import type { FastifyInstance, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
 import { currentHotel, fieldsOf, namedHotel, optionalText, recordChange } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
@@ -71,8 +71,11 @@ const version = z.int().positive();
 const newType = typeFields.extend({ property_id: z.int().positive() });
 const typeChange = typeFields.partial().extend({ version, is_active: z.boolean().optional() });
 const newRoom = roomFields.extend({ room_type_id: z.int().positive() });
-const roomChange = roomFields.partial().extend({ version, is_active: z.boolean().optional() });
-const linksBody = z.object({ part_ids: z.array(z.int().positive()).max(200) });
+const partIds = z.array(z.int().positive()).max(200);
+const linksBody = z.object({ part_ids: partIds });
+const roomChange = roomFields
+  .partial()
+  .extend({ version, is_active: z.boolean().optional(), part_ids: partIds.optional() });
 const byId = z.object({ id: z.coerce.number().int().positive() });
 
 const listAnswer = z.object({
@@ -352,15 +355,41 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
     return reply.code(201).send(result);
   });
 
+  /** Sets the rooms inside this room. Returns a refusal, or the rooms inside before and after. */
+  async function setParts(tx: Transaction, request: FastifyRequest, room: RoomRow, parts: number[]) {
+    const inside = async () =>
+      (await tx.select().from(unitLinks).where(eq(unitLinks.wholeUnitId, room.id)))
+        .map((link) => link.partUnitId)
+        .sort();
+    const before = await inside();
+    // A room can never be inside itself.
+    if (parts.includes(room.id)) return refuse(400, ERROR_CODES.validationFailed, { fields: ['part_ids'] });
+    const outcome = await setRoomsInside(tx, {
+      accountId: request.accountId as number,
+      propertyId: room.propertyId,
+      wholeUnitId: room.id,
+      partUnitIds: parts,
+      today: await todayOfBusiness(tx, now()),
+    });
+    if (outcome.invalid) return refuse(400, ERROR_CODES.validationFailed, { fields: ['part_ids'] });
+    if (outcome.clash) return refuse(409, ERROR_CODES.linkClash, { date: outcome.clash });
+    const after = await inside();
+    const what = { action: 'room.links_changed', subject: 'room', id: room.id } as const;
+    await recordChange(tx, request, what, { part_ids: before }, { part_ids: after });
+    return { part_ids: after };
+  }
+
   server.patch('/admin/rooms/:id', { preHandler: change }, async (request, reply) => {
     const { id } = byId.parse(request.params);
     const parsed = roomChange.safeParse(request.body);
     if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
-    const { version: expected, ...values } = parsed.data;
+    const { version: expected, part_ids: parts, ...values } = parsed.data;
     const result = await withAccount(pool, request.accountId as number, async (tx) => {
-      const [row] = await tx.select().from(units).where(eq(units.id, id));
+      // The lock keeps the version until the end, so the links are not saved for an old form.
+      const [row] = await tx.select().from(units).where(eq(units.id, id)).for('no key update');
       const room = await visible(tx, request.staff as Staff, row);
       if (!room) return notFound();
+      if (room.rowVersion !== expected) return conflict();
       const [type] = await tx.select().from(unitTypes).where(eq(unitTypes.id, room.unitTypeId)).for('no key update');
       const before = roomValues(room);
       const after = { ...before, ...values } as ReturnType<typeof roomValues>;
@@ -383,6 +412,11 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
         });
         if (date) return refuse(409, ERROR_CODES.roomInUse, { date });
       }
+      // The links come last of the checks: a refusal writes nothing.
+      if (parts) {
+        const linked = await setParts(tx, request, room, parts);
+        if ('status' in linked) return linked;
+      }
       const done = await tx
         .update(units)
         .set({ ...roomColumns(after), rowVersion: expected + 1, updatedAt: now() })
@@ -403,23 +437,7 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
       const [row] = await tx.select().from(units).where(eq(units.id, id));
       const room = await visible(tx, request.staff as Staff, row);
       if (!room) return notFound();
-      const inside = async () =>
-        (await tx.select().from(unitLinks).where(eq(unitLinks.wholeUnitId, id))).map((link) => link.partUnitId).sort();
-      const before = await inside();
-      // A room can never be inside itself.
-      if (parts.includes(id)) return refuse(400, ERROR_CODES.validationFailed, { fields: ['part_ids'] });
-      const outcome = await setRoomsInside(tx, {
-        accountId: request.accountId as number,
-        propertyId: room.propertyId,
-        wholeUnitId: id,
-        partUnitIds: parts,
-        today: await todayOfBusiness(tx, now()),
-      });
-      if (outcome.invalid) return refuse(400, ERROR_CODES.validationFailed, { fields: ['part_ids'] });
-      if (outcome.clash) return refuse(409, ERROR_CODES.linkClash, { date: outcome.clash });
-      const what = { action: 'room.links_changed', subject: 'room', id } as const;
-      await recordChange(tx, request, what, { part_ids: before }, { part_ids: await inside() });
-      return { part_ids: await inside() };
+      return setParts(tx, request, room, parts);
     });
     if ('status' in result) return reply.code(result.status).send(result.body);
     return result;

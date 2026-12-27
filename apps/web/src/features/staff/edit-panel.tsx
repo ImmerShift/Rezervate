@@ -45,7 +45,17 @@ export function EditPanel({
         closeText={words.frame.close}
         title={title}
       >
-        {open && <div onChange={() => setDirty(true)}>{children}</div>}
+        {open && (
+          // A button that changes the form, such as "Add step", has `data-changes`. A key press clicks it too.
+          // biome-ignore lint/a11y/useKeyWithClickEvents: the buttons inside take the keys
+          // biome-ignore lint/a11y/noStaticElementInteractions: it only listens to its children
+          <div
+            onChange={() => setDirty(true)}
+            onClick={(event) => (event.target as Element).closest('[data-changes]') && setDirty(true)}
+          >
+            {children}
+          </div>
+        )}
       </SidePanel>
       <Dialog
         open={asking}

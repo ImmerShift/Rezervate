@@ -3,7 +3,7 @@ import { type Pool, type Transaction, unitPhotos, units, unitTypes, withAccount 
 import type { FileStore } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq } from 'drizzle-orm';
-import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
 import { fieldsOf, recordChange } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
@@ -12,7 +12,13 @@ import { visible } from './room-routes.ts';
 
 const MOST_PHOTOS = 30;
 const number = z.coerce.number().int().positive();
-const altText = z.string().trim().min(3).max(160);
+// The database refuses a zero character, so the check does too.
+const altText = z
+  .string()
+  .trim()
+  .min(3)
+  .max(160)
+  .refine((text) => !text.includes('\u0000'));
 
 const owner = z
   .object({ room_type_id: number.optional(), room_id: number.optional() })
@@ -83,13 +89,18 @@ export function unitPhotoRoutes(server: FastifyInstance, { pool, hotel, now, fil
   const write = [hotel, requireStaff(pool, 'changeRooms', now)];
 
   // The form is read whole, so its limit is just above the limit of 1 photo.
-  server.addContentTypeParser(
-    'multipart/form-data',
-    { parseAs: 'buffer', bodyLimit: PHOTO_MAX_BYTES + 64 * 1024 },
-    (_request, body, done) => done(null, body),
-  );
+  // Its own scope, so no other request accepts a form. The hooks run before the body is read, so a person
+  // who is not signed in cannot make the server hold 10 MB.
+  server.register(async (forms) => {
+    forms.addContentTypeParser(
+      'multipart/form-data',
+      { parseAs: 'buffer', bodyLimit: PHOTO_MAX_BYTES + 64 * 1024 },
+      (_request, body, done) => done(null, body),
+    );
+    forms.post('/admin/photos', { onRequest: write }, receivePhoto);
+  });
 
-  server.post('/admin/photos', { preHandler: write }, async (request, reply) => {
+  async function receivePhoto(request: FastifyRequest, reply: FastifyReply) {
     const invalid = (fields: string[]) =>
       reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const form = await new Response(request.body as Buffer<ArrayBuffer>, {
@@ -122,39 +133,48 @@ export function unitPhotoRoutes(server: FastifyInstance, { pool, hotel, now, fil
     if ('code' in made) return reply.code(400).send({ code: made.code });
     // Files are written outside the transaction (25.1.3).
     const keys: string[] = [];
-    for (const content of [original, ...made.copies]) keys.push(await files.put(accountId, content));
-    const [originalKey, key1600, key800, key400] = keys as [string, string, string, string];
-
-    const result = await withAccount(pool, accountId, async (tx) => {
-      const found = await ownerOf(tx, staff, of.data, true);
-      if (!found) return 'gone' as const;
-      const photos = await photosOf(tx, of.data);
-      if (photos.length >= MOST_PHOTOS) return 'full' as const;
-      const [row] = await tx
-        .insert(unitPhotos)
-        .values({
-          accountId,
-          propertyId: found.propertyId,
-          unitTypeId: of.data.room_type_id,
-          unitId: of.data.room_id,
-          position: (photos.at(-1)?.position ?? -1) + 1,
-          altText: text.data.alt_text,
-          originalKey,
-          key1600,
-          key800,
-          key400,
-        })
-        .returning({ id: unitPhotos.id });
-      const id = (row as { id: number }).id;
-      await recordChange(tx, request, { action: 'photo.added', subject: 'photo', id }, {}, of.data);
-      return { id, url_400: `/admin/photos/${id}/400` };
+    const removeFiles = async () => {
+      for (const key of keys) await files.remove(accountId, key);
+    };
+    const written = async () => {
+      for (const content of [original, ...made.copies]) keys.push(await files.put(accountId, content));
+      const [originalKey, key1600, key800, key400] = keys as [string, string, string, string];
+      return withAccount(pool, accountId, async (tx) => {
+        const found = await ownerOf(tx, staff, of.data, true);
+        if (!found) return 'gone' as const;
+        const photos = await photosOf(tx, of.data);
+        if (photos.length >= MOST_PHOTOS) return 'full' as const;
+        const [row] = await tx
+          .insert(unitPhotos)
+          .values({
+            accountId,
+            propertyId: found.propertyId,
+            unitTypeId: of.data.room_type_id,
+            unitId: of.data.room_id,
+            position: (photos.at(-1)?.position ?? -1) + 1,
+            altText: text.data.alt_text,
+            originalKey,
+            key1600,
+            key800,
+            key400,
+          })
+          .returning({ id: unitPhotos.id });
+        const id = (row as { id: number }).id;
+        await recordChange(tx, request, { action: 'photo.added', subject: 'photo', id }, {}, of.data);
+        return { id, url_400: `/admin/photos/${id}/400` };
+      });
+    };
+    // A failed write leaves no file behind.
+    const result = await written().catch(async (error: unknown) => {
+      await removeFiles();
+      throw error;
     });
     if (typeof result === 'string') {
-      for (const key of keys) await files.remove(accountId, key);
+      await removeFiles();
       return result === 'full' ? tooMany() : notFound();
     }
     return reply.code(201).send(result);
-  });
+  }
 
   server.get('/admin/photos', { preHandler: read }, async (request, reply) => {
     const of = owner.safeParse(request.query);
@@ -190,11 +210,14 @@ export function unitPhotoRoutes(server: FastifyInstance, { pool, hotel, now, fil
     const key = photo && { '400': photo.key400, '800': photo.key800, '1600': photo.key1600 }[parsed.data.size];
     const content = key ? await files.get(accountId, key) : null;
     if (!content) return reply.code(404).send({ code: ERROR_CODES.notFound });
-    return reply
-      .header('content-type', 'image/webp')
-      .header('x-content-type-options', 'nosniff')
-      .header('cache-control', 'private, max-age=86400, immutable')
-      .send(content);
+    return (
+      reply
+        .header('content-type', 'image/webp')
+        .header('x-content-type-options', 'nosniff')
+        // No copy stays in the browser: the next person on a shared computer must sign in.
+        .header('cache-control', 'no-store')
+        .send(content)
+    );
   });
 
   server.patch('/admin/photos/:id', { preHandler: write }, async (request, reply) => {
@@ -210,6 +233,14 @@ export function unitPhotoRoutes(server: FastifyInstance, { pool, hotel, now, fil
       if (!photo) return false;
       const of = ownerColumns(photo);
       await ownerOf(tx, staff, of, true);
+      const what = { action: 'photo.changed', subject: 'photo', id } as const;
+      await recordChange(
+        tx,
+        request,
+        what,
+        { alt_text: photo.altText, sort_order: photo.position },
+        { alt_text: alt ?? photo.altText, sort_order: cover ? 0 : (order ?? photo.position) },
+      );
       if (alt) await tx.update(unitPhotos).set({ altText: alt }).where(eq(unitPhotos.id, id));
       const place = cover ? 0 : order;
       if (place !== undefined) {

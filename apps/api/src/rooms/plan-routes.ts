@@ -14,7 +14,7 @@ import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
-import { currentHotel, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
+import { currentHotel, day, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { hotelOfRooms } from './price-routes.ts';
 import { visible } from './room-routes.ts';
@@ -26,7 +26,7 @@ const code = (most: number) =>
     .toUpperCase()
     .regex(new RegExp(`^[A-Z0-9_-]{2,${most}}$`));
 const name = z.string().trim().min(2).max(120);
-const date = z.iso.date().nullable();
+const date = day.nullable();
 const nights = z.int().min(1).max(90);
 const step = z.object({
   days_before: z.int().min(0).max(365),
@@ -381,7 +381,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
         .where(and(eq(policies.id, after.policy_id), eq(policies.propertyId, plan.propertyId)));
       if (!rule) return notFound();
       if (roomIds) {
-        if ((await hotelOfRooms(tx, staff, roomIds))?.id !== plan.propertyId) return notFound();
+        if ((await hotelOfRooms(tx, staff, roomIds, linked))?.id !== plan.propertyId) return notFound();
         await tx.delete(unitRatePlans).where(eq(unitRatePlans.ratePlanId, id));
         await linkRooms(tx, accountId, plan.propertyId, id, roomIds);
       }

@@ -42,6 +42,8 @@ export function Layer({
       onClose={onClose}
       // Esc asks the screen, so a changed form can ask first.
       onCancel={(event) => {
+        // A closed file window of a field inside also sends "cancel".
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onClose();
       }}

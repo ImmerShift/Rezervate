@@ -161,10 +161,17 @@ describe('prices for dates', () => {
     // A replace keeps the number and takes the new rates.
     const replaced = await season({
       id: free.json().id,
+      version: 1,
       name: 'August 2',
-      rates: [{ room_id: rooms[1], price_idr: 9 }],
+      rates: [{ room_id: rooms[1], price_idr: 20_000 }],
     });
     assert.equal(replaced.statusCode, 200, replaced.body);
+    // 6.1.3: a person with the old form cannot write over that change.
+    const late = await season({ id: free.json().id, version: 1 });
+    assert.equal(late.json().code, 'VERSION_CONFLICT', late.body);
+    // A price typed as 400 for 400,000 does not save.
+    const tiny = await season({ rates: [{ room_id: rooms[0], price_idr: 400 }] });
+    assert.deepEqual(tiny.json().details.fields, ['rates']);
     assert.equal((await app.ask('owner', 'DELETE', `/admin/seasons/${free.json().id}`)).statusCode, 200);
     assert.equal((await app.ask('owner', 'DELETE', `/admin/seasons/${free.json().id}`)).statusCode, 404);
   });
@@ -186,6 +193,17 @@ describe('prices for dates', () => {
     assert.equal(saturday.sample_price_idr, 1_100_000);
     const six = await app.ask('owner', 'PUT', '/admin/weekday-rules', { room_ids: [rooms[2]], days: days.slice(1) });
     assert.equal(six.statusCode, 400);
+
+    // 6.1.3: a second person with an older form is refused.
+    const save = (body: object) =>
+      app.ask('manager', 'PUT', '/admin/weekday-rules', { room_ids: [rooms[2]], days, ...body });
+    assert.equal((await save({ loaded_at: rules.loaded_at })).statusCode, 200);
+    assert.equal((await save({ loaded_at: rules.loaded_at })).json().code, 'VERSION_CONFLICT');
+    // A night cannot fall to almost nothing.
+    const free = days.map((day) => ({ ...day, adjustment_type: 'fixed_idr', adjustment_value: -999_999_000 }));
+    assert.deepEqual((await save({ days: free })).json().details.fields, ['days']);
+    // A date far outside the years of a booking is refused, not an error of the server.
+    assert.equal((await app.ask('owner', 'GET', '/admin/rate-grid?from=9999-12-31')).statusCode, 400);
   });
 
   it('6.4.1 shows the closed dates of a room with the reason', async () => {
@@ -224,8 +242,8 @@ describe('prices for dates', () => {
     const range = { from: '2027-04-01', to: '2027-04-02', price_idr: 20_000 };
     assert.equal((await change({ room_ids: [roomId], ...range })).statusCode, 404);
     assert.equal((await change({ room_ids: [rooms[0], roomId], ...range })).statusCode, 404);
-    assert.equal((await season({ rates: [{ room_id: roomId, price_idr: 1 }] })).statusCode, 404);
-    assert.equal((await season({ id: Number(theirSeason.id) })).statusCode, 404);
+    assert.equal((await season({ rates: [{ room_id: roomId, price_idr: 20_000 }] })).statusCode, 404);
+    assert.equal((await season({ id: Number(theirSeason.id), version: 1 })).statusCode, 404);
     assert.equal((await app.ask('owner', 'DELETE', `/admin/seasons/${theirSeason.id}`)).statusCode, 404);
     const copy = await app.ask('owner', 'POST', '/admin/seasons/copy', {
       property_id: Number(theirRoom.property_id),

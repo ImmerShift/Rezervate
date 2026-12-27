@@ -144,6 +144,43 @@ describe('rooms and closed dates', () => {
     assert.deepEqual((await parts(['GV1'])).json(), { code: 'LINK_CLASH', details: { date: march(21) } });
   });
 
+  test('6.1.3 6.2.13 the rooms inside save with the room, and a refused save changes nothing', async () => {
+    const save = async (values: object) => {
+      const villa = await roomOf('VILLA');
+      const body = { version: villa.version, part_ids: [(await roomOf('GV3')).id], ...values };
+      return t.ask('owner', 'PATCH', `/admin/rooms/${villa.id}`, body);
+    };
+    const before = (await roomOf('VILLA')).part_ids;
+    assert.equal((await save({ version: 999 })).json().code, 'VERSION_CONFLICT');
+    assert.equal((await save({ code: 'GV1' })).json().code, 'CODE_IN_USE');
+    assert.deepEqual((await roomOf('VILLA')).part_ids, before);
+    assert.equal((await save({})).statusCode, 200);
+    assert.deepEqual((await roomOf('VILLA')).part_ids, [(await roomOf('GV3')).id]);
+  });
+
+  test('6.2.13 opening dates waits for a change of the rooms inside', async () => {
+    const made = await close('GV2', march(27), march(28));
+    assert.equal(made.statusCode, 201, made.body);
+    // A change of the rooms inside holds the lock of the hotel while it copies nights.
+    const other = await t.database.migrator.connect();
+    let done = false;
+    try {
+      await other.query('BEGIN');
+      await other.query(`SELECT set_config('app.current_account_id', $1, true)`, [String(t.a.accountId)]);
+      await other.query('SELECT 1 FROM properties WHERE id = $1 FOR NO KEY UPDATE', [t.a.propertyId]);
+      const opening = t.ask('owner', 'DELETE', `/admin/blocks/${made.json().id}`).then((answer) => {
+        done = true;
+        return answer;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      assert.equal(done, false);
+      await other.query('COMMIT');
+      assert.equal((await opening).statusCode, 200);
+    } finally {
+      other.release();
+    }
+  });
+
   test('26.1.3 6.1.1 6.1.2 each request refuses each other role and a person with no sign in', async () => {
     const changers: Role[] = ['owner', 'manager'];
     const desk: Role[] = ['owner', 'manager', 'reservations'];

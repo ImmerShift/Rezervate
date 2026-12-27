@@ -77,9 +77,10 @@ export function Rooms() {
     }
     const room = editing.room && (rooms.find(({ id }) => id === editing.room?.id) ?? editing.room);
     // A room that is inside a different unit, or that has rooms inside, cannot go inside this one (6.2.16).
+    // A room that is switched off stays in the list while it is inside, so a save keeps it.
     const others = rooms.filter(
       (other) =>
-        other.is_active &&
+        (other.is_active || room?.part_ids.includes(other.id)) &&
         other.id !== room?.id &&
         other.part_ids.length === 0 &&
         !rooms.some((whole) => whole.id !== room?.id && whole.part_ids.includes(other.id)),

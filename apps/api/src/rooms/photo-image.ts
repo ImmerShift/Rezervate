@@ -14,8 +14,17 @@ const isPhotoType = (file: Buffer) =>
   file.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ||
   (file.toString('latin1', 0, 4) === 'RIFF' && file.toString('latin1', 8, 12) === 'WEBP');
 
+// 1 picture at a time in this process: each can need hundreds of MB of memory.
+let queue: Promise<unknown> = Promise.resolve();
+
 /** The 3 WebP copies, or the error code of the file. The copies hold no file data such as a place. */
-export async function photoCopies(file: Buffer): Promise<{ copies: Buffer[] } | { code: string }> {
+export function photoCopies(file: Buffer): Promise<{ copies: Buffer[] } | { code: string }> {
+  const made = queue.then(() => copiesOf(file));
+  queue = made.catch(() => {});
+  return made;
+}
+
+async function copiesOf(file: Buffer): Promise<{ copies: Buffer[] } | { code: string }> {
   if (file.length > PHOTO_MAX_BYTES) return { code: ERROR_CODES.fileTooLarge };
   if (!isPhotoType(file)) return { code: ERROR_CODES.fileTypeNotAllowed };
   const image = sharp(file, { limitInputPixels: MOST_PIXELS });

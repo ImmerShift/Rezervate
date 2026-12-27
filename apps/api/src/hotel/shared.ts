@@ -38,6 +38,9 @@ export async function namedHotel(tx: Transaction, staff: Staff, propertyId: numb
   return (await hotelsOf(tx, staff)).find(({ id }) => id === propertyId);
 }
 
+/** A date of a room, a price or a limit. A date far outside these years breaks the date arithmetic. */
+export const day = z.iso.date().refine((date) => date >= '2020-01-01' && date <= '2100-12-31');
+
 type Subject =
   | 'account'
   | 'property'

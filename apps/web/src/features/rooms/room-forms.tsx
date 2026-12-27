@@ -228,9 +228,9 @@ export function RoomForm({
       if (await save.send('/admin/rooms', body)) onSaved();
       return;
     }
-    // The links first: a refused link leaves the room as it was, with its version.
-    if (changed && !(await save.send(`/admin/rooms/${room.id}/links`, { part_ids: parts }, 'PUT'))) return;
-    if (await save.send(`/admin/rooms/${room.id}`, body, 'PATCH')) onSaved();
+    // 1 request, so a refused save changes nothing.
+    const sent = changed ? { ...body, part_ids: parts } : body;
+    if (await save.send(`/admin/rooms/${room.id}`, sent, 'PATCH')) onSaved();
   }
 
   const field = (name: keyof Room & string, label: string, more: object = {}) => (

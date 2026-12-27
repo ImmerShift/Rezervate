@@ -315,6 +315,7 @@ export const unitRatePlans = pgTable('unit_rate_plans', {
 });
 
 export const seasons = pgTable('seasons', {
+  rowVersion: integer('row_version').notNull().default(1),
   id: id(),
   ...hotelBusiness,
   name: varchar('name', { length: 80 }).notNull(),

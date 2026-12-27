@@ -13,6 +13,7 @@ import { useSend } from '../staff/use-send.ts';
 import { amountShown, dayShown } from './shared.ts';
 
 interface Season {
+  version: number;
   id: number;
   name: string;
   start_date: string;
@@ -140,11 +141,16 @@ export function Seasons({ mayChange }: { mayChange: boolean }) {
 
       <EditPanel
         open={editing !== null}
-        onClose={() => setEditing(null)}
+        // Reads the list again, so a refused save does not keep an old version.
+        onClose={() => {
+          setEditing(null);
+          load();
+        }}
         title={editing?.season ? text.editTitle : text.newTitle}
       >
         {editing && (
           <SeasonForm
+            key={`${editing.season?.id}-${editing.season?.version}`}
             season={editing.season}
             rooms={data.rooms}
             onSaved={async () => {
@@ -194,6 +200,7 @@ function SeasonForm({
     const minNights = numberOf(form.get('min_nights'));
     const body = {
       id: season?.id,
+      version: season?.version,
       name: form.get('name'),
       start_date: form.get('start_date'),
       end_date: form.get('end_date'),
@@ -249,7 +256,7 @@ function SeasonForm({
             label={room.name}
             name={`price-${room.id}`}
             inputMode="numeric"
-            defaultValue={season?.rates.find((rate) => rate.room_id === room.id)?.price_idr ?? room.base_rate_idr}
+            defaultValue={season?.rates.find((rate) => rate.room_id === room.id)?.price_idr ?? 0}
             error={wrong.includes('rates') ? words.rooms.examine : undefined}
           />
         ))}
@@ -261,7 +268,11 @@ function SeasonForm({
         defaultValue={season?.rates.find((rate) => rate.min_nights)?.min_nights ?? ''}
       />
       {save.problem && (
-        <Problem answer={save.problem} language={language} also={{ VALIDATION_FAILED: words.accounts.checkValues }} />
+        <Problem
+          answer={save.problem}
+          language={language}
+          also={{ ...words.rooms.errors, VALIDATION_FAILED: words.accounts.checkValues }}
+        />
       )}
       <div>
         <Button type="submit" kind="main" busy={save.busy} busyText={words.rooms.saving}>

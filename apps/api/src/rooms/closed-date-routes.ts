@@ -1,5 +1,5 @@
 // Closed dates of a room (6.5): requests B63 and B64, and the list for the screen.
-import { blocks, openNights, type Pool, takeNights, units, withAccount } from '@rezervate/db';
+import { blocks, lockHotel, openNights, type Pool, takeNights, units, withAccount } from '@rezervate/db';
 import { nightCount } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq, gt, isNull } from 'drizzle-orm';
@@ -146,6 +146,8 @@ export function closedDateRoutes(server: FastifyInstance, { pool, hotel, now }: 
       const [row] = await tx.select().from(blocks).where(eq(blocks.id, id)).for('no key update');
       const block = await visible(tx, request.staff as Staff, row);
       if (!block || block.releasedAt) return false;
+      // A change of the rooms inside copies nights under the same lock.
+      await lockHotel(tx, block.propertyId);
       await tx.update(blocks).set({ releasedAt: now() }).where(eq(blocks.id, id));
       await openNights(tx, id, await todayOfBusiness(tx, now()));
       await recordChange(

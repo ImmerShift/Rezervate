@@ -59,7 +59,10 @@ export function CancelRules({ mayChange }: { mayChange: boolean }) {
       ))}
       <EditPanel
         open={editing !== null}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+          load();
+        }}
         title={editing?.rule ? text.editTitle : text.newTitle}
       >
         {editing && (
@@ -199,6 +202,7 @@ function RuleForm({ rule, propertyId, onSaved }: { rule: CancelRule | null; prop
               onChange={(event) => edit(row.key, { percent: event.target.value })}
             />
             <Button
+              data-changes=""
               onClick={() => {
                 setPreset('custom');
                 setRows(rows.filter((other) => other.key !== row.key));
@@ -212,6 +216,7 @@ function RuleForm({ rule, propertyId, onSaved }: { rule: CancelRule | null; prop
         {faultOf('windows') && <p className="text-small font-semibold text-error">{text.fault}</p>}
         <div>
           <Button
+            data-changes=""
             icon="add"
             onClick={() => {
               setPreset('custom');

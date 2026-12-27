@@ -2,7 +2,7 @@
 
 // The 7 weekday rules of a room, with the price of 1 sample week (6.4.13, 6.4.14).
 import { fill, formatRupiah, messages, toLanguage } from '@rezervate/i18n';
-import { Button, Card, Failed, Loading, Note, SelectField, TextField } from '@rezervate/ui';
+import { Button, Card, Dialog, Failed, Loading, Note, SelectField, TextField } from '@rezervate/ui';
 import { type FormEvent, useState } from 'react';
 import { numberOf } from '../rooms/types.ts';
 import { Problem } from '../staff/problem.tsx';
@@ -21,6 +21,7 @@ interface Day {
   sample_price_idr: number;
 }
 interface Rules {
+  loaded_at: string;
   rooms: { id: number; name: string; days: Day[] }[];
 }
 
@@ -31,6 +32,9 @@ export function Weekdays({ mayChange }: { mayChange: boolean }) {
   const text = words.prices.weekdays;
   const { data, failed, load } = useLoad<Rules>('/admin/weekday-rules', active_hotel_id);
   const [roomId, setRoomId] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  /** The room that the person picked over typed changes. */
+  const [asked, setAsked] = useState<number | null>(null);
   const save = useSend();
 
   if (!data) {
@@ -38,6 +42,13 @@ export function Weekdays({ mayChange }: { mayChange: boolean }) {
   }
   const room = data.rooms.find(({ id }) => id === roomId) ?? data.rooms[0];
   if (!room) return <Note>{words.prices.noRooms}</Note>;
+
+  function show(id: number) {
+    setAsked(null);
+    setDirty(false);
+    setRoomId(id);
+    save.setDone('');
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,7 +63,9 @@ export function Weekdays({ mayChange }: { mayChange: boolean }) {
       };
     });
     const ids = form.has('all') ? data?.rooms.map(({ id }) => id) : [room?.id];
-    if (!(await save.send('/admin/weekday-rules', { room_ids: ids, days }, 'PUT'))) return;
+    const body = { room_ids: ids, days, loaded_at: data?.loaded_at };
+    if (!(await save.send('/admin/weekday-rules', body, 'PUT'))) return;
+    setDirty(false);
     await load();
     save.setDone('saved');
   }
@@ -63,8 +76,9 @@ export function Weekdays({ mayChange }: { mayChange: boolean }) {
         label={words.prices.room}
         value={room.id}
         onChange={(event) => {
-          setRoomId(Number(event.target.value));
-          save.setDone('');
+          const id = Number(event.target.value);
+          if (dirty) setAsked(id);
+          else show(id);
         }}
       >
         {data.rooms.map((one) => (
@@ -74,7 +88,27 @@ export function Weekdays({ mayChange }: { mayChange: boolean }) {
         ))}
       </SelectField>
       <p className="text-small text-muted">{text.hint}</p>
-      <form key={JSON.stringify(room)} onSubmit={submit} noValidate className="flex flex-col gap-3">
+      <Dialog
+        open={asked !== null}
+        onClose={() => setAsked(null)}
+        closeText={words.frame.close}
+        title={words.rooms.leaveTitle}
+      >
+        <p>{words.rooms.leaveText}</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={() => setAsked(null)}>{words.rooms.stay}</Button>
+          <Button kind="danger" onClick={() => show(asked ?? room.id)}>
+            {words.rooms.leave}
+          </Button>
+        </div>
+      </Dialog>
+      <form
+        key={JSON.stringify(room)}
+        onChange={() => setDirty(true)}
+        onSubmit={submit}
+        noValidate
+        className="flex flex-col gap-3"
+      >
         {room.days.map((day) => (
           <Card key={day.weekday} title={dayName(language, day.weekday)}>
             <fieldset disabled={!mayChange} className="grid min-w-0 grid-cols-2 items-start gap-3">

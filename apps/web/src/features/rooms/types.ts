@@ -52,6 +52,6 @@ export interface RoomList {
 export function numberOf(value: FormDataEntryValue | null): number | string | null {
   const text = String(value ?? '').trim();
   if (!text) return null;
-  const digits = /^\d{1,3}([.,]\d{3})+$/.test(text) ? text.replace(/[.,]/g, '') : text.replace(',', '.');
+  const digits = /^-?\d{1,3}([.,]\d{3})+$/.test(text) ? text.replace(/[.,]/g, '') : text.replace(',', '.');
   return Number.isFinite(Number(digits)) ? Number(digits) : text;
 }

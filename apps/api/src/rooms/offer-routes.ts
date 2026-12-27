@@ -4,12 +4,12 @@ import { ERROR_CODES } from '@rezervate/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
-import { currentHotel, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
+import { currentHotel, day, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { hotelOfRooms } from './price-routes.ts';
 import { visible } from './room-routes.ts';
 
-const date = z.iso.date().nullable();
+const date = day.nullable();
 const positive = z.int().positive();
 /** A new row names its hotel. A change names its row and the version that the person read. */
 const which = { property_id: positive.optional(), id: positive.optional(), version: positive.optional() };
@@ -245,8 +245,8 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
     const result = await withAccount(pool, accountId, async (tx) => {
       const staff = request.staff as Staff;
       /** Each room of the voucher is a room of the hotel. */
-      const roomsFit = async (hotelId: number, rooms: number[]) =>
-        !rooms.length || (await hotelOfRooms(tx, staff, rooms))?.id === hotelId;
+      const roomsFit = async (hotelId: number, rooms: number[], kept: number[] = []) =>
+        !rooms.length || (await hotelOfRooms(tx, staff, rooms, kept))?.id === hotelId;
       if (!id) {
         if (!(await namedHotel(tx, staff, propertyId as number))) return notFound();
         const made = { ...newVoucher, ...values } as Voucher;
@@ -275,7 +275,7 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       }
       const faults = voucherFaults(after);
       if (faults.length) return refuse(400, ERROR_CODES.validationFailed, faults);
-      if (values.room_ids && !(await roomsFit(voucher.propertyId, after.room_ids))) return notFound();
+      if (values.room_ids && !(await roomsFit(voucher.propertyId, after.room_ids, before.room_ids))) return notFound();
       await tx
         .update(promoCodes)
         .set({ ...voucherColumns(after), rowVersion: voucher.rowVersion + 1 })

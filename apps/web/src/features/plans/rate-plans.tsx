@@ -55,7 +55,8 @@ function Plans({ mayChange }: { mayChange: boolean }) {
       <Loading words={words.states} onRetry={retry} />
     );
   }
-  const rooms = types.data.items.flatMap((type) => type.rooms.filter((room) => room.is_active));
+  const allRooms = types.data.items.flatMap((type) => type.rooms);
+  const rooms = allRooms.filter((room) => room.is_active);
   const summary = (plan: Plan) =>
     plan.derivation_type === 'none'
       ? text.same
@@ -113,7 +114,10 @@ function Plans({ mayChange }: { mayChange: boolean }) {
       ))}
       <EditPanel
         open={editing !== null}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+          plans.load();
+        }}
         title={editing?.plan ? text.editTitle : text.newTitle}
       >
         {editing && (
@@ -121,7 +125,8 @@ function Plans({ mayChange }: { mayChange: boolean }) {
             key={`${editing.plan?.id}-${editing.plan?.version}`}
             plan={editing.plan}
             rules={rules.data.items}
-            rooms={rooms}
+            // A room that is switched off stays in the list while the plan has it.
+            rooms={allRooms.filter((room) => room.is_active || editing.plan?.room_ids.includes(room.id))}
             onSaved={async () => {
               setEditing(null);
               await plans.load();
