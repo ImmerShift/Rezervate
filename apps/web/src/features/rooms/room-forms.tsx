@@ -10,8 +10,6 @@ import { useSend } from '../staff/use-send.ts';
 import { numberOf, type Room, type RoomType } from './types.ts';
 
 interface Common {
-  /** Called at the first typed change, so leaving can ask first (6.1.6). */
-  onDirty: () => void;
   onSaved: () => void;
   onReload: () => void;
 }
@@ -64,7 +62,6 @@ const heading = 'text-large font-bold';
 export function TypeForm({
   type,
   propertyId,
-  onDirty,
   onSaved,
   onReload,
 }: Common & { type: RoomType | null; propertyId: number }) {
@@ -111,7 +108,7 @@ export function TypeForm({
     field(name, label, { inputMode: 'numeric', ...more });
 
   return (
-    <form onSubmit={submit} onChange={onDirty} noValidate className="flex min-w-0 flex-col gap-3">
+    <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-3">
       <h3 className={heading}>{text.details}</h3>
       {field('name', text.name, { maxLength: 120 })}
       {field('code', text.code, { maxLength: 16, autoCapitalize: 'characters', hint: text.typeCodeHint })}
@@ -202,7 +199,6 @@ export function RoomForm({
   room,
   typeId,
   others,
-  onDirty,
   onSaved,
   onReload,
 }: Common & {
@@ -242,7 +238,7 @@ export function RoomForm({
   );
 
   return (
-    <form onSubmit={submit} onChange={onDirty} noValidate className="flex min-w-0 flex-col gap-3">
+    <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-3">
       {field('name', text.name, { maxLength: 120 })}
       {field('code', text.code, { maxLength: 16, autoCapitalize: 'characters', hint: text.roomCodeHint })}
       {field('floor', text.floor, { maxLength: 16 })}

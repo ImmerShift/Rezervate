@@ -3,9 +3,10 @@
 // The rate grid: each room and each night with its price, state and limits (6.4.1 to 6.4.3).
 import { addDays } from '@rezervate/domain';
 import { fill, messages, toLanguage } from '@rezervate/i18n';
-import { Button, Failed, Loading, Note, SelectField, SidePanel, TextField } from '@rezervate/ui';
+import { Button, Failed, Loading, Note, SelectField, TextField } from '@rezervate/ui';
 import { useState, useSyncExternalStore } from 'react';
 import { ClosedDates } from '../rooms/closed-dates.tsx';
+import { EditPanel } from '../staff/edit-panel.tsx';
 import { useMe } from '../staff/staff-shell.tsx';
 import { useLoad } from '../staff/use-load.ts';
 import { ChangeForm } from './change-form.tsx';
@@ -164,12 +165,7 @@ export function Grid({ mayChange }: { mayChange: boolean }) {
 
       <ClosedDates onChange={load} />
 
-      <SidePanel
-        open={changing}
-        onClose={() => setChanging(false)}
-        closeText={words.frame.close}
-        title={text.changeTitle}
-      >
+      <EditPanel open={changing} onClose={() => setChanging(false)} title={text.changeTitle}>
         {changing && (
           <ChangeForm
             data={data}
@@ -182,7 +178,7 @@ export function Grid({ mayChange }: { mayChange: boolean }) {
             }}
           />
         )}
-      </SidePanel>
+      </EditPanel>
     </div>
   );
 }

@@ -2,9 +2,10 @@
 
 // The seasons of the hotel and the copy to a later year (6.4.9 to 6.4.12, 6.4.19 to 6.4.22).
 import { fill, messages, toLanguage } from '@rezervate/i18n';
-import { Button, Card, Dialog, Failed, Loading, Note, SidePanel, TextField } from '@rezervate/ui';
+import { Button, Card, Dialog, Failed, Loading, Note, TextField } from '@rezervate/ui';
 import { type FormEvent, useState } from 'react';
 import { numberOf } from '../rooms/types.ts';
+import { EditPanel } from '../staff/edit-panel.tsx';
 import { Problem } from '../staff/problem.tsx';
 import { useMe } from '../staff/staff-shell.tsx';
 import { useLoad } from '../staff/use-load.ts';
@@ -137,10 +138,9 @@ export function Seasons({ mayChange }: { mayChange: boolean }) {
         </Card>
       )}
 
-      <SidePanel
+      <EditPanel
         open={editing !== null}
         onClose={() => setEditing(null)}
-        closeText={words.frame.close}
         title={editing?.season ? text.editTitle : text.newTitle}
       >
         {editing && (
@@ -153,7 +153,7 @@ export function Seasons({ mayChange }: { mayChange: boolean }) {
             }}
           />
         )}
-      </SidePanel>
+      </EditPanel>
       <Dialog
         open={removing !== null}
         onClose={() => setRemoving(null)}

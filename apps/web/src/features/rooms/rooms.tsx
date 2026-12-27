@@ -3,8 +3,9 @@
 // The room types and rooms of a hotel, and its closed dates (6.2, 6.5).
 import { can } from '@rezervate/domain';
 import { fill, formatRupiah, messages, toLanguage } from '@rezervate/i18n';
-import { Button, Card, Dialog, Failed, Loading, Note, SidePanel, StatusLabel } from '@rezervate/ui';
-import { useEffect, useState } from 'react';
+import { Button, Card, Failed, Loading, Note, SidePanel, StatusLabel } from '@rezervate/ui';
+import { useState } from 'react';
+import { EditPanel } from '../staff/edit-panel.tsx';
 import { useMe } from '../staff/staff-shell.tsx';
 import { useLoad } from '../staff/use-load.ts';
 import { ClosedDates } from './closed-dates.tsx';
@@ -22,33 +23,18 @@ export function Rooms() {
   const text = words.rooms;
   const { data, failed, load } = useLoad<RoomList>('/admin/room-types', active_hotel_id);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const [asking, setAsking] = useState(false);
   const [saved, setSaved] = useState(false);
   /** The room type or room whose photos are open. */
   const [pictured, setPictured] = useState<{ name: string; query: string } | null>(null);
   // A save of the closed dates list shows the new rooms, so it reads them again.
   const [changes, setChanges] = useState(0);
 
-  // 6.1.6. The browser asks when the person closes or reloads the page.
-  useEffect(() => {
-    if (!dirty) return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, [dirty]);
-
   function open(form: Editing) {
     setSaved(false);
-    setDirty(false);
     setEditing(form);
   }
 
-  function close() {
-    setAsking(false);
-    setDirty(false);
-    setEditing(null);
-  }
+  const close = () => setEditing(null);
 
   async function afterSave() {
     close();
@@ -83,7 +69,6 @@ export function Rooms() {
             key={`type-${type?.id}-${type?.version}`}
             type={type}
             propertyId={data.hotel.id}
-            onDirty={() => setDirty(true)}
             onSaved={afterSave}
             onReload={load}
           />
@@ -108,7 +93,6 @@ export function Rooms() {
           room={room}
           typeId={editing.typeId}
           others={isPart ? [] : others}
-          onDirty={() => setDirty(true)}
           onSaved={afterSave}
           onReload={load}
         />
@@ -209,14 +193,9 @@ export function Rooms() {
 
       <ClosedDates key={changes} />
 
-      <SidePanel
-        open={panel !== null}
-        onClose={() => (dirty ? setAsking(true) : close())}
-        closeText={words.frame.close}
-        title={panel?.title ?? ''}
-      >
+      <EditPanel open={panel !== null} onClose={close} title={panel?.title ?? ''}>
         {panel?.form}
-      </SidePanel>
+      </EditPanel>
       <SidePanel
         open={pictured !== null}
         onClose={() => setPictured(null)}
@@ -225,15 +204,6 @@ export function Rooms() {
       >
         {pictured && <Photos key={pictured.query} query={pictured.query} mayChange={mayChange} />}
       </SidePanel>
-      <Dialog open={asking} onClose={() => setAsking(false)} closeText={words.frame.close} title={text.leaveTitle}>
-        <p>{text.leaveText}</p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button onClick={() => setAsking(false)}>{text.stay}</Button>
-          <Button kind="danger" onClick={close}>
-            {text.leave}
-          </Button>
-        </div>
-      </Dialog>
     </div>
   );
 }
