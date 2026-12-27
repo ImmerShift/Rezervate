@@ -5,6 +5,7 @@ import { can } from '@rezervate/domain';
 import { messages, toLanguage } from '@rezervate/i18n';
 import { Tabs } from '@rezervate/ui';
 import { HotelTab } from './hotel-tab.tsx';
+import { MoneyTab } from './money-tab.tsx';
 import { useMe } from './staff-shell.tsx';
 
 export function Settings({ start }: { start?: string | undefined }) {
@@ -20,6 +21,8 @@ export function Settings({ start }: { start?: string | undefined }) {
     );
   }
   const tabs = [{ key: 'hotel', title: words.settings.hotel, content: <HotelTab /> }];
+  // Only an owner sees and changes the money settings.
+  if (can(user.role, 'manageStaff')) tabs.push({ key: 'money', title: words.settings.money, content: <MoneyTab /> });
   return (
     <div className="flex max-w-2xl min-w-0 flex-col gap-4">
       {title}
