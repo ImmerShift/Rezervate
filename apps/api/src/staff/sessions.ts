@@ -33,7 +33,7 @@ export async function startSession(
     userId: number;
     passwordHash: string;
     complete: boolean;
-    ipAddress: string;
+    ipAddress: string | null;
     userAgent: string | undefined;
     now: Date;
   },

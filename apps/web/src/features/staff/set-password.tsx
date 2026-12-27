@@ -15,7 +15,16 @@ export function SetPassword() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Answer | null>(null);
   // The secret of the link is after "#". Only the browser can read it.
-  useEffect(() => setState(window.location.hash.length > 1 ? 'form' : 'dead'), []);
+  // A second link in the same tab changes only that part, so the page watches it.
+  useEffect(() => {
+    const read = () => {
+      setProblem(null);
+      setState(window.location.hash.length > 1 ? 'form' : 'dead');
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
 
   // The rule of the password shows under its field. Other faults show above the button.
   const weak = problem?.body.code === 'PASSWORD_WEAK';

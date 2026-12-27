@@ -178,6 +178,82 @@ describe('staff accounts', () => {
     await sql("UPDATE users SET role = 'owner' WHERE id = ANY($1)", [[ids.boss, ids.second]]);
   });
 
+  test('26.2.10 a switch off ends the open link, also after a switch on', async () => {
+    const boss = await sessionOf('boss');
+    const invited = email('nyoman');
+    const made = await request('POST', '/admin/users', boss, { name: 'Nyoman', email: invited, role: 'reservations' });
+    const token = sent.find((message) => message.to === invited)?.text.match(/#([\w-]{43})/)?.[1];
+    ids.nyoman = made.json().id;
+    await change('nyoman', { is_active: false });
+    await change('nyoman', { is_active: true });
+    const confirm = await server.inject({
+      method: 'POST',
+      url: '/admin/auth/password-reset/confirm',
+      headers: { host: 'hotel-a.rezervate.test' },
+      payload: { token, new_password: NEW_PASSWORD },
+    });
+    answers(confirm, 400, 'LINK_INVALID');
+    answers(await request('POST', `/admin/users/${ids.nyoman}/invite`, await sessionOf('manager')), 403, 'FORBIDDEN');
+  });
+
+  test('26.1.4 26.1.5 a limited person gets only the hotels of the limit, and an owner has no limit', async () => {
+    const [second] = await sql(
+      "INSERT INTO properties (account_id, code, name, slug) VALUES ($1, 'H2', 'Second hotel', 'second') RETURNING id",
+      [account],
+    );
+    assert.equal((await change('manager', { hotel_ids: [hotel] })).statusCode, 200);
+    const cookie = await sessionOf('manager');
+    assert.deepEqual(
+      (await me(cookie)).json().hotels.map((item: { id: number }) => item.id),
+      [hotel],
+    );
+    answers(await request('PATCH', '/admin/me', cookie, { active_hotel_id: Number(second.id) }), 403, 'FORBIDDEN');
+
+    answers(await change('boss', { hotel_ids: [hotel] }, 'boss'), 400, 'VALIDATION_FAILED');
+    const invite = { name: 'Limited owner', email: email('limited'), role: 'owner', hotel_ids: [hotel] };
+    answers(await request('POST', '/admin/users', await sessionOf('boss'), invite), 400, 'VALIDATION_FAILED');
+    // A limited person who becomes owner loses the limit.
+    assert.equal((await change('manager', { role: 'owner' })).statusCode, 200);
+    const [user] = await sql('SELECT property_scope FROM users WHERE id = $1', [ids.manager]);
+    assert.equal(user.property_scope, null);
+    await change('manager', { role: 'manager', hotel_ids: [] });
+    await sql('UPDATE properties SET is_active = false WHERE id = $1', [second.id]);
+  });
+
+  test('26.5.2 a password reset wins over a password change that is running', async () => {
+    const cookie = await sessionOf('wayan');
+    const [before] = await sql('SELECT password_hash FROM users WHERE id = $1', [ids.wayan]);
+    const reset = await hashPassword('the passphrase of the reset');
+    const running = request('PATCH', '/admin/me', cookie, {
+      current_password: PASSWORD,
+      new_password: NEW_PASSWORD,
+    });
+    // The password check takes much longer than this, so the reset lands in the middle of it.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await sql('UPDATE users SET password_hash = $2 WHERE id = $1', [ids.wayan, reset]);
+    const answer = await running;
+    const [after] = await sql('SELECT password_hash FROM users WHERE id = $1', [ids.wayan]);
+    // The next test signs in with the first password.
+    await sql('UPDATE users SET password_hash = $2 WHERE id = $1', [ids.wayan, before.password_hash]);
+    assert.equal(answer.statusCode, 401);
+    assert.equal(after.password_hash, reset);
+  });
+
+  test('26.5.3 26.5.7 a new role during a sign in does not get a session without the second code', async () => {
+    // A role that needs no second code at the start.
+    await sql("UPDATE users SET role = 'reservations' WHERE id = $1", [ids.wayan]);
+    const running = server.inject({
+      method: 'POST',
+      url: '/admin/auth/login',
+      headers: { host: 'hotel-a.rezervate.test' },
+      payload: { email: email('wayan'), password: PASSWORD },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await sql("UPDATE users SET role = 'manager' WHERE id = $1", [ids.wayan]);
+    const answer = await running;
+    assert.notEqual(answer.json().next, 'done');
+  });
+
   test('26.5.5 26.5.8 an owner resets the second code of a person', async () => {
     const before = await sessionOf('putu');
     assert.equal((await change('putu', { reset_second_factor: true })).statusCode, 200);
@@ -206,6 +282,11 @@ describe('staff accounts', () => {
 
   test('26.5.2 26.2.4 a new password needs the current one, and ends the other sessions', async () => {
     const [here, there] = [await sessionOf('manager'), await sessionOf('manager')];
+    await sql(
+      `INSERT INTO auth_verification_tokens (account_id, guard_scope, purpose, target_identifier, token_hash, expires_at)
+       VALUES ($1, 'staff', 'password_reset', $2, 'open link', NOW() + INTERVAL '1 hour')`,
+      [account, email('manager')],
+    );
     const save = (body: object) => request('PATCH', '/admin/me', here, body);
     answers(await save({ new_password: NEW_PASSWORD }), 401, 'LOGIN_FAILED');
     answers(await save({ new_password: NEW_PASSWORD, current_password: 'not it' }), 401, 'LOGIN_FAILED');
@@ -214,6 +295,9 @@ describe('staff accounts', () => {
     assert.equal((await save({ new_password: NEW_PASSWORD, current_password: PASSWORD })).statusCode, 200);
     assert.equal((await me(here)).statusCode, 200);
     assert.equal((await me(there)).statusCode, 401);
+    // A new password also ends the links that are open.
+    const [link] = await sql("SELECT consumed_at FROM auth_verification_tokens WHERE token_hash = 'open link'");
+    assert.ok(link.consumed_at);
     const [user] = await sql('SELECT password_hash FROM users WHERE id = $1', [ids.manager]);
     const [session] = await sql('SELECT password_sig FROM user_sessions WHERE user_id = $1', [ids.manager]);
     assert.equal(session.password_sig, passwordSig(user.password_hash));

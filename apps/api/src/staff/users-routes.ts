@@ -41,6 +41,23 @@ const changeBody = z.object({
   reset_second_factor: z.boolean().optional(),
 });
 
+const listAnswer = z.object({
+  hotels: z.array(z.object({ id: z.number(), name: z.string() })),
+  items: z.array(
+    z.object({
+      id: z.number(),
+      name: z.string(),
+      email: z.string(),
+      role: z.enum(ROLES),
+      hotel_ids: z.array(z.number()).nullable(),
+      is_active: z.boolean(),
+      invited: z.boolean(),
+      second_factor_on: z.boolean(),
+      last_login_at: z.date().nullable(),
+    }),
+  ),
+});
+
 /** The values of a person with no second code. */
 export const NO_SECOND_CODE = {
   totpSecretEnc: null,
@@ -73,11 +90,9 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
   /** Makes the link of an invitation, and gives the email that carries it. */
   async function invitation(tx: Transaction, request: FastifyRequest, user: User) {
     const time = now();
-    const link = await newLink(
-      tx,
-      { accountId: user.accountId, email: user.email, now: time, expiresAt: new Date(time.getTime() + INVITE_LIFE_MS) },
-      web,
-    );
+    await endLinks(tx, user.email, time);
+    const expiresAt = new Date(time.getTime() + INVITE_LIFE_MS);
+    const link = await newLink(tx, { accountId: user.accountId, email: user.email, expiresAt }, web);
     const [business] = await tx.select({ name: accounts.name }).from(accounts);
     const words = messages(toLanguage(user.preferredLocale));
     return {
@@ -107,6 +122,8 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
     const body = inviteBody.parse(request.body);
     const hotels = [...new Set(body.hotel_ids)];
     const result = await withAccount(pool, accountId, async (tx) => {
+      // An owner manages the whole account, so an owner has no hotel limit.
+      if (body.role === 'owner' && hotels.length) return ERROR_CODES.validationFailed;
       if (!(await allHotels(tx, hotels))) return ERROR_CODES.validationFailed;
       const [user] = await tx
         .insert(users)
@@ -148,7 +165,7 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
   server.get('/admin/users', { preHandler: owner }, async (request) =>
     withAccount(pool, request.accountId as number, async (tx) => {
       const people = await tx.select().from(users).orderBy(asc(users.name), asc(users.id));
-      return {
+      return listAnswer.parse({
         hotels: await tx
           .select({ id: properties.id, name: properties.name })
           .from(properties)
@@ -165,7 +182,7 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
           second_factor_on: Boolean(user.totpEnabledAt || user.email2faEnabledAt),
           last_login_at: user.lastLoginAt,
         })),
-      };
+      });
     }),
   );
 
@@ -193,8 +210,9 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
       if (lastOwner && (role !== 'owner' || !active)) return ERROR_CODES.lastOwner;
 
       const hotels = body.hotel_ids && [...new Set(body.hotel_ids)];
+      if (role === 'owner' && hotels?.length) return ERROR_CODES.validationFailed;
       if (hotels && !(await allHotels(tx, hotels))) return ERROR_CODES.validationFailed;
-      const scope = hotels && (hotels.length ? hotels : null);
+      const scope = role === 'owner' ? null : hotels && (hotels.length ? hotels : null);
 
       const changes: string[] = [];
       if (role !== user.role) changes.push('staff.role_changed');

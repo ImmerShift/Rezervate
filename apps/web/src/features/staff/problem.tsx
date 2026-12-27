@@ -19,6 +19,8 @@ export function Problem({ answer, language = 'en', also }: Props) {
     CODE_WRONG: words.codeWrong,
     CODE_EXPIRED: words.codeExpired,
     UNAUTHENTICATED: words.timeEnded,
+    PASSWORD_WEAK: words.passwordWeak,
+    EMAIL_WAIT: words.emailWait,
     ...also,
   };
   return (

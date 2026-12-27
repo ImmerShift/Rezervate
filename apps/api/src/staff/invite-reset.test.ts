@@ -199,10 +199,14 @@ describe('invitations and password links', () => {
     // Too many tries at sign in do not stop a person who then sets a new password.
     for (let i = 0; i < 6; i++) await login(email('wayan'), 'not the passphrase');
     // The link of the test before is older than 60 minutes on the clock of this test.
-    await redis.del(...(await redis.keys(`mailwait:${account}:*`)));
+    await redis.del(...(await redis.keys(`mailwait:password:${account}:*`)));
     await ask(email('wayan'));
     await arrives(email('wayan'), 2);
+    // A second request does not end the link that the person has. A stranger can send requests.
+    await redis.del(...(await redis.keys(`mailwait:password:${account}:*`)));
     const token = tokenIn(mailTo(email('wayan'))[1]);
+    await ask(email('wayan'));
+    await arrives(email('wayan'), 3);
     assert.deepEqual((await confirm(token)).json(), { done: true });
     answers(await confirm(token), 400, 'LINK_INVALID');
     for (const cookie of sessions) assert.equal((await me(cookie)).statusCode, 401);

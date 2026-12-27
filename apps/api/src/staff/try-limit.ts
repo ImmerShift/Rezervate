@@ -17,8 +17,12 @@ export async function takeTry(redis: Redis, key: string): Promise<boolean> {
 
 export const clearTries = (redis: Redis, key: string) => redis.del(key);
 
-/** 26.3.9: at most 1 code email or password email to an address in 60 seconds. */
-export const emailWait = (accountId: number, email: string) => `mailwait:${accountId}:${hashLinkSecret(email)}`;
+/**
+ * 26.3.9: at most 1 code email, and at most 1 password email, to an address in 60 seconds. The 2 kinds wait
+ * separately. With 1 shared wait, a stranger who asks for password links could stop the code of a person.
+ */
+export const emailWait = (kind: 'code' | 'password', accountId: number, email: string) =>
+  `mailwait:${kind}:${accountId}:${hashLinkSecret(email)}`;
 
 /** True when an email may go out now. The next one then waits 60 seconds. */
 export async function takeEmailTurn(redis: Redis, key: string): Promise<boolean> {

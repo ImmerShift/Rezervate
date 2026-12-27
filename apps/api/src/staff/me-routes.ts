@@ -19,7 +19,7 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { changeEmail } from './change-email.ts';
-import { record } from './finish-sign-in.ts';
+import { lockUnchanged, record } from './finish-sign-in.ts';
 import { endLinks } from './password-links.ts';
 import { requireStaff, type Staff } from './require-staff.ts';
 import { passwordSig, sessionCookie } from './sessions.ts';
@@ -131,6 +131,13 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
     const time = now();
 
     const result = await withAccount(pool, accountId, async (tx) => {
+      // A reset of the password, or a change by an owner, that came in the meantime wins.
+      const current = await lockUnchanged(tx, before);
+      const [session] = await tx
+        .select({ id: userSessions.id })
+        .from(userSessions)
+        .where(eq(userSessions.id, staff.sessionId));
+      if (!current || !session) return ERROR_CODES.unauthenticated;
       const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
       const hotelId = body.active_hotel_id;
       if (hotelId !== undefined) {
@@ -138,7 +145,7 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
           .select({ id: properties.id })
           .from(properties)
           .where(and(eq(properties.id, hotelId), eq(properties.isActive, true)));
-        if (!found || !canSeeHotel(staff.propertyScope, hotelId)) return null;
+        if (!found || !canSeeHotel(staff.propertyScope, hotelId)) return ERROR_CODES.forbidden;
         await tx.update(userSessions).set({ activePropertyId: hotelId }).where(eq(userSessions.id, staff.sessionId));
       }
       const name = body.name !== before.name ? body.name : undefined;
@@ -167,7 +174,9 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
       }
       return { timeZone: business?.timezone };
     });
-    if (!result) return reply.code(403).send({ code: ERROR_CODES.forbidden });
+    if (typeof result === 'string') {
+      return reply.code(result === ERROR_CODES.forbidden ? 403 : 401).send({ code: result });
+    }
 
     const user = { ...before, preferredLocale: body.locale ?? before.preferredLocale };
     if (passwordHash) await changeEmail({ pool, send }, request, user, 'passwordChanged', time, result.timeZone);

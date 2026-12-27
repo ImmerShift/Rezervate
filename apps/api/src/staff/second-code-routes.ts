@@ -18,12 +18,12 @@ import {
 import { fill, messages, toLanguage } from '@rezervate/i18n';
 import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, desc, eq, isNull, lt, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, or } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { changeEmail } from './change-email.ts';
-import { openSession, record } from './finish-sign-in.ts';
+import { lockUnchanged, openSession, record } from './finish-sign-in.ts';
 import { requireStepOne } from './require-staff.ts';
 import { sendStaffEmail } from './staff-email.ts';
 import { clearTries, emailWait, takeEmailTurn, takeTry } from './try-limit.ts';
@@ -65,25 +65,45 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
   async function finish(request: FastifyRequest, reply: FastifyReply, user: User, turnOn?: Partial<User>) {
     const time = now();
     await clearTries(redis, tries(user));
-    const [business] = await withAccount(pool, user.accountId, async (tx) => {
+    const result = await withAccount(pool, user.accountId, async (tx) => {
+      const current = await lockUnchanged(tx, user);
+      if (!current) return ERROR_CODES.unauthenticated;
+      // 2 set ups at the same time: only the first counts. A newer key also ends this one.
+      const late = turnOn && (hasSecondCode(current) || current.totpSecretEnc !== user.totpSecretEnc);
+      if (late) return ERROR_CODES.stateNotAllowed;
       if (turnOn) {
         await tx.update(users).set(turnOn).where(eq(users.id, user.id));
         await record(tx, request, user.id, 'staff.second_factor_on');
       }
       await openSession(tx, request, reply, user, { complete: true, now: time });
-      return tx.select({ timezone: accounts.timezone }).from(accounts);
+      const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
+      return { timeZone: business?.timezone };
     });
+    if (typeof result === 'string') {
+      return refuse(reply, result === ERROR_CODES.unauthenticated ? 401 : 409, result);
+    }
     if (turnOn) {
       // The sign in is done. A message that fails is in the record, and does not undo it.
-      await changeEmail({ pool, send }, request, user, 'secondCodeOn', time, business?.timezone);
+      await changeEmail({ pool, send }, request, user, 'secondCodeOn', time, result.timeZone);
     }
     return reply.send({ next: 'done' });
   }
 
-  /** Makes a new email code and ends the older ones. At most 1 email goes out in 60 seconds (26.3.9). */
-  async function sendCode(user: User) {
-    const wait = emailWait(user.accountId, user.email);
-    if (!(await takeEmailTurn(redis, wait))) return;
+  /**
+   * Makes a new email code and ends the older ones. At most 1 email goes out in 60 seconds (26.3.9).
+   * False when no email may go out yet and no earlier code still works.
+   */
+  async function sendCode(user: User): Promise<boolean> {
+    const wait = emailWait('code', user.accountId, user.email);
+    if (!(await takeEmailTurn(redis, wait))) {
+      const [open] = await withAccount(pool, user.accountId, (tx) =>
+        tx
+          .select({ id: authTokens.id })
+          .from(authTokens)
+          .where(and(...emailCodes(user), isNull(authTokens.consumedAt), gt(authTokens.expiresAt, now()))),
+      );
+      return Boolean(open);
+    }
     try {
       const value = String(randomInt(1_000_000)).padStart(6, '0');
       const time = now();
@@ -107,6 +127,7 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
         subject: words.codeSubject,
         text: fill(words.codeText, { code: value }),
       });
+      return true;
     } catch (error) {
       await redis.del(wait);
       throw error;
@@ -148,7 +169,7 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
 
     if (value === undefined) {
       if (method === 'app') return refuse(reply, 400, ERROR_CODES.validationFailed);
-      await sendCode(user);
+      if (!(await sendCode(user))) return refuse(reply, 429, ERROR_CODES.emailWait);
       return reply.send({ next: 'code_sent' });
     }
     if (!(await takeTry(redis, tries(user)))) return refuse(reply, 429, ERROR_CODES.tooManyAttempts);

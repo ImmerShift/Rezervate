@@ -50,6 +50,8 @@ export const id: Translation = {
     openApp: 'Buka di aplikasi kode saya',
     turnOn: 'Aktifkan',
     codeWrong: 'Kode itu salah.',
+    emailWait: 'Kami baru saja mengirim email. Tunggu 1 menit, lalu kirim kode baru.',
+    signOutFailed: 'Gagal keluar. Anda masih masuk. Coba lagi.',
     codeExpired: 'Kode itu sudah berakhir. Kirim kode baru.',
     timeEnded: 'Waktu masuk sudah habis. Masukkan kata sandi lagi.',
     startAgain: 'Kembali ke halaman masuk',
@@ -119,6 +121,7 @@ export const id: Translation = {
     byEmail: 'Anda mendapat kode lewat email.',
     codeAgain: 'Atur ulang kode kedua',
     codeAgainHelp: 'Anda akan keluar. Saat masuk berikutnya, Anda mengaturnya lagi.',
+    languages: { en: 'English', id: 'Bahasa Indonesia' },
     roleHelp: {
       owner: 'Semua halaman, juga akun staf dan pengaturan.',
       manager: 'Pemesanan, kamar, harga, dan penyiapan. Tanpa akun staf.',

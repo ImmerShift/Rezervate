@@ -45,8 +45,10 @@ export function PersonFields({ words, hotels, name, role = 'reservations', limit
         ))}
       </SelectField>
       {/* With 1 hotel there is nothing to select. */}
-      {hotels.length > 1 && (
+      {/* An owner sees all hotels. */}
+      {hotels.length > 1 && picked !== 'owner' && (
         <fieldset className="flex flex-col">
+          <input type="hidden" name="has_hotels" value="1" />
           <legend className="text-small font-semibold">{text.hotels}</legend>
           <label className={box}>
             <input type="checkbox" name="all_hotels" checked={all} onChange={(event) => setAll(event.target.checked)} />
@@ -66,11 +68,12 @@ export function PersonFields({ words, hotels, name, role = 'reservations', limit
 }
 
 /** The values of the fields. `missingHotel` is true when a limit names no hotel. */
-export function readPerson(form: FormData, hotels: Hotel[]) {
+export function readPerson(form: FormData) {
+  const shown = form.has('has_hotels');
   const role = form.get('role');
   const ids = form.get('all_hotels') ? [] : form.getAll('hotel').map(Number);
   return {
-    missingHotel: hotels.length > 1 && !form.get('all_hotels') && ids.length === 0,
-    values: { name: form.get('name'), ...(role ? { role } : {}), ...(hotels.length > 1 ? { hotel_ids: ids } : {}) },
+    missingHotel: shown && !form.get('all_hotels') && ids.length === 0,
+    values: { name: form.get('name'), ...(role ? { role } : {}), ...(shown ? { hotel_ids: ids } : {}) },
   };
 }

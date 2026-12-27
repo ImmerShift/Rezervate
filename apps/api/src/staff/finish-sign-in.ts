@@ -2,6 +2,7 @@
 import { activityLogs, type Transaction, users } from '@rezervate/db';
 import { eq } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import * as z from 'zod';
 import {
   endSession,
   readCookie,
@@ -12,6 +13,20 @@ import {
 } from './sessions.ts';
 
 type User = typeof users.$inferSelect;
+
+/** The header of a sender can hold any text. Only an address goes into the database. */
+const ipAddress = z.union([z.ipv4(), z.ipv6()]).nullable().catch(null);
+const addressOf = (request: FastifyRequest) => ipAddress.parse(request.ip);
+
+/**
+ * Locks the row of the person and gives it, or null when the password, the role or the switch changed
+ * since `user` was read. A password check takes long, and a change in that time must win (26.5.2, 26.5.3).
+ */
+export async function lockUnchanged(tx: Transaction, user: User): Promise<User | null> {
+  const [current] = await tx.select().from(users).where(eq(users.id, user.id)).for('update');
+  const same = current?.isActive && current.role === user.role && current.passwordHash === user.passwordHash;
+  return same ? (current as User) : null;
+}
 
 /** `userId` did the action. `subjectId` is the account that changed. */
 export async function record(
@@ -27,7 +42,7 @@ export async function record(
     action,
     subjectType: 'user',
     subjectId,
-    ipAddress: request.ip,
+    ipAddress: addressOf(request),
   });
 }
 
@@ -51,7 +66,7 @@ export async function openSession(
     userId: user.id,
     passwordHash: user.passwordHash as string,
     complete,
-    ipAddress: request.ip,
+    ipAddress: addressOf(request),
     userAgent: request.headers['user-agent'],
     now,
   });

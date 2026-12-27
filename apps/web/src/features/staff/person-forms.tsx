@@ -31,7 +31,7 @@ export function InviteForm({ words, language, hotels, changed, sent }: Shared & 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const { missingHotel, values } = readPerson(form, hotels);
+    const { missingHotel, values } = readPerson(form);
     setNoHotel(missingHotel);
     if (missingHotel) return;
     const email = String(form.get('email'));
@@ -73,7 +73,7 @@ export function PersonForm({ words, language, hotels, changed, person, onlyOwner
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { missingHotel, values } = readPerson(new FormData(event.currentTarget), hotels);
+    const { missingHotel, values } = readPerson(new FormData(event.currentTarget));
     setNoHotel(missingHotel);
     if (!missingHotel) await apply(values, text.saved);
   }

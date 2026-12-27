@@ -53,9 +53,9 @@ export function passwordRoutes(server: FastifyInstance, { pool, redis, send, web
       // A person who did not set the first password yet needs a new invitation from the owner.
       return user?.passwordHash ? user : null;
     });
-    if (!found || !(await takeEmailTurn(redis, emailWait(accountId, email)))) return;
+    if (!found || !(await takeEmailTurn(redis, emailWait('password', accountId, email)))) return;
     const link = await withAccount(pool, accountId, (tx) =>
-      newLink(tx, { accountId, email, now: time, expiresAt: new Date(time.getTime() + RESET_LIFE_MS) }, web),
+      newLink(tx, { accountId, email, expiresAt: new Date(time.getTime() + RESET_LIFE_MS) }, web),
     );
     const words = messages(toLanguage(found.preferredLocale)).email;
     await sendStaffEmail({ pool, send }, accountId, 'M12', {
@@ -117,7 +117,7 @@ export function passwordRoutes(server: FastifyInstance, { pool, redis, send, web
     if (!before) return invalid();
 
     // A person who forgot the password can sign in at once.
-    await redis.del(`signin:${accountId}:${hashLinkSecret(before.email)}`, emailWait(accountId, before.email));
+    await redis.del(`signin:${accountId}:${hashLinkSecret(before.email)}`);
     // The first password of an invited person is not a change.
     if (before.passwordHash)
       await changeEmail({ pool, send }, request, before, 'passwordChanged', time, before.timeZone);

@@ -20,7 +20,10 @@ Date: 2026-12-27. Asked by: Enos, "continue build", for Section B.
 - A new password removes the block of 5 wrong tries, so the person can sign in at once.
 - The second code has 15 minutes after the password. The cookie changes when the code is right.
 - A person with no second code sets 1 up after the password. So the password is the only protection
-  until that moment. Invitations (B.4) close this: the person sets the password and the code together.
+  until that moment. An invitation sets the password only.
+- Requirement 26.3.9 is read per kind: 1 code email and 1 password email in 60 seconds. With 1 shared
+  wait, a stranger could stop the code of a person. Not yet approved.
+- An owner has no hotel limit (our reading of 26.1.4). Not yet approved.
 - App codes follow RFC 6238 and are written in our own code. No library is necessary.
 - On your own computer, emails go to a folder (`MAIL_OUTBOX`). Build file 10 adds the email provider.
 

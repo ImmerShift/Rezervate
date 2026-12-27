@@ -9,7 +9,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { requireHotel } from '../hotel-scope.ts';
-import { openSession } from './finish-sign-in.ts';
+import { lockUnchanged, openSession } from './finish-sign-in.ts';
 import { meRoutes } from './me-routes.ts';
 import { passwordRoutes } from './password-routes.ts';
 import { secondCodeRoutes } from './second-code-routes.ts';
@@ -88,9 +88,12 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
       : needsSecondCode(user.role as Role)
         ? 'set_up_second_factor'
         : 'done';
-    await withAccount(pool, accountId, (tx) =>
-      openSession(tx, request, reply, user, { complete: next === 'done', now: now() }),
-    );
+    const opened = await withAccount(pool, accountId, async (tx) => {
+      if (!(await lockUnchanged(tx, user))) return false;
+      await openSession(tx, request, reply, user, { complete: next === 'done', now: now() });
+      return true;
+    });
+    if (!opened) return reply.code(401).send({ code: ERROR_CODES.loginFailed });
     return reply.send(loginAnswer.parse({ next, methods }));
   });
 

@@ -16,4 +16,5 @@ export const ERROR_CODES = {
   passwordWeak: 'PASSWORD_WEAK',
   emailInUse: 'EMAIL_IN_USE',
   lastOwner: 'LAST_OWNER',
+  emailWait: 'EMAIL_WAIT',
 } as const;

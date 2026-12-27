@@ -72,8 +72,8 @@ export function Account() {
           <p className="break-all text-muted">{user.email}</p>
           <TextField label={text.name} name="name" defaultValue={user.name} required minLength={2} maxLength={120} />
           <SelectField label={text.language} name="locale" defaultValue={language}>
-            <option value="en">English</option>
-            <option value="id">Bahasa Indonesia</option>
+            <option value="en">{text.languages.en}</option>
+            <option value="id">{text.languages.id}</option>
           </SelectField>
           {hotels.length > 1 && (
             <SelectField label={text.activeHotel} name="hotel" defaultValue={active_hotel_id ?? undefined}>

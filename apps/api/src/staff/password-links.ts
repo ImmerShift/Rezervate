@@ -17,16 +17,16 @@ export async function endLinks(tx: Transaction, email: string, now: Date) {
 }
 
 /**
- * Makes a new link, and ends the earlier one (26.2.9).
+ * Makes a new link. The caller ends the earlier ones when the new one must replace them (26.2.9).
+ * A request for a password link does not: a stranger could then end each link before the person uses it.
  * The address comes from the database and the settings, never from the request.
  * The secret is after "#", so it does not go to a server or into a record of requests.
  */
 export async function newLink(
   tx: Transaction,
-  { accountId, email, expiresAt, now }: { accountId: number; email: string; expiresAt: Date; now: Date },
+  { accountId, email, expiresAt }: { accountId: number; email: string; expiresAt: Date },
   web: { url: string; baseDomain: string },
 ): Promise<string> {
-  await endLinks(tx, email, now);
   const { secret, hash } = createLinkSecret();
   await tx.insert(authTokens).values({
     accountId,

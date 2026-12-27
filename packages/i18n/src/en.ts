@@ -50,6 +50,8 @@ export const en = {
     openApp: 'Open in my code app',
     turnOn: 'Turn on',
     codeWrong: 'That code is not right.',
+    emailWait: 'We sent an email less than 1 minute ago. Wait 1 minute, then send a new code.',
+    signOutFailed: 'The sign out did not work. You are still signed in. Try again.',
     codeExpired: 'That code ended. Send a new code.',
     timeEnded: 'The time to sign in ended. Enter your password again.',
     startAgain: 'Back to sign in',
@@ -118,6 +120,7 @@ export const en = {
     byEmail: 'You get codes by email.',
     codeAgain: 'Set up the second code again',
     codeAgainHelp: 'You are signed out. At the next sign in, you set it up again.',
+    languages: { en: 'English', id: 'Bahasa Indonesia' },
     roleHelp: {
       owner: 'All pages, also staff accounts and settings.',
       manager: 'Bookings, rooms, prices and setup. No staff accounts.',

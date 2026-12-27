@@ -28,6 +28,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -62,7 +63,10 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const current = pageAt(path.split('/')[2] ?? '');
 
   async function signOut() {
-    await call('/admin/auth/logout', {});
+    setSignOutFailed(false);
+    const answer = await call('/admin/auth/logout', {});
+    // The next person at this computer must not be inside, so a failure stays on the screen.
+    if (answer.status !== 200) return setSignOutFailed(true);
     // A full load removes each value that this page holds in memory.
     window.location.assign('/admin/sign-in');
   }
@@ -88,6 +92,11 @@ export function StaffShell({ children }: { children: ReactNode }) {
           show={(key) => mayOpen(role, key)}
           onSignOut={signOut}
         >
+          {signOutFailed && (
+            <p role="alert" className="mb-4 rounded-md bg-error-soft p-3 font-semibold text-error">
+              {words.staff.signOutFailed}
+            </p>
+          )}
           {children}
         </StaffFrame>
       </div>

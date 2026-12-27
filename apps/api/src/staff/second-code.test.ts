@@ -33,7 +33,7 @@ describe('second code', () => {
          SELECT $1::bigint, $2, $3, $4, $5 FROM set`,
         [String(a.accountId), name, email(name), role, stored],
       );
-    for (const name of ['app', 'mail', 'late', 'guess', 'half']) await add(name, 'owner');
+    for (const name of ['app', 'mail', 'late', 'guess', 'half', 'twice']) await add(name, 'owner');
 
     server = buildServer({
       version: 'test',
@@ -147,6 +147,14 @@ describe('second code', () => {
     answers(await second(cookieOf(inside), { method: 'app', code: appCode(secret) }), 401, 'UNAUTHENTICATED');
   });
 
+  test('26.3.4 2 set ups with the same code at once: only 1 counts', async () => {
+    const first = await passwordStep('twice');
+    const { secret } = (await post('/admin/auth/second-factor/setup', first.cookie)).json();
+    const enable = () => post('/admin/auth/second-factor/enable', first.cookie, { code: appCode(secret) });
+    const both = await Promise.all([enable(), enable()]);
+    assert.equal(both.filter((response) => response.statusCode === 200).length, 1);
+  });
+
   test('26.3.6 26.3.9 signs in with a code from an email, which works 1 time', async () => {
     const first = await passwordStep('mail');
     const asked = await second(first.cookie, { method: 'email' });
@@ -168,6 +176,8 @@ describe('second code', () => {
     const next = await passwordStep('mail');
     assert.deepEqual(next.answer, { next: 'second_factor', methods: ['email'] });
     answers(await second(next.cookie, { method: 'email', code }), 400, 'CODE_EXPIRED');
+    // Inside 60 seconds no email goes out, and no code still works. The answer does not say "sent".
+    answers(await second(next.cookie, { method: 'email' }), 429, 'EMAIL_WAIT');
   });
 
   test('26.3.6 an email code ends after 10 minutes', async () => {

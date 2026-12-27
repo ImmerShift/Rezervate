@@ -99,7 +99,11 @@ function Foot({ logoSrc, userLine, words, onSignOut, account, linkAs: Link = 'a'
         {onSignOut && (
           <button
             type="button"
-            onClick={onSignOut}
+            onClick={() => {
+              // The drawer closes first, so a message on the page can be seen.
+              onSelect?.();
+              onSignOut();
+            }}
             className="min-h-10 rounded-md px-2 text-body underline hover:bg-primary pointer-coarse:min-h-11"
           >
             {words.signOut}
