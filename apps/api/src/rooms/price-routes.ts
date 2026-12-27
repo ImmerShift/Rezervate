@@ -228,11 +228,11 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       note: { note: null },
     };
     for (const field of clear) {
-      if (set[field] !== undefined) return invalid([field]);
+      if (set[field] !== undefined) return invalid(['clear']);
       Object.assign(values, removed[field]);
     }
     const written = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
-    if (!Object.keys(written).length) return invalid(['price_idr']);
+    if (!Object.keys(written).length) return invalid(['nothing']);
     const dates = nightsBetween(from, addDays(to, 1)).filter(
       (night) => !weekdays.length || weekdays.includes(weekdayOf(night)),
     );

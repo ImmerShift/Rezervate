@@ -37,6 +37,8 @@ describe('hotel setup', () => {
     database = await createTestDatabase();
     ({ accountId: account, propertyId: hotel } = await database.addBusiness('hotel-a'));
     ({ accountId: other, propertyId: otherHotel } = await database.addBusiness('hotel-b'));
+    // The test business starts with a room photo. This test starts before the rooms step is done.
+    await sql('DELETE FROM unit_photos WHERE account_id = $1', [account]);
     for (const role of ROLES) {
       const [row] = await sql(
         `INSERT INTO users (account_id, name, email, role, password_hash, email_2fa_enabled_at)

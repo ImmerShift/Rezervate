@@ -25,7 +25,7 @@ interface Closed {
   }[];
 }
 
-export function ClosedDates() {
+export function ClosedDates({ onChange }: { onChange?: () => void } = {}) {
   const { user, active_hotel_id } = useMe();
   const language = toLanguage(user.locale);
   const words = messages(language);
@@ -61,6 +61,7 @@ export function ClosedDates() {
     target.reset();
     setFrom('');
     await load();
+    onChange?.();
     add.setDone('closed');
   }
 
@@ -68,6 +69,7 @@ export function ClosedDates() {
     add.setDone('');
     if (!(await open.send(`/admin/blocks/${id}`, {}, 'DELETE'))) return;
     await load();
+    onChange?.();
     open.setDone('opened');
   }
 

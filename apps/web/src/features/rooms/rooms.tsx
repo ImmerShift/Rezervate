@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useMe } from '../staff/staff-shell.tsx';
 import { useLoad } from '../staff/use-load.ts';
 import { ClosedDates } from './closed-dates.tsx';
+import { Photos } from './photos.tsx';
 import { RoomForm, TypeForm } from './room-forms.tsx';
 import type { Room, RoomList, RoomType } from './types.ts';
 
@@ -24,6 +25,8 @@ export function Rooms() {
   const [dirty, setDirty] = useState(false);
   const [asking, setAsking] = useState(false);
   const [saved, setSaved] = useState(false);
+  /** The room type or room whose photos are open. */
+  const [pictured, setPictured] = useState<{ name: string; query: string } | null>(null);
   // A save of the closed dates list shows the new rooms, so it reads them again.
   const [changes, setChanges] = useState(0);
 
@@ -144,6 +147,10 @@ export function Rooms() {
           }
         >
           <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => setPictured({ name: type.name, query: `room_type_id=${type.id}` })}>
+              {text.photos.button}
+              <span className="sr-only"> {type.name}</span>
+            </Button>
             <StatusLabel tone="info">{text.modes[type.inventory_mode]}</StatusLabel>
             {!type.is_active && <StatusLabel tone="bad">{text.off}</StatusLabel>}
           </div>
@@ -173,6 +180,10 @@ export function Rooms() {
                   </div>
                   {!room.is_active && <StatusLabel tone="bad">{text.off}</StatusLabel>}
                   {room.is_active && !room.bookable_online && <StatusLabel tone="waiting">{text.offline}</StatusLabel>}
+                  <Button onClick={() => setPictured({ name: room.name, query: `room_id=${room.id}` })}>
+                    {text.photos.button}
+                    <span className="sr-only"> {room.name}</span>
+                  </Button>
                   {mayChange && (
                     <Button onClick={() => open({ typeId: type.id, room })}>
                       {text.edit}
@@ -205,6 +216,14 @@ export function Rooms() {
         title={panel?.title ?? ''}
       >
         {panel?.form}
+      </SidePanel>
+      <SidePanel
+        open={pictured !== null}
+        onClose={() => setPictured(null)}
+        closeText={words.frame.close}
+        title={pictured ? fill(text.photos.title, { name: pictured.name }) : ''}
+      >
+        {pictured && <Photos key={pictured.query} query={pictured.query} mayChange={mayChange} />}
       </SidePanel>
       <Dialog open={asking} onClose={() => setAsking(false)} closeText={words.frame.close} title={text.leaveTitle}>
         <p>{text.leaveText}</p>

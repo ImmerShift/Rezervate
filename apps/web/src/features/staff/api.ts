@@ -27,14 +27,21 @@ export interface Answer {
   };
 }
 
+/** A form with a file can take longer than 10 seconds on a slow phone line. */
+const UPLOAD_ENDS_AFTER_MS = 90_000;
+
 export async function call(path: string, body?: unknown, method = 'POST'): Promise<Answer> {
+  const form = body instanceof FormData;
   try {
     const response = await fetch(`/api${path}`, {
-      signal: AbortSignal.timeout(NO_ANSWER_AFTER_MS),
+      signal: AbortSignal.timeout(form ? UPLOAD_ENDS_AFTER_MS : NO_ANSWER_AFTER_MS),
       cache: 'no-store',
+      // The browser writes the content type of a form itself.
       ...(body === undefined
         ? {}
-        : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+        : form
+          ? { method, body }
+          : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     });
     return { status: response.status, body: await response.json().catch(() => ({})) };
   } catch {
