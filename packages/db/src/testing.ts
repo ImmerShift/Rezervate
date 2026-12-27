@@ -44,11 +44,19 @@ export async function createTestDatabase() {
         'INSERT INTO properties (account_id, code, name, slug) VALUES ($1, $2, $3, $4) RETURNING id',
         [accountId, 'H1', `Hotel ${slug}`, 'main'],
       );
-      await client.query('INSERT INTO users (account_id, name, email, role) VALUES ($1, $2, $3, $4)', [
+      const owner = await client.query<{ id: string }>(
+        'INSERT INTO users (account_id, name, email, role) VALUES ($1, $2, $3, $4) RETURNING id',
+        [accountId, 'Example owner', `owner@${slug}.example.test`, 'owner'],
+      );
+      await client.query(
+        `INSERT INTO user_sessions (id, account_id, user_id, password_sig, expires_at)
+         VALUES ($1, $2, $3, 'none', NOW())`,
+        [`example-${slug}`, accountId, owner.rows[0]?.id],
+      );
+      await client.query('INSERT INTO activity_logs (account_id, action, subject_type) VALUES ($1, $2, $3)', [
         accountId,
-        'Example owner',
-        `owner@${slug}.example.test`,
-        'owner',
+        'example.added',
+        'user',
       ]);
       await client.query('COMMIT');
       return { accountId, propertyId: Number(hotel.rows[0]?.id) };

@@ -1,5 +1,5 @@
 // Table shapes for queries. The SQL files in ../migrations make the tables.
-import { bigint, boolean, char, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { bigint, boolean, char, inet, jsonb, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
 
 const id = () => bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity();
 const moment = (name: string) => timestamp(name, { withTimezone: true });
@@ -48,4 +48,30 @@ export const users = pgTable('users', {
   isActive: boolean('is_active').notNull().default(true),
   createdAt: time('created_at'),
   updatedAt: time('updated_at').$onUpdate(() => new Date()),
+});
+
+export const userSessions = pgTable('user_sessions', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  userId: bigint('user_id', { mode: 'number' }).notNull(),
+  passwordSig: varchar('password_sig', { length: 64 }).notNull(),
+  twoFactorVerifiedAt: moment('two_factor_verified_at'),
+  activePropertyId: bigint('active_property_id', { mode: 'number' }),
+  ipAddress: inet('ip_address'),
+  userAgent: text('user_agent'),
+  expiresAt: moment('expires_at').notNull(),
+  lastActiveAt: time('last_active_at'),
+});
+
+export const activityLogs = pgTable('activity_logs', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  actorUserId: bigint('actor_user_id', { mode: 'number' }),
+  actorType: varchar('actor_type', { length: 24 }).notNull().default('staff'),
+  action: varchar('action', { length: 80 }).notNull(),
+  subjectType: varchar('subject_type', { length: 64 }).notNull(),
+  subjectId: bigint('subject_id', { mode: 'number' }),
+  metadata: jsonb('metadata_redacted').notNull().default({}),
+  ipAddress: inet('ip_address'),
+  createdAt: time('created_at'),
 });

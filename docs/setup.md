@@ -33,6 +33,8 @@ Keep SSH keys and passwords in a password manager or in `C:\Users\<you>\.ssh`. N
 9. Open `http://127.0.0.1:3000`. The page says that the website is running.
    Open `http://localhost:3000/review` to see the parts of the screens. This page does not exist in a live system.
 10. Open `http://127.0.0.1:3001/health`. The answer has `"status":"ok"`.
+    To try the staff screens, run `pnpm db:sample`. It makes an example hotel and prints a password.
+    Then open `http://sample.localhost:3000/admin` in Chrome, Edge or Firefox.
 11. Open the `Rezervate` folder in Claude Code or your editor.
 
 To stop, press Ctrl+C. Then run `pnpm services:stop`. The data stays on your computer.

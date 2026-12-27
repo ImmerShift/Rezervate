@@ -1,0 +1,27 @@
+# 0009 Staff sign in
+
+Date: 2026-12-27. Asked by: Enos, "continue build", for Section B.
+
+## Decision
+
+- The browser calls the server on the web address of the hotel. The website passes `/api/...` to the server.
+  So the session cookie belongs to 1 hotel address. The build of the website reads `API_URL`.
+- The server takes the typed web address only from a program on the same computer (`trustProxy: 'loopback'`).
+  A live system with a different layout must change this value. The website replaces a typed
+  `X-Forwarded-Host`, but it passes on a typed `X-Forwarded-For`. So the sender address in the records
+  is not proof. The go live step (build file 24) sets the proxy that writes it.
+- The session cookie is named `__Host-staff`. The database holds its SHA-256 value only.
+- Passwords use Argon2id from Node.js. No library is necessary.
+- The limit of 5 tries counts each email address of a hotel. Redis holds the count.
+- A change from a different web address is refused.
+
+## Assumptions, not yet approved
+
+- "Alerts" is the first screen after sign in. Release 1 has no "Today" screen.
+- The sign in page is in English. A person's language applies after sign in.
+- The role value `developer` of the base schema is not used (26.1.1 names 6 roles).
+
+## Later work
+
+- Build file 20: a limit for each sender, not only for each email. It needs the true sender address first.
+- Build file 22: a timed job that removes ended sessions.

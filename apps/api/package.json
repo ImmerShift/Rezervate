@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "@rezervate/db": "workspace:*",
+    "@rezervate/domain": "workspace:*",
     "@rezervate/shared": "workspace:*",
+    "drizzle-orm": "0.45.4",
     "fastify": "5.12.10",
     "ioredis": "6.2.0",
     "zod": "4.6.7"

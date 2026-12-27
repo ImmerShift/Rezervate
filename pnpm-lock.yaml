@@ -26,9 +26,15 @@ importers:
       '@rezervate/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@rezervate/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@rezervate/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
       fastify:
         specifier: 5.12.10
         version: 5.12.10
@@ -41,6 +47,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@rezervate/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@rezervate/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n

@@ -12,6 +12,8 @@ function settings() {
       API_HOST: z.string().default('127.0.0.1'),
       API_PORT: port.default(3001),
       APP_VERSION: z.string().default('dev'),
+      // A hotel has the address <its name>.<this value>.
+      BASE_DOMAIN: z.string().toLowerCase().default('localhost'),
     });
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
@@ -35,6 +37,7 @@ const server = buildServer({
   version: config.APP_VERSION,
   checks: [() => pingDatabase(pool), () => redis.ping()],
   logger: true,
+  staff: { pool, redis, baseDomain: config.BASE_DOMAIN },
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

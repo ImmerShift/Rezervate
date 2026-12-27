@@ -4,4 +4,9 @@ export const ERROR_CODES = {
   validationFailed: 'VALIDATION_FAILED',
   internal: 'INTERNAL_ERROR',
   valueUnreadable: 'VALUE_UNREADABLE',
+  // Staff sign in (section 26.10).
+  loginFailed: 'LOGIN_FAILED',
+  tooManyAttempts: 'TOO_MANY_ATTEMPTS',
+  unauthenticated: 'UNAUTHENTICATED',
+  forbidden: 'FORBIDDEN',
 } as const;
