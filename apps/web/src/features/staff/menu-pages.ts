@@ -10,7 +10,7 @@ const PAGES: Record<MenuKey, { path: string; action: Action }> = {
   rooms: { path: 'rooms', action: 'readRooms' },
   rates: { path: 'rates', action: 'readRooms' },
   ratePlans: { path: 'rate-plans', action: 'readRooms' },
-  vouchers: { path: 'vouchers', action: 'changeVouchers' },
+  vouchers: { path: 'vouchers', action: 'readVouchers' },
   bookingSites: { path: 'booking-sites', action: 'seeBookingSites' },
   refunds: { path: 'refunds', action: 'approveRefunds' },
   reports: { path: 'reports', action: 'seeReports' },
