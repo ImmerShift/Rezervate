@@ -1,6 +1,16 @@
-// Tax, rounding, guest ages and currencies of a business (7.3): requests B34, B35, B75 and B76.
-import { accounts, exchangeRates, type Pool, type Transaction, withAccount } from '@rezervate/db';
-import { CURRENCIES, type Currency, guestAges, percentValue, shownRate, wrongAges } from '@rezervate/domain';
+// Tax, rounding, guest ages, currencies and the look of a business (7.3, 7.5): requests B34, B35 and B76.
+import { accounts, brandLogos, exchangeRates, type Pool, type Transaction, withAccount } from '@rezervate/db';
+import {
+  CURRENCIES,
+  type Currency,
+  GUEST_FONTS,
+  guestAges,
+  isLogoPng,
+  LOGO_MAX_BYTES,
+  percentValue,
+  shownRate,
+  wrongAges,
+} from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
@@ -27,6 +37,16 @@ const changeBody = z.object({
   adult_from_age: z.int().min(1).max(21).optional(),
   infant_below_age: z.int().min(0).max(5).optional(),
   currencies: z.array(z.enum(CURRENCIES)).max(7).optional(),
+  // Null returns to the standard color or font (7.5.11).
+  brand_color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .toLowerCase()
+    .nullable()
+    .optional(),
+  font: z.enum(GUEST_FONTS).nullable().optional(),
+  /** The PNG file as base64. Null removes the logo. */
+  logo: z.base64().max(2_000_000).nullable().optional(),
 });
 const rateParams = z.object({ currency: z.enum(CURRENCIES) });
 // Rupiah for 1 unit of the currency. Null returns to the daily rate (7.3.11).
@@ -43,6 +63,10 @@ const answer = z.object({
   adult_from_age: z.number(),
   infant_below_age: z.number(),
   currencies: z.array(z.string()),
+  brand_color: z.string().nullable(),
+  font: z.string().nullable(),
+  /** A number that changes with the logo. Null means no logo. */
+  logo: z.number().nullable(),
   rates: z.array(
     z.object({
       currency: z.string(),
@@ -71,8 +95,13 @@ function money(business: Account) {
     rounding_mode: business.roundingMode,
     ...guestAges(business.settings),
     currencies: listOf(business.settings),
+    brand_color: (business.settings.brand_color as string | null | undefined) ?? null,
+    font: (business.settings.font as string | null | undefined) ?? null,
   };
 }
+
+const logoVersion = async (tx: Transaction) =>
+  (await tx.select({ updatedAt: brandLogos.updatedAt }).from(brandLogos))[0]?.updatedAt.getTime() ?? null;
 
 async function ratesOf(tx: Transaction, business: Account, now: Date) {
   const fetched = new Map((await tx.select().from(exchangeRates)).map((row) => [row.currency, row]));
@@ -95,7 +124,7 @@ interface Deps {
   now: () => Date;
 }
 
-export function moneyRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) {
+export function settingsRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) {
   const owner = [hotel, requireStaff(pool, 'manageStaff', now)];
 
   server.get('/admin/settings', { preHandler: owner }, async (request) =>
@@ -103,18 +132,27 @@ export function moneyRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       const [business] = (await tx.select().from(accounts)) as [Account];
       return answer.parse({
         ...money(business),
+        logo: await logoVersion(tx),
         rates: await ratesOf(tx, business, now()),
         version: business.rowVersion,
       });
     }),
   );
 
-  server.patch('/admin/settings', { preHandler: owner }, async (request, reply) => {
+  // A logo of 1 MB is larger as base64 than the usual limit of a request.
+  const large = { preHandler: owner, bodyLimit: 2 * LOGO_MAX_BYTES };
+  server.patch('/admin/settings', large, async (request, reply) => {
     const invalid = (fields: unknown[]) =>
       reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const parsed = changeBody.safeParse(request.body);
     if (!parsed.success) return invalid([...new Set(parsed.error.issues.map((issue) => issue.path[0]))]);
-    const { version, ...values } = parsed.data;
+    const { version, logo, ...values } = parsed.data;
+    const image = logo ? Buffer.from(logo, 'base64') : null;
+    if (image && image.length > LOGO_MAX_BYTES) {
+      return reply.code(400).send({ code: ERROR_CODES.fileTooLarge });
+    }
+    // The content decides, not the name of the file. An SVG picture can hold program code.
+    if (image && !isLogoPng(image)) return reply.code(400).send({ code: ERROR_CODES.fileTypeNotAllowed });
 
     const result = await withAccount(pool, request.accountId as number, async (tx) => {
       const [business] = (await tx.select().from(accounts)) as [Account];
@@ -130,6 +168,8 @@ export function moneyRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
         adult_from_age: after.adult_from_age,
         infant_below_age: after.infant_below_age,
         currencies: [...new Set(after.currencies)],
+        brand_color: after.brand_color,
+        font: after.font,
         ...(taxSaved ? { tax_saved_at: now().toISOString() } : {}),
       };
       // New values apply to new prices only (7.3.7): a booking keeps the amounts that it has.
@@ -149,8 +189,18 @@ export function moneyRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
         .where(and(eq(accounts.id, business.id), eq(accounts.rowVersion, version)))
         .returning({ id: accounts.id });
       if (!done.length) return { status: 409 };
+      if (logo === null) await tx.delete(brandLogos);
+      else if (image) {
+        const row = { image, updatedAt: now() };
+        await tx
+          .insert(brandLogos)
+          .values({ accountId: business.id, ...row })
+          .onConflictDoUpdate({ target: brandLogos.accountId, set: row });
+      }
       const action = { action: 'settings.changed', subject: 'account', id: business.id } as const;
-      await recordChange(tx, request, action, before, after);
+      // The record names a new logo, not the picture itself.
+      const picture = logo === undefined ? {} : { logo: image ? 'new' : 'removed' };
+      await recordChange(tx, request, action, before, { ...after, ...picture });
       return null;
     });
     if (result?.status === 400) return invalid(result.fields ?? []);

@@ -20,7 +20,8 @@ export async function GuestHome({ slug }: { slug?: string | undefined }) {
   return (
     <div lang={language}>
       <GuestFrame
-        look={{}}
+        look={{ color: hotel.brand_color ?? undefined, font: hotel.font ?? undefined }}
+        logoSrc={hotel.logo_url ?? undefined}
         hotelName={hotel.name}
         hotelPlace={hotel.address}
         skipToContent={words.frame.skipToContent}

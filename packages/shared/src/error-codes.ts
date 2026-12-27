@@ -25,4 +25,6 @@ export const ERROR_CODES = {
   versionConflict: 'VERSION_CONFLICT',
   codeInUse: 'CODE_IN_USE',
   supportContactMissing: 'SUPPORT_CONTACT_MISSING',
+  fileTooLarge: 'FILE_TOO_LARGE',
+  fileTypeNotAllowed: 'FILE_TYPE_NOT_ALLOWED',
 } as const;

@@ -3,6 +3,9 @@ import { headers } from 'next/headers';
 
 export interface GuestHotel {
   name: string;
+  brand_color: string | null;
+  font: string | null;
+  logo_url: string | null;
   address: string;
   whatsapp: string | null;
   email: string | null;

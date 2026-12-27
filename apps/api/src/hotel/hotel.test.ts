@@ -272,4 +272,37 @@ describe('hotel setup', () => {
     assert.equal(await rateOf('AUD'), null);
     assert.equal((await ask('owner', 'PUT', '/admin/exchange-rates/IDR', { fixed_rate: 1 })).statusCode, 400);
   });
+
+  test('7.5.1 7.5.2 7.5.3 7.5.11 the look reaches the guest page, and only a PNG is a logo', async () => {
+    const guest = async () => (await ask(null, 'GET', '/public/hotel')).json().hotel;
+    assert.equal((await guest()).brand_color, null);
+    for (const [values, field] of [
+      [{ brand_color: 'red' }, 'brand_color'],
+      [{ font: 'Comic Sans' }, 'font'],
+    ] as const) {
+      assert.deepEqual((await saveMoney(values)).json().details.fields, [field]);
+    }
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>').toString('base64');
+    assert.equal((await saveMoney({ logo: svg })).json().code, 'FILE_TYPE_NOT_ALLOWED');
+    const big = Buffer.alloc(1024 * 1024 + 1).toString('base64');
+    assert.equal((await saveMoney({ logo: big })).json().code, 'FILE_TOO_LARGE');
+
+    const png = Buffer.alloc(40);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+    png.write('IHDR', 12);
+    png.writeUInt32BE(10, 16);
+    png.writeUInt32BE(10, 20);
+    const saved = await saveMoney({ brand_color: '#B47E35', font: 'Lora', logo: png.toString('base64') });
+    assert.equal(saved.statusCode, 200);
+    const shown = await guest();
+    assert.equal(shown.brand_color, '#b47e35');
+    assert.equal(shown.font, 'Lora');
+    const picture = await ask(null, 'GET', shown.logo_url.replace('/api', ''));
+    assert.equal(picture.headers['content-type'], 'image/png');
+    assert.deepEqual(picture.rawPayload, png);
+
+    assert.equal((await saveMoney({ brand_color: null, font: null, logo: null })).statusCode, 200);
+    assert.equal((await guest()).logo_url, null);
+    assert.equal((await ask(null, 'GET', '/public/logo')).statusCode, 404);
+  });
 });

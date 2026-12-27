@@ -57,6 +57,7 @@ export async function createTestDatabase() {
         owner.rows[0]?.id,
         accountId,
       ]);
+      await client.query(`INSERT INTO brand_logos (account_id, image) VALUES ($1, '\\x00')`, [accountId]);
       await client.query('INSERT INTO activity_logs (account_id, action, subject_type) VALUES ($1, $2, $3)', [
         accountId,
         'example.added',

@@ -159,3 +159,9 @@ export const exchangeRates = pgTable('exchange_rates', {
   idrPerUnit: numeric('idr_per_unit', { precision: 20, scale: 8 }).notNull(),
   fetchedAt: moment('fetched_at').notNull(),
 });
+
+export const brandLogos = pgTable('brand_logos', {
+  accountId: bigint('account_id', { mode: 'number' }).primaryKey(),
+  image: bytes('image').notNull(),
+  updatedAt: moment('updated_at').notNull().defaultNow(),
+});

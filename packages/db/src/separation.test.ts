@@ -6,6 +6,7 @@ import {
   accounts,
   activityLogs,
   authTokens,
+  brandLogos,
   exchangeRates,
   messageLogs,
   properties,
@@ -36,6 +37,10 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     change: "name = 'changed'",
     add: (business) =>
       `INSERT INTO users (account_id, name, email, role) VALUES (${business}, 'X', 'x@example.test', 'owner')`,
+  },
+  brand_logos: {
+    change: 'updated_at = NOW()',
+    add: (business) => `INSERT INTO brand_logos (account_id, image) VALUES (${business}, '\\x00')`,
   },
   user_sessions: {
     change: "user_agent = 'changed'",
@@ -298,6 +303,7 @@ describe('separation of hotels', () => {
       authTokens,
       messageLogs,
       exchangeRates,
+      brandLogos,
     ]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(

@@ -1,5 +1,5 @@
 // What a guest sees of a hotel before signing in to anything. Request A01, the part that exists now.
-import { accounts, findAccountByHost, type Pool, properties, withAccount } from '@rezervate/db';
+import { accounts, brandLogos, findAccountByHost, type Pool, properties, withAccount } from '@rezervate/db';
 import { takesBookings } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq } from 'drizzle-orm';
@@ -11,6 +11,9 @@ const query = z.object({ hotel: z.string().max(120).optional() });
 const answer = z.object({
   hotel: z.object({
     name: z.string(),
+    brand_color: z.string().nullable(),
+    font: z.string().nullable(),
+    logo_url: z.string().nullable(),
     address: z.string(),
     whatsapp: z.string().nullable(),
     email: z.string().nullable(),
@@ -23,6 +26,21 @@ const answer = z.object({
 });
 
 export function publicRoutes(server: FastifyInstance, { pool, baseDomain }: { pool: Pool; baseDomain: string }) {
+  // The logo is public: it is on each guest page.
+  server.get('/public/logo', async (request, reply) => {
+    const accountId = await findAccountByHost(pool, request.hostname, baseDomain);
+    const [logo] =
+      accountId === null
+        ? []
+        : await withAccount(pool, accountId, (tx) => tx.select({ image: brandLogos.image }).from(brandLogos));
+    if (!logo) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    return reply
+      .header('content-type', 'image/png')
+      .header('x-content-type-options', 'nosniff')
+      .header('cache-control', 'public, max-age=86400')
+      .send(logo.image);
+  });
+
   // Build file 20 adds the limit for each address.
   server.get('/public/hotel', async (request, reply) => {
     const { hotel: slug } = query.parse(request.query);
@@ -31,26 +49,33 @@ export function publicRoutes(server: FastifyInstance, { pool, baseDomain }: { po
       accountId === null
         ? null
         : await withAccount(pool, accountId, async (tx) => {
-            const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
+            const [business] = await tx
+              .select({ timezone: accounts.timezone, settings: accounts.settings })
+              .from(accounts);
+            const [logo] = await tx.select({ updatedAt: brandLogos.updatedAt }).from(brandLogos);
             const [hotel] = await tx
               .select()
               .from(properties)
               .where(and(eq(properties.isActive, true), slug ? eq(properties.slug, slug) : undefined))
               .orderBy(asc(properties.id))
               .limit(1);
-            return hotel && business ? { hotel, timezone: business.timezone } : null;
+            return hotel && business ? { hotel, business, logo } : null;
           });
     if (!found) return reply.code(404).send({ code: ERROR_CODES.notFound });
-    const { hotel, timezone } = found;
+    const { hotel, business, logo } = found;
     return answer.parse({
       hotel: {
         name: hotel.name,
+        brand_color: business.settings.brand_color ?? null,
+        font: business.settings.font ?? null,
+        // The number changes with the logo, so a phone does not keep the old one.
+        logo_url: logo ? `/api/public/logo?v=${logo.updatedAt.getTime()}` : null,
         address: [hotel.street, hotel.kabupaten, hotel.province, hotel.postalCode].filter(Boolean).join(', '),
         whatsapp: hotel.whatsappE164,
         email: hotel.email,
         check_in_time: hotel.checkInTime.slice(0, 5),
         check_out_time: hotel.checkOutTime.slice(0, 5),
-        time_zone: timezone,
+        time_zone: business.timezone,
         takes_bookings: takesBookings({ openedAt: hotel.onboardingCompletedAt, settings: hotel.settings }),
       },
     });
