@@ -6,12 +6,17 @@ import {
   accounts,
   activityLogs,
   authTokens,
+  blocks,
   brandLogos,
   exchangeRates,
   guestTexts,
   messageLogs,
   properties,
   termsAcceptances,
+  unitLinks,
+  unitNights,
+  units,
+  unitTypes,
   userSessions,
   users,
 } from './schema.ts';
@@ -54,6 +59,34 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     add: (business) =>
       `INSERT INTO terms_acceptances (account_id, version, accepted_by, body) VALUES (${business}, 'x', 1000, 'x')`,
   },
+  unit_types: {
+    change: "name = 'changed'",
+    add: (business) =>
+      `INSERT INTO unit_types (account_id, property_id, code, name, inventory_mode, bedrooms, bathrooms,
+         guests_included, max_guests, base_rate_idr)
+       VALUES (${business}, 1, 'XX', 'X', 'pooled', 1, 1, 1, 1, 10000)`,
+  },
+  units: {
+    change: "name = 'changed'",
+    add: (business) =>
+      `INSERT INTO units (account_id, property_id, unit_type_id, code, name) VALUES (${business}, 1, 1, 'XX', 'X')`,
+  },
+  unit_links: {
+    change: 'whole_unit_id = whole_unit_id',
+    add: (business) =>
+      `INSERT INTO unit_links (account_id, property_id, whole_unit_id, part_unit_id) VALUES (${business}, 1, 1, 99)`,
+  },
+  blocks: {
+    change: "note = 'changed'",
+    add: (business) =>
+      `INSERT INTO blocks (account_id, property_id, unit_id, block_type, start_date, end_date)
+       VALUES (${business}, 1, 1, 'closed', '2031-01-01', '2031-01-02')`,
+  },
+  unit_nights: {
+    change: 'created_at = NOW()',
+    add: (business) =>
+      `INSERT INTO unit_nights (account_id, unit_id, night_date, kind) VALUES (${business}, 1, '2031-01-01', 'hold')`,
+  },
   user_sessions: {
     change: "user_agent = 'changed'",
     add: (business) =>
@@ -81,11 +114,20 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
   },
 };
 
-// History rows point to these rows, so a test delete removes the history in the same statement. The row rules
-// of the history show only the own rows: a delete that reached a row of a different hotel would still fail.
-const POINTED_AT: Record<string, string> = { properties: 'guest_texts', users: 'terms_acceptances' };
-const deleteFrom = (table: string) =>
-  `${POINTED_AT[table] ? `WITH gone AS (DELETE FROM ${POINTED_AT[table]}) ` : ''}DELETE FROM ${table}`;
+// Other rows point to these rows, so a test delete removes those in the same statement. The row rules show
+// only the own rows of them: a delete that reached a row of a different hotel would still fail.
+const ROOMS = ['unit_nights', 'blocks', 'unit_links'];
+const POINTED_AT: Record<string, string[]> = {
+  properties: ['guest_texts', 'units', 'unit_types', ...ROOMS],
+  users: ['terms_acceptances'],
+  unit_types: ['units', ...ROOMS],
+  units: ROOMS,
+  blocks: ['unit_nights'],
+};
+const deleteFrom = (table: string) => {
+  const first = (POINTED_AT[table] ?? []).map((other) => `gone_${other} AS (DELETE FROM ${other})`);
+  return `${first.length ? `WITH ${first.join(', ')} ` : ''}DELETE FROM ${table}`;
+};
 
 const ownerColumn = (table: string) => (table === 'accounts' ? 'id' : 'account_id');
 
@@ -324,6 +366,11 @@ describe('separation of hotels', () => {
       brandLogos,
       guestTexts,
       termsAcceptances,
+      unitTypes,
+      units,
+      unitLinks,
+      blocks,
+      unitNights,
     ]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(

@@ -66,6 +66,33 @@ export async function createTestDatabase() {
         "INSERT INTO terms_acceptances (account_id, version, accepted_by, body) VALUES ($1, $2, $3, 'x')",
         [accountId, 'example', owner.rows[0]?.id],
       );
+      // 1 villa with 2 rooms inside, and closed dates on the villa. So each table of the rooms has a row.
+      const type = await client.query<{ id: string }>(
+        `INSERT INTO unit_types (account_id, property_id, code, name, inventory_mode, bedrooms, bathrooms,
+           guests_included, max_guests, base_rate_idr)
+         VALUES ($1, $2, 'EXAMPLE', 'Example villa', 'pooled', 1, 1, 2, 2, 1000000) RETURNING id`,
+        [accountId, hotel.rows[0]?.id],
+      );
+      const rooms = await client.query<{ id: string }>(
+        `INSERT INTO units (account_id, property_id, unit_type_id, code, name)
+         VALUES ($1, $2, $3, 'V', 'Villa'), ($1, $2, $3, 'V1', 'Room 1') RETURNING id`,
+        [accountId, hotel.rows[0]?.id, type.rows[0]?.id],
+      );
+      const [whole, part] = rooms.rows.map((row) => row.id);
+      await client.query(
+        'INSERT INTO unit_links (account_id, property_id, whole_unit_id, part_unit_id) VALUES ($1, $2, $3, $4)',
+        [accountId, hotel.rows[0]?.id, whole, part],
+      );
+      const block = await client.query<{ id: string }>(
+        `INSERT INTO blocks (account_id, property_id, unit_id, block_type, start_date, end_date)
+         VALUES ($1, $2, $3, 'closed', '2030-01-01', '2030-01-02') RETURNING id`,
+        [accountId, hotel.rows[0]?.id, whole],
+      );
+      await client.query(
+        `INSERT INTO unit_nights (account_id, unit_id, night_date, kind, block_id)
+         VALUES ($1, $2, '2030-01-01', 'block', $3)`,
+        [accountId, whole, block.rows[0]?.id],
+      );
       await client.query('INSERT INTO activity_logs (account_id, action, subject_type) VALUES ($1, $2, $3)', [
         accountId,
         'example.added',

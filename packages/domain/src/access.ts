@@ -28,6 +28,8 @@ export const ACTIONS = {
   seeBookings: DESK_AND_MONEY,
   seeGuests: OFFICE,
   readRooms: OFFICE,
+  changeRooms: MANAGERS,
+  closeDates: DESK,
   changeVouchers: ['owner', 'manager', 'marketing'],
   seeBookingSites: DESK,
   approveRefunds: ['owner', 'manager', 'accountant'],

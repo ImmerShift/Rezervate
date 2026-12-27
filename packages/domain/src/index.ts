@@ -11,6 +11,7 @@ export {
   type Role,
 } from './access.ts';
 export { CURRENCIES, type Currency, RATE_LIFE_MS, shownRate } from './currency.ts';
+export { addDays, nightCount, nightsBetween, todayIn } from './dates.ts';
 export { GUEST_FONTS, type GuestFont, isLogoPng, LOGO_MAX_BYTES } from './look.ts';
 export { normalizePhone } from './phone.ts';
 export {

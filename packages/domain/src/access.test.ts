@@ -13,6 +13,8 @@ const ROWS: Record<Exclude<Action, 'helpOwner'>, string> = {
   seeBookings: 'See bookings',
   seeGuests: 'See guest records',
   readRooms: 'Read rooms, prices, rate plans and rules',
+  changeRooms: 'Change rooms, prices, rate plans and rules',
+  closeDates: 'Close and open room dates',
   changeVouchers: 'Change extras and vouchers',
   seeBookingSites: 'See booking sites and resolve conflicts',
   approveRefunds: 'Approve and record refunds',
