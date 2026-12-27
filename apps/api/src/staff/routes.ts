@@ -2,9 +2,9 @@
 import { randomBytes } from 'node:crypto';
 import {
   accounts,
-  activityLogs,
   hashLinkSecret,
   hashPassword,
+  type Keys,
   type Pool,
   properties,
   users,
@@ -12,20 +12,26 @@ import {
   withAccount,
 } from '@rezervate/db';
 import { type Action, can, canSeeHotel, needsSecondCode, type Role } from '@rezervate/domain';
+import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { requireHotel } from '../hotel-scope.ts';
+import { openSession } from './finish-sign-in.ts';
 import { requireStaff } from './require-staff.ts';
-import { endSession, readCookie, SESSION_LIFE_MS, sessionCookie, startSession } from './sessions.ts';
+import { secondCodeRoutes } from './second-code-routes.ts';
+import { endSession, readCookie, sessionCookie } from './sessions.ts';
 import { clearTries, takeTry } from './try-limit.ts';
 
 export interface StaffOptions {
   pool: Pool;
   redis: Redis;
   baseDomain: string;
+  /** For the secret of the code app. */
+  keys: Keys;
+  send: SendEmail;
   now?: () => Date;
 }
 
@@ -37,7 +43,10 @@ const loginBody = z.object({
   password: z.string().min(1).max(200),
 });
 
-const loginAnswer = z.object({ next: z.enum(['second_factor', 'set_up_second_factor', 'done']) });
+const loginAnswer = z.object({
+  next: z.enum(['second_factor', 'set_up_second_factor', 'done']),
+  methods: z.array(z.enum(['app', 'email'])),
+});
 
 const meAnswer = z.object({
   user: z.object({ id: z.number(), name: z.string(), email: z.string(), role: z.string(), locale: z.string() }),
@@ -50,7 +59,7 @@ const meAnswer = z.object({
 
 export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   server,
-  { pool, redis, baseDomain, now = () => new Date() },
+  { pool, redis, baseDomain, keys, send, now = () => new Date() },
 ) => {
   // A wrong email checks this value, so it takes the same time as a wrong password (26.3.2).
   const noUser = await hashPassword(randomBytes(32).toString('base64'));
@@ -64,6 +73,8 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
       return reply.code(403).send({ code: ERROR_CODES.forbidden });
     }
   });
+
+  secondCodeRoutes(server, { pool, redis, keys, send, hotel, now });
 
   // shortcut: the limit counts each email, not each sender. 1 sender can try many emails, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.
@@ -84,34 +95,17 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
     if (!right || !user?.passwordHash) return reply.code(401).send({ code: ERROR_CODES.loginFailed });
     await clearTries(redis, tries);
 
-    const hasSecondCode = Boolean(user.totpEnabledAt || user.email2faEnabledAt);
-    const next = hasSecondCode ? 'second_factor' : needsSecondCode(user.role as Role) ? 'set_up_second_factor' : 'done';
-    const before = readCookie(request.headers.cookie);
-    const time = now();
-    const cookie = await withAccount(pool, accountId, async (tx) => {
-      if (before) await endSession(tx, before);
-      if (next === 'done') {
-        await tx.update(users).set({ lastLoginAt: time }).where(eq(users.id, user.id));
-        await tx.insert(activityLogs).values({
-          accountId,
-          actorUserId: user.id,
-          action: 'staff.signed_in',
-          subjectType: 'user',
-          subjectId: user.id,
-          ipAddress: request.ip,
-        });
-      }
-      return startSession(tx, {
-        accountId,
-        userId: user.id,
-        passwordHash: user.passwordHash as string,
-        complete: next === 'done',
-        ipAddress: request.ip,
-        userAgent: request.headers['user-agent'],
-        now: time,
-      });
-    });
-    return reply.header('set-cookie', sessionCookie(cookie, SESSION_LIFE_MS)).send(loginAnswer.parse({ next }));
+    // The ways to get a code that this person turned on.
+    const methods = [user.totpEnabledAt && 'app', user.email2faEnabledAt && 'email'].filter(Boolean);
+    const next = methods.length
+      ? 'second_factor'
+      : needsSecondCode(user.role as Role)
+        ? 'set_up_second_factor'
+        : 'done';
+    await withAccount(pool, accountId, (tx) =>
+      openSession(tx, request, reply, user, { complete: next === 'done', now: now() }),
+    );
+    return reply.send(loginAnswer.parse({ next, methods }));
   });
 
   // No sign in is necessary to end a session: the cookie names only itself.

@@ -29,6 +29,12 @@ importers:
       '@rezervate/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@rezervate/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      '@rezervate/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@rezervate/shared':
         specifier: workspace:*
         version: link:../../packages/shared

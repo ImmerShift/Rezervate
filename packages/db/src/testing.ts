@@ -58,6 +58,15 @@ export async function createTestDatabase() {
         'example.added',
         'user',
       ]);
+      await client.query(
+        `INSERT INTO auth_verification_tokens (account_id, guard_scope, purpose, target_identifier, token_hash, expires_at)
+         VALUES ($1, 'staff', 'email_2fa', 'example', 'none', NOW())`,
+        [accountId],
+      );
+      await client.query(
+        `INSERT INTO message_logs (account_id, channel, recipient, status) VALUES ($1, 'email', $2, 'sent')`,
+        [accountId, `owner@${slug}.example.test`],
+      );
       await client.query('COMMIT');
       return { accountId, propertyId: Number(hotel.rows[0]?.id) };
     } finally {

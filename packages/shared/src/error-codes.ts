@@ -9,4 +9,7 @@ export const ERROR_CODES = {
   tooManyAttempts: 'TOO_MANY_ATTEMPTS',
   unauthenticated: 'UNAUTHENTICATED',
   forbidden: 'FORBIDDEN',
+  codeWrong: 'CODE_WRONG',
+  codeExpired: 'CODE_EXPIRED',
+  stateNotAllowed: 'STATE_NOT_ALLOWED',
 } as const;

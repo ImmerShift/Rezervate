@@ -1,5 +1,5 @@
 // The server examines the sign in and the role of each staff request (26.1.3).
-import { type Pool, withAccount } from '@rezervate/db';
+import { type Pool, type users, withAccount } from '@rezervate/db';
 import { type Action, can, type Role } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
 import type { preHandlerAsyncHookHandler } from 'fastify';
@@ -19,7 +19,26 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Set by requireStaff. */
     staff?: Staff;
+    /** Set by requireStepOne. */
+    stepOne?: typeof users.$inferSelect;
   }
+}
+
+/**
+ * For the second step of sign in only: the password was right and the second code is missing.
+ * A person who is fully signed in cannot use these requests.
+ */
+export function requireStepOne(pool: Pool, now: () => Date): preHandlerAsyncHookHandler {
+  return async (request, reply) => {
+    const cookie = readCookie(request.headers.cookie);
+    const found = cookie
+      ? await withAccount(pool, request.accountId as number, (tx) => readSession(tx, cookie, now()))
+      : null;
+    if (!found || found.session.twoFactorVerifiedAt) {
+      return reply.code(401).send({ code: ERROR_CODES.unauthenticated });
+    }
+    request.stepOne = found.user;
+  };
 }
 
 /** Use after requireHotel. A session of a different business is not found, because of the row rules. */

@@ -8,6 +8,8 @@ export const COOKIE = '__Host-staff';
 const HOUR = 60 * 60 * 1000;
 export const SESSION_LIFE_MS = 7 * 24 * HOUR;
 export const SESSION_IDLE_MS = 12 * HOUR;
+/** Time to enter the second code after the password. */
+export const SECOND_CODE_LIFE_MS = 15 * 60 * 1000;
 
 /** Scripts cannot read it, it goes only over HTTPS, and other websites cannot send it (26.4.3). */
 export const sessionCookie = (value: string, maxAgeMs: number) =>
@@ -44,7 +46,7 @@ export async function startSession(
     passwordSig: passwordSig(passwordHash),
     twoFactorVerifiedAt: complete ? now : null,
     userAgent: userAgent?.slice(0, 500),
-    expiresAt: new Date(now.getTime() + SESSION_LIFE_MS),
+    expiresAt: new Date(now.getTime() + (complete ? SESSION_LIFE_MS : SECOND_CODE_LIFE_MS)),
     lastActiveAt: now,
   });
   return secret;

@@ -1,5 +1,5 @@
 // Table shapes for queries. The SQL files in ../migrations make the tables.
-import { bigint, boolean, char, inet, jsonb, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { bigint, boolean, char, inet, jsonb, pgTable, smallint, text, timestamp, varchar } from 'drizzle-orm/pg-core';
 
 const id = () => bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity();
 const moment = (name: string) => timestamp(name, { withTimezone: true });
@@ -73,5 +73,31 @@ export const activityLogs = pgTable('activity_logs', {
   subjectId: bigint('subject_id', { mode: 'number' }),
   metadata: jsonb('metadata_redacted').notNull().default({}),
   ipAddress: inet('ip_address'),
+  createdAt: time('created_at'),
+});
+
+export const authTokens = pgTable('auth_verification_tokens', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  guardScope: varchar('guard_scope', { length: 16 }).notNull(),
+  purpose: varchar('purpose', { length: 32 }).notNull(),
+  target: varchar('target_identifier', { length: 190 }).notNull(),
+  tokenHash: varchar('token_hash', { length: 128 }).notNull(),
+  attempts: smallint('attempts').notNull().default(0),
+  resendAvailableAt: moment('resend_available_at'),
+  expiresAt: moment('expires_at').notNull(),
+  consumedAt: moment('consumed_at'),
+  createdAt: time('created_at'),
+});
+
+export const messageLogs = pgTable('message_logs', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  channel: varchar('channel', { length: 24 }).notNull(),
+  recipient: varchar('recipient', { length: 190 }).notNull(),
+  templateKey: varchar('template_key', { length: 64 }),
+  status: varchar('status', { length: 24 }).notNull(),
+  providerMessageId: varchar('provider_message_id', { length: 160 }),
+  errorMessage: text('error_message'),
   createdAt: time('created_at'),
 });

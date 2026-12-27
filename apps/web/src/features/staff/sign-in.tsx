@@ -1,10 +1,12 @@
 'use client';
 
-// Sign in with email and password (26.3.1).
-import { fill, messages } from '@rezervate/i18n';
-import { Button, Card, Note, PasswordField, TextField } from '@rezervate/ui';
+// Sign in with email and password (26.3.1), then the second code for the roles that need it.
+import { messages } from '@rezervate/i18n';
+import { Button, Card, PasswordField, TextField } from '@rezervate/ui';
 import { type FormEvent, useEffect, useState } from 'react';
-import { type Answer, call, safeNext } from './api.ts';
+import { type Answer, call, type Method, safeNext } from './api.ts';
+import { Problem } from './problem.tsx';
+import { SecondCode } from './second-code.tsx';
 
 export function SignIn({ next }: { next?: string | undefined }) {
   // Staff screens open in English until the person selects a language.
@@ -12,9 +14,11 @@ export function SignIn({ next }: { next?: string | undefined }) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Answer | null>(null);
-  const [needsCode, setNeedsCode] = useState(false);
+  /** Set after a right password when a second code is missing. */
+  const [second, setSecond] = useState<{ methods: Method[]; start: Method | null; failed: Answer | null } | null>(null);
   // Before the page is ready, a press would send the password in a way that this page does not control.
   useEffect(() => setReady(true), []);
+  const enter = () => window.location.assign(safeNext(next));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -24,25 +28,25 @@ export function SignIn({ next }: { next?: string | undefined }) {
     setProblem(null);
     const answer = await call('/admin/auth/login', { email: form.get('email'), password: form.get('password') });
     if (answer.status === 200 && answer.body.next === 'done') {
-      window.location.assign(safeNext(next));
+      enter();
       return;
     }
-    setBusy(false);
-    if (answer.status === 200) setNeedsCode(true);
-    else {
+    if (answer.status === 200) {
+      const methods = answer.body.methods ?? [];
+      // With the app, the person only types. With email only, send the code now.
+      const start = methods[0] ?? null;
+      if (start === 'email') {
+        const sent = await call('/admin/auth/second-factor', { method: 'email' });
+        setSecond(sent.status === 200 ? { methods, start, failed: null } : { methods, start: null, failed: sent });
+      } else setSecond({ methods, start, failed: null });
+      setBusy(false);
+    } else {
+      setBusy(false);
       setProblem(answer);
       // The keyboard goes back to the field that a person most often corrects.
       (elements.namedItem('password') as HTMLInputElement).select();
     }
   }
-
-  const message = (answer: Answer) => {
-    if (answer.status === 0) return words.offline;
-    if (answer.body.code === 'LOGIN_FAILED' || answer.body.code === 'VALIDATION_FAILED') return words.loginFailed;
-    if (answer.body.code === 'TOO_MANY_ATTEMPTS') return words.tooMany;
-    if (answer.body.code === 'NOT_FOUND') return words.noHotel;
-    return words.fault;
-  };
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-navy p-4">
@@ -51,42 +55,42 @@ export function SignIn({ next }: { next?: string | undefined }) {
       <img src="/brand/rezervate-horizontal.svg" alt="Rezervate" width={182} height={28} />
       <div className="w-full max-w-sm">
         <Card>
-          <h1 className="text-title font-bold">{words.signInTitle}</h1>
-          {needsCode ? (
-            <Note>{words.codeNotReady}</Note>
+          {second ? (
+            <SecondCode
+              {...second}
+              onDone={enter}
+              onBack={(answer) => {
+                setProblem(answer);
+                setSecond(null);
+              }}
+            />
           ) : (
-            <form method="post" onSubmit={submit} className="flex flex-col gap-4">
-              <TextField
-                label={words.email}
-                name="email"
-                type="email"
-                autoComplete="username"
-                autoCapitalize="none"
-                required
-              />
-              <PasswordField
-                label={words.password}
-                showText={words.show}
-                hideText={words.hide}
-                name="password"
-                autoComplete="current-password"
-                required
-                maxLength={200}
-              />
-              {problem && (
-                <div role="alert" className="rounded-md bg-error-soft p-3 text-error">
-                  <p className="font-semibold">{message(problem)}</p>
-                  {problem.body.request_id && (
-                    <p className="break-all text-small">
-                      {fill(words.faultNumber, { number: problem.body.request_id })}
-                    </p>
-                  )}
-                </div>
-              )}
-              <Button type="submit" kind="main" busy={busy} busyText={words.signingIn} disabled={!ready}>
-                {words.signIn}
-              </Button>
-            </form>
+            <>
+              <h1 className="text-title font-bold">{words.signInTitle}</h1>
+              <form method="post" onSubmit={submit} className="flex flex-col gap-4">
+                <TextField
+                  label={words.email}
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  required
+                />
+                <PasswordField
+                  label={words.password}
+                  showText={words.show}
+                  hideText={words.hide}
+                  name="password"
+                  autoComplete="current-password"
+                  required
+                  maxLength={200}
+                />
+                {problem && <Problem answer={problem} />}
+                <Button type="submit" kind="main" busy={busy} busyText={words.signingIn} disabled={!ready}>
+                  {words.signIn}
+                </Button>
+              </form>
+            </>
           )}
         </Card>
       </div>

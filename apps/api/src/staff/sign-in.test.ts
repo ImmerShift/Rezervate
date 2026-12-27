@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
-import { createTestDatabase, hashPassword } from '@rezervate/db';
+import { createTestDatabase, hashPassword, readKeys } from '@rezervate/db';
 import { ROLES, type Role } from '@rezervate/domain';
 import { readSettings, redisUrl } from '@rezervate/shared';
 import { Redis } from 'ioredis';
@@ -39,7 +39,14 @@ describe('staff sign in', () => {
     server = buildServer({
       version: 'test',
       checks: [],
-      staff: { pool: database.pool, redis, baseDomain: 'rezervate.test', now: () => clock },
+      staff: {
+        pool: database.pool,
+        redis,
+        baseDomain: 'rezervate.test',
+        keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
+        send: async () => {},
+        now: () => clock,
+      },
     });
     // A request that only the owner may call. Only this test adds it.
     server.after(() => {
@@ -93,7 +100,7 @@ describe('staff sign in', () => {
   test('26.3.1 26.4.3 26.4.4 26.5.6 signs in with a safe cookie, and keeps only its hash', async () => {
     const response = await signIn(` ${email('reservations').toUpperCase()} `);
     assert.equal(response.statusCode, 200);
-    assert.deepEqual(response.json(), { next: 'done' });
+    assert.deepEqual(response.json(), { next: 'done', methods: [] });
     const header = String(response.headers['set-cookie']);
     assert.match(header, /^__Host-staff=[\w-]{43}; Path=\/; Max-Age=604800; HttpOnly; Secure; SameSite=Strict$/);
     assert.equal(response.headers['cache-control'], 'no-store');
@@ -143,7 +150,7 @@ describe('staff sign in', () => {
   test('26.3.3 26.3.7 owner, manager and accountant are not signed in before the second code', async () => {
     for (const role of ['owner', 'manager', 'accountant'] as const) {
       const response = await signIn(email(role));
-      assert.deepEqual(response.json(), { next: 'set_up_second_factor' });
+      assert.deepEqual(response.json(), { next: 'set_up_second_factor', methods: [] });
       assert.equal((await get('/admin/me', cookieOf(response))).statusCode, 401, role);
     }
   });

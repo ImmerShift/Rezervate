@@ -14,6 +14,11 @@ Date: 2026-12-27. Asked by: Enos, "continue build", for Section B.
 - Passwords use Argon2id from Node.js. No library is necessary.
 - The limit of 5 tries counts each email address of a hotel. Redis holds the count.
 - A change from a different web address is refused.
+- The second code has 15 minutes after the password. The cookie changes when the code is right.
+- A person with no second code sets 1 up after the password. So the password is the only protection
+  until that moment. Invitations (B.4) close this: the person sets the password and the code together.
+- App codes follow RFC 6238 and are written in our own code. No library is necessary.
+- On your own computer, emails go to a folder (`MAIL_OUTBOX`). Build file 10 adds the email provider.
 
 ## Assumptions, not yet approved
 
@@ -23,5 +28,7 @@ Date: 2026-12-27. Asked by: Enos, "continue build", for Section B.
 
 ## Later work
 
+- Build file 10: the email provider. Until then, a live system cannot send an email code.
+- A picture of the key (QR) needs a library. The question is open.
 - Build file 20: a limit for each sender, not only for each email. It needs the true sender address first.
 - Build file 22: a timed job that removes ended sessions.

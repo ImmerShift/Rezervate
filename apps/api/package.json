@@ -11,6 +11,8 @@
   "dependencies": {
     "@rezervate/db": "workspace:*",
     "@rezervate/domain": "workspace:*",
+    "@rezervate/i18n": "workspace:*",
+    "@rezervate/integrations": "workspace:*",
     "@rezervate/shared": "workspace:*",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.10",

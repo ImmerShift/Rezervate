@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { getTableColumns, getTableName, sql } from 'drizzle-orm';
 import { assertSafeDatabaseUser, canPassRowRules } from './pool.ts';
-import { accounts, activityLogs, properties, userSessions, users } from './schema.ts';
+import { accounts, activityLogs, authTokens, messageLogs, properties, userSessions, users } from './schema.ts';
 import { findAccountByHost, parseHost, withAccount } from './tenant.ts';
 import { createTestDatabase } from './testing.ts';
 
@@ -30,6 +30,17 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     add: (business) =>
       `INSERT INTO user_sessions (id, account_id, user_id, password_sig, expires_at)
        VALUES ('x', ${business}, 1, 'x', NOW())`,
+  },
+  auth_verification_tokens: {
+    change: 'attempts = 1',
+    add: (business) =>
+      `INSERT INTO auth_verification_tokens (account_id, guard_scope, purpose, target_identifier, token_hash, expires_at)
+       VALUES (${business}, 'staff', 'email_2fa', 'x', 'x', NOW())`,
+  },
+  message_logs: {
+    change: "status = 'changed'",
+    add: (business) =>
+      `INSERT INTO message_logs (account_id, channel, recipient, status) VALUES (${business}, 'email', 'x', 'x')`,
   },
   activity_logs: {
     change: "action = 'changed'",
@@ -260,7 +271,7 @@ describe('separation of hotels', () => {
   });
 
   test('the table shapes in the code match the database', async () => {
-    for (const table of [accounts, properties, users, userSessions, activityLogs]) {
+    for (const table of [accounts, properties, users, userSessions, activityLogs, authTokens, messageLogs]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(
         'SELECT column_name AS name FROM information_schema.columns WHERE table_name = $1',
