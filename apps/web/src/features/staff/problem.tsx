@@ -1,9 +1,16 @@
-// The message of a sign in request that did not work.
+// The message of a request that did not work.
 import { fill, messages } from '@rezervate/i18n';
 import type { Answer } from './api.ts';
 
-export function Problem({ answer }: { answer: Answer }) {
-  const words = messages('en').staff;
+interface Props {
+  answer: Answer;
+  language?: 'en' | 'id';
+  /** Words for a code that means something different on this screen. */
+  also?: Record<string, string>;
+}
+
+export function Problem({ answer, language = 'en', also }: Props) {
+  const words = messages(language).staff;
   const known: Record<string, string> = {
     LOGIN_FAILED: words.loginFailed,
     VALIDATION_FAILED: words.loginFailed,
@@ -12,6 +19,7 @@ export function Problem({ answer }: { answer: Answer }) {
     CODE_WRONG: words.codeWrong,
     CODE_EXPIRED: words.codeExpired,
     UNAUTHENTICATED: words.timeEnded,
+    ...also,
   };
   return (
     <div role="alert" className="rounded-md bg-error-soft p-3 text-error">

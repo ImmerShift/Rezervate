@@ -24,7 +24,7 @@ export function readCookie(header: string | undefined): string | undefined {
 }
 
 /** A new password gives a different value, so each older session ends (26.5.2). */
-const passwordSig = (passwordHash: string) => hashLinkSecret(passwordHash);
+export const passwordSig = (passwordHash: string) => hashLinkSecret(passwordHash);
 
 export async function startSession(
   tx: Transaction,

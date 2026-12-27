@@ -11,14 +11,17 @@ import { call } from './api.ts';
 import { hrefFor, mayOpen, pageAt } from './menu-pages.ts';
 
 interface Me {
-  user: { name: string; role: Role; locale: string };
+  user: { id: number; name: string; email: string; role: Role; locale: string; second_factor: string[] };
   hotels: { id: number; name: string }[];
   active_hotel_id: number | null;
   open_alerts: number;
 }
 
-const MeContext = createContext<Me | null>(null);
-export const useMe = () => useContext(MeContext) as Me;
+/** `reload` asks the server again, after a change or when a request says that the session ended. */
+type Signed = Me & { reload: () => Promise<void> };
+
+const MeContext = createContext<Signed | null>(null);
+export const useMe = () => useContext(MeContext) as Signed;
 
 export function StaffShell({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -65,7 +68,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <MeContext value={me}>
+    <MeContext value={{ ...me, reload: load }}>
       <div lang={language}>
         <StaffFrame
           words={{
@@ -74,7 +77,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
             groups: words.menuGroups,
             items: words.menuItems,
           }}
-          current={current ?? 'alerts'}
+          current={current}
+          account={{ href: '/admin/account', label: words.accounts.myAccount, on: path === '/admin/account' }}
           hotelName={hotel?.name ?? words.appName}
           userLine={`${name}, ${words.roles[role]}`}
           logoSrc="/brand/rezervate-horizontal.svg"

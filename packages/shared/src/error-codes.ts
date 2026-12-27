@@ -15,4 +15,5 @@ export const ERROR_CODES = {
   linkInvalid: 'LINK_INVALID',
   passwordWeak: 'PASSWORD_WEAK',
   emailInUse: 'EMAIL_IN_USE',
+  lastOwner: 'LAST_OWNER',
 } as const;

@@ -1,27 +1,17 @@
-// B01, B03 and B04 of section 26.9. The staff screens call them.
+// The staff requests of section 26.9. This file holds sign in (B01) and sign out (B03), and adds the others.
 import { randomBytes } from 'node:crypto';
-import {
-  accounts,
-  hashLinkSecret,
-  hashPassword,
-  type Keys,
-  type Pool,
-  properties,
-  users,
-  verifyPassword,
-  withAccount,
-} from '@rezervate/db';
-import { type Action, can, canSeeHotel, needsSecondCode, type Role } from '@rezervate/domain';
+import { hashLinkSecret, hashPassword, type Keys, type Pool, users, verifyPassword, withAccount } from '@rezervate/db';
+import { needsSecondCode, type Role } from '@rezervate/domain';
 import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { requireHotel } from '../hotel-scope.ts';
 import { openSession } from './finish-sign-in.ts';
+import { meRoutes } from './me-routes.ts';
 import { passwordRoutes } from './password-routes.ts';
-import { requireStaff } from './require-staff.ts';
 import { secondCodeRoutes } from './second-code-routes.ts';
 import { endSession, readCookie, sessionCookie } from './sessions.ts';
 import { clearTries, takeTry } from './try-limit.ts';
@@ -39,9 +29,6 @@ export interface StaffOptions {
   now?: () => Date;
 }
 
-/** The request numbers of section 26.9, with the action that a role needs for each. */
-const PERMISSIONS: Record<string, Action> = { B03: 'changeOwnAccount', B04: 'changeOwnAccount' };
-
 const loginBody = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(190)),
   password: z.string().min(1).max(200),
@@ -50,15 +37,6 @@ const loginBody = z.object({
 const loginAnswer = z.object({
   next: z.enum(['second_factor', 'set_up_second_factor', 'done']),
   methods: z.array(z.enum(['app', 'email'])),
-});
-
-const meAnswer = z.object({
-  user: z.object({ id: z.number(), name: z.string(), email: z.string(), role: z.string(), locale: z.string() }),
-  hotels: z.array(z.object({ id: z.number(), name: z.string(), time_zone: z.string() })),
-  active_hotel_id: z.number().nullable(),
-  permissions: z.array(z.string()),
-  open_alerts: z.number(),
-  service_notice: z.string(),
 });
 
 export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
@@ -81,7 +59,8 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   const web = { url: webUrl, baseDomain };
   secondCodeRoutes(server, { pool, redis, keys, send, hotel, now });
   passwordRoutes(server, { pool, redis, send, web, hotel, now });
-  usersRoutes(server, { pool, send, web, hotel, now });
+  usersRoutes(server, { pool, redis, send, web, hotel, now });
+  meRoutes(server, { pool, redis, send, hotel, now });
 
   // shortcut: the limit counts each email, not each sender. 1 sender can try many emails, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.
@@ -120,27 +99,5 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
     const cookie = readCookie(request.headers.cookie);
     if (cookie) await withAccount(pool, request.accountId as number, (tx) => endSession(tx, cookie));
     return reply.header('set-cookie', sessionCookie('', 0)).send({ signed_in: false });
-  });
-
-  server.get('/admin/me', { preHandler: [hotel, requireStaff(pool, 'changeOwnAccount', now)] }, async (request) => {
-    const accountId = request.accountId as number;
-    const staff = request.staff as NonNullable<typeof request.staff>;
-    const { business, all } = await withAccount(pool, accountId, async (tx) => ({
-      business: (await tx.select({ timezone: accounts.timezone }).from(accounts))[0],
-      all: await tx.select().from(properties).where(eq(properties.isActive, true)).orderBy(asc(properties.id)),
-    }));
-    const hotels = all
-      .filter(({ id }) => canSeeHotel(staff.propertyScope, id))
-      .map(({ id, name }) => ({ id, name, time_zone: business?.timezone }));
-    const active = hotels.find(({ id }) => id === staff.activePropertyId) ?? hotels[0];
-    return meAnswer.parse({
-      user: { id: staff.userId, name: staff.name, email: staff.email, role: staff.role, locale: staff.locale },
-      hotels,
-      active_hotel_id: active?.id ?? null,
-      permissions: Object.keys(PERMISSIONS).filter((id) => can(staff.role, PERMISSIONS[id] as Action)),
-      // The alert list comes with build file 12, the failure notice with section 25.
-      open_alerts: 0,
-      service_notice: '',
-    });
   });
 };

@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import { createTestDatabase, hashPassword, readKeys, withAccount } from '@rezervate/db';
+import type { Role } from '@rezervate/domain';
+import type { Email } from '@rezervate/integrations';
+import { readSettings, redisUrl } from '@rezervate/shared';
+import { Redis } from 'ioredis';
+import { buildServer } from '../server.ts';
+import { COOKIE, passwordSig, startSession } from './sessions.ts';
+
+const PASSWORD = 'an example passphrase';
+const NEW_PASSWORD = 'a different passphrase';
+// New addresses in each run, because Redis keeps counts for some minutes.
+const RUN = randomBytes(4).toString('hex');
+const email = (name: string) => `${name}-${RUN}@example.test`;
+
+describe('staff accounts', () => {
+  const redis = new Redis(readSettings({ REDIS_URL: redisUrl }).REDIS_URL, { maxRetriesPerRequest: 1 });
+  let database: Awaited<ReturnType<typeof createTestDatabase>>;
+  let server: ReturnType<typeof buildServer>;
+  let account = 0;
+  let hotel = 0;
+  let otherPerson = 0;
+  const ids: Record<string, number> = {};
+  const sent: Email[] = [];
+
+  async function sql(statement: string, values: unknown[] = [], business = account) {
+    const client = await database.migrator.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_account_id', $1, true)`, [String(business)]);
+      const result = await client.query(statement, values);
+      await client.query('COMMIT');
+      return result.rows;
+    } finally {
+      client.release();
+    }
+  }
+
+  before(async () => {
+    database = await createTestDatabase();
+    account = (await database.addBusiness('hotel-a')).accountId;
+    const other = (await database.addBusiness('hotel-b')).accountId;
+    otherPerson = Number((await sql('SELECT id FROM users', [], other))[0].id);
+    hotel = Number((await sql('SELECT id FROM properties'))[0].id);
+    const stored = await hashPassword(PASSWORD);
+    const add = async (name: string, role: Role) => {
+      const [row] = await sql(
+        'INSERT INTO users (account_id, name, email, role, password_hash) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+        [account, name, email(name), role, stored],
+      );
+      ids[name] = Number(row.id);
+    };
+    await add('boss', 'owner');
+    await add('second', 'owner');
+    await add('manager', 'manager');
+    await add('wayan', 'reservations');
+    await add('putu', 'accountant');
+    await sql('UPDATE users SET email_2fa_enabled_at = NOW() WHERE id = $1', [ids.putu]);
+
+    server = buildServer({
+      version: 'test',
+      checks: [],
+      staff: {
+        pool: database.pool,
+        redis,
+        baseDomain: 'rezervate.test',
+        webUrl: 'https://rezervate.test',
+        keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
+        send: async (message) => {
+          sent.push(message);
+        },
+      },
+    });
+    await server.ready();
+  });
+  after(async () => {
+    await server.close();
+    await database.drop();
+    redis.disconnect();
+  });
+
+  /** A signed in session, without the steps of sign in. */
+  async function sessionOf(name: string) {
+    const [row] = await sql('SELECT password_hash FROM users WHERE id = $1', [ids[name]]);
+    const value = await withAccount(database.pool, account, (tx) =>
+      startSession(tx, {
+        accountId: account,
+        userId: ids[name] as number,
+        passwordHash: row.password_hash,
+        complete: true,
+        ipAddress: '127.0.0.1',
+        userAgent: undefined,
+        now: new Date(),
+      }),
+    );
+    return `${COOKIE}=${value}`;
+  }
+
+  const request = (method: 'GET' | 'PATCH' | 'POST', url: string, cookie: string, payload?: object) =>
+    server.inject({
+      method,
+      url,
+      headers: { host: 'hotel-a.rezervate.test', cookie },
+      ...(payload ? { payload } : {}),
+    });
+  const me = (cookie: string) => request('GET', '/admin/me', cookie);
+  const change = async (name: string, body: object, as = 'boss') =>
+    request('PATCH', `/admin/users/${ids[name]}`, await sessionOf(as), body);
+  const answers = (response: Awaited<ReturnType<typeof request>>, status: number, code: string) => {
+    assert.equal(response.statusCode, status);
+    assert.deepEqual(response.json(), { code });
+  };
+  const changes = async (name: string) =>
+    (await sql('SELECT action FROM activity_logs WHERE subject_id = $1 ORDER BY id', [ids[name]])).map(
+      (row) => row.action,
+    );
+
+  test('26.1.3 26.2.8 only an owner sees the staff list, with no secrets', async () => {
+    answers(await request('GET', '/admin/users', await sessionOf('manager')), 403, 'FORBIDDEN');
+    const response = await request('GET', '/admin/users', await sessionOf('boss'));
+    assert.equal(response.statusCode, 200);
+    assert.doesNotMatch(response.body, /argon2|totp|password/);
+    const { items, hotels } = response.json();
+    assert.deepEqual(hotels, [{ id: hotel, name: 'Hotel hotel-a' }]);
+    const byName = Object.fromEntries(items.map((item: { name: string }) => [item.name, item]));
+    assert.equal(byName['Example owner'].invited, true);
+    assert.equal(byName.putu.second_factor_on, true);
+    assert.equal(byName.wayan.invited, false);
+    // Only the accounts of this business.
+    assert.equal(items.length, 6);
+  });
+
+  test('26.5.3 26.5.6 a new role and a switch off end all sessions at once', async () => {
+    const before = await sessionOf('wayan');
+    assert.equal((await change('wayan', { name: 'Wayan Sari', hotel_ids: [hotel] })).statusCode, 200);
+    // A new name or hotel limit keeps the session.
+    assert.equal((await me(before)).statusCode, 200);
+    assert.equal((await change('wayan', { role: 'manager' })).statusCode, 200);
+    assert.equal((await me(before)).statusCode, 401);
+
+    const after = await sessionOf('wayan');
+    assert.equal((await change('wayan', { is_active: false })).statusCode, 200);
+    assert.equal((await me(after)).statusCode, 401);
+    assert.equal((await change('wayan', { is_active: true })).statusCode, 200);
+    assert.deepEqual(await changes('wayan'), [
+      'staff.changed',
+      'staff.role_changed',
+      'staff.switched_off',
+      'staff.switched_on',
+    ]);
+  });
+
+  test('26.1.3 26.5.3 a person of a different business is not found', async () => {
+    const boss = await sessionOf('boss');
+    answers(await request('PATCH', `/admin/users/${otherPerson}`, boss, { is_active: false }), 404, 'NOT_FOUND');
+    answers(await change('wayan', { hotel_ids: [999999] }), 400, 'VALIDATION_FAILED');
+    answers(await change('wayan', { role: 'developer' }), 400, 'VALIDATION_FAILED');
+    answers(await change('second', { is_active: false }, 'manager'), 403, 'FORBIDDEN');
+  });
+
+  test('26.5.4 1 active owner always stays, also when 2 owners change each other at once', async () => {
+    const [boss, second] = [await sessionOf('boss'), await sessionOf('second')];
+    const both = await Promise.all([
+      request('PATCH', `/admin/users/${ids.second}`, boss, { role: 'manager' }),
+      request('PATCH', `/admin/users/${ids.boss}`, second, { role: 'manager' }),
+    ]);
+    const owners = await sql(
+      "SELECT id FROM users WHERE role = 'owner' AND is_active AND password_hash IS NOT NULL ORDER BY id",
+    );
+    assert.equal(owners.length, 1, both.map((response) => response.body).join(' '));
+
+    // The owner who stays cannot step down or switch off.
+    const stays = Number(owners[0].id) === ids.boss ? 'boss' : 'second';
+    answers(await change(stays, { role: 'manager' }, stays), 409, 'LAST_OWNER');
+    answers(await change(stays, { is_active: false }, stays), 409, 'LAST_OWNER');
+    await sql("UPDATE users SET role = 'owner' WHERE id = ANY($1)", [[ids.boss, ids.second]]);
+  });
+
+  test('26.5.5 26.5.8 an owner resets the second code of a person', async () => {
+    const before = await sessionOf('putu');
+    assert.equal((await change('putu', { reset_second_factor: true })).statusCode, 200);
+    assert.equal((await me(before)).statusCode, 401);
+    const [user] = await sql('SELECT email_2fa_enabled_at, totp_enabled_at FROM users WHERE id = $1', [ids.putu]);
+    assert.deepEqual(user, { email_2fa_enabled_at: null, totp_enabled_at: null });
+    assert.match(sent.filter((message) => message.to === email('putu')).at(-1)?.text ?? '', /was removed/);
+    assert.deepEqual(await changes('putu'), ['staff.second_factor_reset']);
+  });
+
+  test('26.5.1 a person changes the own name, language and hotel', async () => {
+    const cookie = await sessionOf('manager');
+    const save = (body: object) => request('PATCH', '/admin/me', cookie, body);
+    answers(await save({ name: 'x' }), 400, 'VALIDATION_FAILED');
+    answers(await save({ active_hotel_id: 999999 }), 403, 'FORBIDDEN');
+    // The role does not come from this request.
+    assert.deepEqual((await save({ name: 'Made Ayu', locale: 'id', active_hotel_id: hotel, role: 'owner' })).json(), {
+      saved: true,
+    });
+    const { user, active_hotel_id } = (await me(cookie)).json();
+    assert.deepEqual(
+      { name: user.name, locale: user.locale, role: user.role, active_hotel_id },
+      { name: 'Made Ayu', locale: 'id', role: 'manager', active_hotel_id: hotel },
+    );
+  });
+
+  test('26.5.2 26.2.4 a new password needs the current one, and ends the other sessions', async () => {
+    const [here, there] = [await sessionOf('manager'), await sessionOf('manager')];
+    const save = (body: object) => request('PATCH', '/admin/me', here, body);
+    answers(await save({ new_password: NEW_PASSWORD }), 401, 'LOGIN_FAILED');
+    answers(await save({ new_password: NEW_PASSWORD, current_password: 'not it' }), 401, 'LOGIN_FAILED');
+    answers(await save({ new_password: 'password1234', current_password: PASSWORD }), 400, 'PASSWORD_WEAK');
+    assert.equal((await me(there)).statusCode, 200);
+    assert.equal((await save({ new_password: NEW_PASSWORD, current_password: PASSWORD })).statusCode, 200);
+    assert.equal((await me(here)).statusCode, 200);
+    assert.equal((await me(there)).statusCode, 401);
+    const [user] = await sql('SELECT password_hash FROM users WHERE id = $1', [ids.manager]);
+    const [session] = await sql('SELECT password_sig FROM user_sessions WHERE user_id = $1', [ids.manager]);
+    assert.equal(session.password_sig, passwordSig(user.password_hash));
+  });
+
+  test('26.3.6 26.3.7 a reset of the own second code needs the password, with 5 tries', async () => {
+    const cookie = await sessionOf('second');
+    const save = (body: object) => request('PATCH', '/admin/me', cookie, body);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      answers(await save({ reset_second_factor: true, current_password: 'not it' }), 401, 'LOGIN_FAILED');
+    }
+    answers(await save({ reset_second_factor: true, current_password: PASSWORD }), 429, 'TOO_MANY_ATTEMPTS');
+    await redis.del(...(await redis.keys(`me:${account}:*`)));
+    const done = await save({ reset_second_factor: true, current_password: PASSWORD });
+    assert.deepEqual(done.json(), { saved: true });
+    assert.match(String(done.headers['set-cookie']), /Max-Age=0/);
+    assert.equal((await me(cookie)).statusCode, 401);
+  });
+});

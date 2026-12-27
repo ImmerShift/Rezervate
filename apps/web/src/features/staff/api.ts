@@ -14,17 +14,18 @@ export interface Answer {
     methods?: Method[];
     secret?: string;
     otpauth_url?: string;
+    email_sent?: boolean;
   };
 }
 
-export async function call(path: string, body?: unknown): Promise<Answer> {
+export async function call(path: string, body?: unknown, method = 'POST'): Promise<Answer> {
   try {
     const response = await fetch(`/api${path}`, {
       signal: AbortSignal.timeout(NO_ANSWER_AFTER_MS),
       cache: 'no-store',
       ...(body === undefined
         ? {}
-        : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+        : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     });
     return { status: response.status, body: await response.json().catch(() => ({})) };
   } catch {

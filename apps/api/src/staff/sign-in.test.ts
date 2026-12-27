@@ -116,7 +116,7 @@ describe('staff sign in', () => {
     const me = await get('/admin/me', cookieOf(response));
     assert.equal(me.statusCode, 200);
     assert.equal(me.json().user.role, 'reservations');
-    assert.deepEqual(me.json().permissions, ['B03', 'B04']);
+    assert.deepEqual(me.json().permissions, ['B03', 'B04', 'B73']);
     assert.deepEqual(
       me.json().hotels.map((hotel: { name: string }) => hotel.name),
       ['Hotel hotel-a'],

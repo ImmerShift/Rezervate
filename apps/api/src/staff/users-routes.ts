@@ -1,14 +1,25 @@
-// Staff accounts, for the owner (26.2): requests B71 and B81.
-import { accounts, type Pool, properties, type Transaction, users, withAccount } from '@rezervate/db';
+// Staff accounts, for the owner (26.2, 26.5): requests B70, B71, B72 and B81.
+import {
+  accounts,
+  hashLinkSecret,
+  type Pool,
+  properties,
+  type Transaction,
+  userSessions,
+  users,
+  withAccount,
+} from '@rezervate/db';
 import { ROLES, type Role } from '@rezervate/domain';
 import { fill, messages, toLanguage } from '@rezervate/i18n';
 import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
-import { eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
+import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { changeEmail } from './change-email.ts';
 import { record } from './finish-sign-in.ts';
-import { INVITE_LIFE_MS, newLink } from './password-links.ts';
+import { endLinks, INVITE_LIFE_MS, newLink } from './password-links.ts';
 import { requireStaff } from './require-staff.ts';
 import { sendStaffEmail } from './staff-email.ts';
 
@@ -21,9 +32,33 @@ const inviteBody = z.object({
   room_ids: z.array(z.never()).optional(),
 });
 const userId = z.object({ id: z.coerce.number().int().positive() });
+const changeBody = z.object({
+  name: inviteBody.shape.name.optional(),
+  role: inviteBody.shape.role.optional(),
+  hotel_ids: inviteBody.shape.hotel_ids,
+  room_ids: inviteBody.shape.room_ids,
+  is_active: z.boolean().optional(),
+  reset_second_factor: z.boolean().optional(),
+});
+
+/** The values of a person with no second code. */
+export const NO_SECOND_CODE = {
+  totpSecretEnc: null,
+  totpEnabledAt: null,
+  totpLastCounter: null,
+  email2faEnabledAt: null,
+};
+
+/** True when each number is a hotel of this business. */
+async function allHotels(tx: Transaction, ids: number[]) {
+  if (!ids.length) return true;
+  const found = await tx.select({ id: properties.id }).from(properties).where(inArray(properties.id, ids));
+  return found.length === ids.length;
+}
 
 interface Deps {
   pool: Pool;
+  redis: Redis;
   send: SendEmail;
   web: { url: string; baseDomain: string };
   hotel: preHandlerAsyncHookHandler;
@@ -32,7 +67,7 @@ interface Deps {
 
 type User = typeof users.$inferSelect;
 
-export function usersRoutes(server: FastifyInstance, { pool, send, web, hotel, now }: Deps) {
+export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, hotel, now }: Deps) {
   const owner = [hotel, requireStaff(pool, 'manageStaff', now)];
 
   /** Makes the link of an invitation, and gives the email that carries it. */
@@ -72,10 +107,7 @@ export function usersRoutes(server: FastifyInstance, { pool, send, web, hotel, n
     const body = inviteBody.parse(request.body);
     const hotels = [...new Set(body.hotel_ids)];
     const result = await withAccount(pool, accountId, async (tx) => {
-      if (hotels.length) {
-        const found = await tx.select({ id: properties.id }).from(properties).where(inArray(properties.id, hotels));
-        if (found.length !== hotels.length) return ERROR_CODES.validationFailed;
-      }
+      if (!(await allHotels(tx, hotels))) return ERROR_CODES.validationFailed;
       const [user] = await tx
         .insert(users)
         .values({
@@ -111,5 +143,93 @@ export function usersRoutes(server: FastifyInstance, { pool, send, web, hotel, n
       return reply.code(result === ERROR_CODES.notFound ? 404 : 409).send({ code: result });
     }
     return reply.send({ sent: await deliver(request, result) });
+  });
+
+  server.get('/admin/users', { preHandler: owner }, async (request) =>
+    withAccount(pool, request.accountId as number, async (tx) => {
+      const people = await tx.select().from(users).orderBy(asc(users.name), asc(users.id));
+      return {
+        hotels: await tx
+          .select({ id: properties.id, name: properties.name })
+          .from(properties)
+          .where(eq(properties.isActive, true))
+          .orderBy(asc(properties.id)),
+        items: people.map((user) => ({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          hotel_ids: user.propertyScope,
+          is_active: user.isActive,
+          invited: !user.passwordHash,
+          second_factor_on: Boolean(user.totpEnabledAt || user.email2faEnabledAt),
+          last_login_at: user.lastLoginAt,
+        })),
+      };
+    }),
+  );
+
+  server.patch('/admin/users/:id', { preHandler: owner }, async (request, reply) => {
+    const accountId = request.accountId as number;
+    const { id } = userId.parse(request.params);
+    const body = changeBody.parse(request.body);
+    const actor = request.staff?.userId as number;
+    const time = now();
+
+    const result = await withAccount(pool, accountId, async (tx) => {
+      // Locked in 1 order, so 2 owners who change each other cannot both pass the check (26.5.4).
+      const owners = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.role, 'owner'), eq(users.isActive, true), isNotNull(users.passwordHash)))
+        .orderBy(asc(users.id))
+        .for('update');
+      const [user] = await tx.select().from(users).where(eq(users.id, id)).for('update');
+      if (!user) return ERROR_CODES.notFound;
+
+      const role = body.role ?? (user.role as Role);
+      const active = body.is_active ?? user.isActive;
+      const lastOwner = owners.length === 1 && owners[0]?.id === user.id;
+      if (lastOwner && (role !== 'owner' || !active)) return ERROR_CODES.lastOwner;
+
+      const hotels = body.hotel_ids && [...new Set(body.hotel_ids)];
+      if (hotels && !(await allHotels(tx, hotels))) return ERROR_CODES.validationFailed;
+      const scope = hotels && (hotels.length ? hotels : null);
+
+      const changes: string[] = [];
+      if (role !== user.role) changes.push('staff.role_changed');
+      if (active !== user.isActive) changes.push(active ? 'staff.switched_on' : 'staff.switched_off');
+      const reset = Boolean(body.reset_second_factor && (user.totpEnabledAt || user.email2faEnabledAt));
+      if (reset) changes.push('staff.second_factor_reset');
+      const name = body.name !== user.name ? body.name : undefined;
+      const newScope = scope !== undefined && String(scope) !== String(user.propertyScope) ? scope : undefined;
+      // A change of role, a switch off and a reset end each session of the person at once (26.5.3).
+      const endSessions = changes.length > 0;
+      if (name !== undefined || newScope !== undefined) changes.push('staff.changed');
+      if (!changes.length) return { user, reset };
+
+      await tx
+        .update(users)
+        .set({ name, role, isActive: active, propertyScope: newScope, ...(reset ? NO_SECOND_CODE : {}) })
+        .where(eq(users.id, user.id));
+      if (endSessions) await tx.delete(userSessions).where(eq(userSessions.userId, user.id));
+      if (!active) await endLinks(tx, user.email, time);
+      for (const change of changes) await record(tx, request, actor, change, user.id);
+      return { user, reset };
+    });
+
+    if (typeof result === 'string') {
+      const status = result === ERROR_CODES.notFound ? 404 : result === ERROR_CODES.lastOwner ? 409 : 400;
+      return reply.code(status).send({ code: result });
+    }
+    if (result.reset) {
+      // The wrong tries of the old code do not count against the new one.
+      await redis.del(`code:${accountId}:${hashLinkSecret(result.user.email)}`);
+      const [business] = await withAccount(pool, accountId, (tx) =>
+        tx.select({ timezone: accounts.timezone }).from(accounts),
+      );
+      await changeEmail({ pool, send }, request, result.user, 'secondCodeReset', time, business?.timezone);
+    }
+    return reply.send({ saved: true });
   });
 }

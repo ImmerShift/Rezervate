@@ -18,7 +18,10 @@ export interface StaffFrameWords {
 
 interface StaffFrameProps {
   words: StaffFrameWords;
-  current: MenuKey;
+  /** The page that is open. None for a page that is not in the menu. */
+  current?: MenuKey | undefined;
+  /** The page of the own account, under the name of the person. */
+  account?: { href: string; label: string; on: boolean };
   hotelName: string;
   userLine: string;
   /** The approved logo file for dark backgrounds (27.6.8, 27.6.9, 27.6.10). */
@@ -76,20 +79,33 @@ function MenuList({ words, current, alertCount, hrefFor, onSelect, linkAs: Link 
   );
 }
 
-function Foot({ logoSrc, userLine, words, onSignOut }: Omit<StaffFrameProps, 'children'>) {
+function Foot({ logoSrc, userLine, words, onSignOut, account, linkAs: Link = 'a', onSelect }: MenuListProps) {
   return (
     <div className="flex shrink-0 flex-col gap-2 border-t border-primary pt-3">
       <img src={logoSrc} alt="Rezervate" width={143} height={22} className="h-[22px] w-auto self-start" />
       <p className="text-body">{userLine}</p>
-      {onSignOut && (
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="min-h-10 self-start rounded-md px-2 text-body underline hover:bg-primary pointer-coarse:min-h-11"
-        >
-          {words.signOut}
-        </button>
-      )}
+      {/* On 1 line, so the menu above keeps its height. */}
+      <div className="flex flex-wrap items-center gap-2">
+        {account && (
+          <Link
+            href={account.href}
+            onClick={onSelect}
+            aria-current={account.on ? 'page' : undefined}
+            className={`flex min-h-10 items-center rounded-md px-2 text-body pointer-coarse:min-h-11 ${account.on ? 'bg-lime font-semibold text-navy' : 'underline hover:bg-primary'}`}
+          >
+            {account.label}
+          </Link>
+        )}
+        {onSignOut && (
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="min-h-10 rounded-md px-2 text-body underline hover:bg-primary pointer-coarse:min-h-11"
+          >
+            {words.signOut}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -152,7 +168,7 @@ export function StaffFrame(props: StaffFrameProps) {
         className="m-0 mr-auto h-dvh max-h-dvh w-72 max-w-[85vw]"
       >
         <MenuList {...props} onSelect={() => setOpen(false)} />
-        <Foot {...props} />
+        <Foot {...props} onSelect={() => setOpen(false)} />
       </Layer>
 
       <main id="content" className="min-w-0 grow p-4 lg:p-6">

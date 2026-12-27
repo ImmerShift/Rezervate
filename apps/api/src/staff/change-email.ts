@@ -10,7 +10,7 @@ export async function changeEmail(
   deps: { pool: Pool; send: SendEmail },
   request: FastifyRequest,
   user: typeof users.$inferSelect,
-  change: 'secondCodeOn' | 'passwordChanged',
+  change: 'secondCodeOn' | 'secondCodeReset' | 'passwordChanged',
   time: Date,
   timeZone = 'UTC',
 ): Promise<void> {

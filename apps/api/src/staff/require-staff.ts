@@ -7,6 +7,10 @@ import { readCookie, readSession, sessionCookie } from './sessions.ts';
 
 export interface Staff {
   userId: number;
+  /** The stored value of this session, not the cookie. */
+  sessionId: string;
+  /** The ways to get a second code that are on. */
+  secondCode: string[];
   name: string;
   email: string;
   role: Role;
@@ -58,6 +62,8 @@ export function requireStaff(pool: Pool, action: Action, now: () => Date): preHa
     if (!can(role, action)) return reply.code(403).send({ code: ERROR_CODES.forbidden });
     request.staff = {
       userId: user.id,
+      sessionId: session.id,
+      secondCode: [user.totpEnabledAt && 'app', user.email2faEnabledAt && 'email'].filter(Boolean) as string[],
       name: user.name,
       email: user.email,
       role,
