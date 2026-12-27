@@ -1,8 +1,9 @@
 // Table shapes for queries. The SQL files in ../migrations make the tables.
-import { bigint, boolean, char, pgTable, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { bigint, boolean, char, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
 
 const id = () => bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity();
-const time = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow();
+const moment = (name: string) => timestamp(name, { withTimezone: true });
+const time = (name: string) => moment(name).notNull().defaultNow();
 
 export const accounts = pgTable('accounts', {
   id: id(),
@@ -25,4 +26,26 @@ export const properties = pgTable('properties', {
   isActive: boolean('is_active').notNull().default(true),
   createdAt: time('created_at'),
   updatedAt: time('updated_at'),
+});
+
+export const users = pgTable('users', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  name: varchar('name', { length: 160 }).notNull(),
+  email: varchar('email', { length: 190 }).notNull(),
+  passwordHash: text('password_hash'),
+  role: varchar('role', { length: 24 }).notNull(),
+  propertyScope: bigint('property_scope', { mode: 'number' }).array(),
+  unitScope: bigint('unit_scope', { mode: 'number' }).array(),
+  totpSecretEnc: text('totp_secret_enc'),
+  totpEnabledAt: moment('totp_enabled_at'),
+  totpLastCounter: bigint('totp_last_counter', { mode: 'number' }),
+  email2faEnabledAt: moment('email_2fa_enabled_at'),
+  emailVerifiedAt: moment('email_verified_at'),
+  preferredLocale: varchar('preferred_locale', { length: 8 }).notNull().default('en'),
+  passwordChangedAt: time('password_changed_at'),
+  lastLoginAt: moment('last_login_at'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at').$onUpdate(() => new Date()),
 });

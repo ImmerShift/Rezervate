@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { getTableColumns, getTableName, sql } from 'drizzle-orm';
 import { assertSafeDatabaseUser, canPassRowRules } from './pool.ts';
-import { accounts, properties } from './schema.ts';
+import { accounts, properties, users } from './schema.ts';
 import { findAccountByHost, parseHost, withAccount } from './tenant.ts';
 import { createTestDatabase } from './testing.ts';
 
@@ -19,6 +19,11 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
   properties: {
     change: "name = 'changed'",
     add: (business) => `INSERT INTO properties (account_id, code, name, slug) VALUES (${business}, 'X', 'X', 'x')`,
+  },
+  users: {
+    change: "name = 'changed'",
+    add: (business) =>
+      `INSERT INTO users (account_id, name, email, role) VALUES (${business}, 'X', 'x@example.test', 'owner')`,
   },
 };
 
@@ -245,7 +250,7 @@ describe('separation of hotels', () => {
   });
 
   test('the table shapes in the code match the database', async () => {
-    for (const table of [accounts, properties]) {
+    for (const table of [accounts, properties, users]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(
         'SELECT column_name AS name FROM information_schema.columns WHERE table_name = $1',

@@ -194,7 +194,11 @@ describe('change of the encryption key', () => {
       WHERE table_schema = 'public' AND table_name <> 'vault'`);
     const secretName =
       /(password|secret|token|(api|private|server|client|access)_key|door_code|wifi|safe_instructions|totp|id_number|passport)/;
-    const open = rows.filter((c) => secretName.test(c.column) && !/(_enc|_hash)$/.test(c.column));
+    // These names match the pattern and hold a time or a counter, not a secret.
+    const notSecret = new Set(['users.password_changed_at', 'users.totp_enabled_at', 'users.totp_last_counter']);
+    const open = rows.filter(
+      (c) => secretName.test(c.column) && !/(_enc|_hash)$/.test(c.column) && !notSecret.has(`${c.table}.${c.column}`),
+    );
     assert.deepEqual(open, []);
     const missing = rows.filter(
       (c) => c.column.endsWith('_enc') && !ENCRYPTED_COLUMNS.some((e) => e.table === c.table && e.column === c.column),

@@ -26,7 +26,7 @@ export async function createTestDatabase() {
   const pool = createPool(onDatabase(settings.DATABASE_URL));
   const migrator = createPool(onDatabase(settings.DATABASE_MIGRATION_URL));
 
-  /** Adds 1 invented business with 1 hotel. The row rules also apply here, so the number is set first. */
+  /** Adds 1 invented business with 1 hotel and 1 owner without a password. The row rules also apply here, so the number is set first. */
   async function addBusiness(slug: string, customDomain: string | null = null) {
     const client = await migrator.connect();
     try {
@@ -44,6 +44,12 @@ export async function createTestDatabase() {
         'INSERT INTO properties (account_id, code, name, slug) VALUES ($1, $2, $3, $4) RETURNING id',
         [accountId, 'H1', `Hotel ${slug}`, 'main'],
       );
+      await client.query('INSERT INTO users (account_id, name, email, role) VALUES ($1, $2, $3, $4)', [
+        accountId,
+        'Example owner',
+        `owner@${slug}.example.test`,
+        'owner',
+      ]);
       await client.query('COMMIT');
       return { accountId, propertyId: Number(hotel.rows[0]?.id) };
     } finally {

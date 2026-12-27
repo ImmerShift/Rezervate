@@ -6,7 +6,9 @@ import { type Keys, keyNumberOf, openValue, sealValue } from './encryption.ts';
  * Each column of the database that holds encrypted values. Its table has `id`, and `account_id` when it
  * is not `accounts`. A test fails when a column that ends in _enc is not in this list.
  */
-export const ENCRYPTED_COLUMNS: readonly { table: string; column: string }[] = [];
+export const ENCRYPTED_COLUMNS: readonly { table: string; column: string }[] = [
+  { table: 'users', column: 'totp_secret_enc' },
+];
 
 export interface ChangeKeyResult {
   changed: number;
