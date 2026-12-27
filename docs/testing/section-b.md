@@ -1,6 +1,6 @@
 # Test Section B by hand
 
-For the person who tests. It takes about 60 minutes, plus the setup.
+For the person who tests. It takes about 80 minutes, plus the setup.
 Section B is staff accounts and sign in (build file 02).
 
 ## Before you start
@@ -48,7 +48,7 @@ a session of 12 hours without use (T-457, T-459). A test of 7 days by hand is no
 1. Sign in as Made and open "Staff".
 2. Press "Invite a person". Invite `kadek@example.test` as front desk.
    Expect: the list shows Kadek as "Invited".
-3. Invite the same email again. Expect: "An account already uses this email."
+3. Invite the same email again. Expect: "An account already uses this email or phone number."
 4. Open Kadek in the list. Press "Send the invitation again".
 5. Open the link of the first invitation file. Type a password and save. Expect: "This link does not work."
 6. Open the link of the newest file. Type `password1234`. Expect: the password is refused.
@@ -86,13 +86,40 @@ a session of 12 hours without use (T-457, T-459). A test of 7 days by hand is no
    Open the sign in page, "Staff" and "My account". Expect: no page scrolls to the side.
 3. Sign in 10 times. Expect: each time takes less than 2 seconds.
 
+## Test 7. Photos, job titles and phone numbers
+
+These items are not yet in the SRS. The founder asked for them on 2026-12-27.
+
+1. Sign in as Made. Open "My account". Choose a photo. Expect: the photo shows at the menu too.
+2. Type a job title and save. Add your phone number with your password.
+3. Sign out. Sign in with the phone number. Expect: you are inside.
+4. Open "Staff". Open Wayan, add a photo and a job title. Expect: the list shows both.
+5. Invite "Kadek Two" as housekeeping with a phone number and no email.
+   Expect: a temporary password that shows 1 time.
+6. In a private window, sign in with that phone number and password.
+   Expect: "Choose your own password". No other page opens before that.
+7. Make Wayan a manager. Sign in as Wayan and open "Staff".
+   Expect: no owner and no other manager in the list, and no role or switch buttons.
+8. In "My account", add a new email address. Expect: the address changes only after you type the code
+   from the newest file in `.outbox`.
+
+## Test 8. A locked out owner
+
+1. As Made, invite `it@example.test` as "IT support". Open the link in the file and set a password.
+2. Sign in as that person and set up a second code. Expect: the page "Help an owner", and no other pages.
+3. Press "Send a password link". Expect: the answer shows no link. The newest file goes to Made.
+4. Press "Remove the second code". Expect: Made is signed out, and a file tells Made.
+5. For the Rezervate team step, run
+   `pnpm db:recover-owner sample made@example.test "Test by hand" "Your name"`.
+   Expect: a temporary password. Made signs in with it, chooses an own one and sets up the second code.
+
 ## Not in this test
 
 | Requirement | Test | Why |
 |---|---|---|
 | 26.1.5 | T-456 | No bookings or rooms exist yet. Build files 04 and later add them. |
 | 26.1.6 | T-455 | The cleaning pages do not exist yet. A housekeeping user sees no pages. |
-| 26.5.9 | T-465 | It is a rule for the Rezervate team. No tool for it exists yet. (Open item A-93) |
+| 26.5.9 | T-465 | Test 8 tries the command. The rule for the proof of the owner is not written yet (open item A-93). |
 
 ## Write the result
 
@@ -101,7 +128,7 @@ Make the file `docs/build/checks/02-accounts.md`. Only the person who ran the te
 ```text
 pass
 2027-01-05, <your name>. Windows 11, Chrome.
-Not tested: 26.1.5, 26.1.6, 26.5.9.
+Not tested: 26.1.5, 26.1.6.
 ```
 
 For a fail, line 1 is `fail: <the reason>`.

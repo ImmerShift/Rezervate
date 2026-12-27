@@ -33,6 +33,23 @@ Date: 2026-12-27. Asked by: Enos, "continue build", for Section B.
 - The sign in page is in English. A person's language applies after sign in.
 - The role value `developer` of the base schema is not used (26.1.1 names 6 roles).
 
+## Added on 2026-12-27
+
+Enos asked for these items. The SRS does not hold them yet.
+
+- Staff photos. A person sets their own. The owner sets any. A manager sets those of staff that are not
+  owners, managers or IT support, within the hotels of the manager. The website makes a 256 pixel JPEG,
+  and the server examines it. It stays in the database until file storage exists.
+- A job title that a person writes. It gives no rights.
+- Sign in with an email address or a phone number. A number with no country code is read as Indonesian.
+- A temporary password, shown 1 time. The person chooses an own one before any other request works.
+  It works only for a person with no own password or no email.
+- A role "IT support". It can send an owner a password link and remove the second code of an owner.
+  It sees no guests or money. The link goes only to the email of the owner, and the owner gets an email.
+  Risk: an IT person who also controls the mailbox of the owner can take over that account.
+- `pnpm db:recover-owner` for the Rezervate team. It gives an owner a temporary password, removes the
+  second code and records who did it and with which proof.
+
 ## Later work
 
 - Build file 10: the email provider. Until then, a live system cannot send an email code.
