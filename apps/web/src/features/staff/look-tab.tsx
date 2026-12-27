@@ -2,7 +2,7 @@
 
 // Logo, color and font of the guest pages, with a preview before the save (7.5.1 to 7.5.3, 7.5.12).
 import { GUEST_FONTS, LOGO_MAX_BYTES } from '@rezervate/domain';
-import { messages, toLanguage } from '@rezervate/i18n';
+import { fill, messages, toLanguage } from '@rezervate/i18n';
 import {
   Button,
   buttonClass,
@@ -60,6 +60,9 @@ function LookForm({ data, load }: { data: Look; load: () => Promise<void> }) {
   /** Undefined keeps the logo, null removes it, a text is a new file as a data address. */
   const [logo, setLogo] = useState<string | null | undefined>(undefined);
   const [logoFault, setLogoFault] = useState('');
+  const scan = useSend();
+  const [url, setUrl] = useState('');
+  const [found, setFound] = useState<{ colors: string[]; fonts: string[]; logo: boolean } | null>(null);
 
   const colorOk = color === '' || isHexColor(color);
   const chosen = isHexColor(color) ? color : DEFAULT_ACTION_COLOR;
@@ -78,6 +81,18 @@ function LookForm({ data, load }: { data: Look; load: () => Promise<void> }) {
     setLogo(await readBase64(file));
   }
 
+  /** Fills the fields with what the website shows. The owner examines them, then saves. */
+  async function readWebsite() {
+    setFound(null);
+    const answer = await scan.send('/admin/look/scan', { url });
+    if (!answer) return;
+    const { colors = [], fonts = [], font: nearest, logo: picture } = answer.body;
+    setFound({ colors, fonts, logo: Boolean(picture) });
+    if (colors[0]) setColor(colors[0]);
+    if (nearest) setFont(nearest);
+    if (picture) setLogo(`data:image/png;base64,${picture}`);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!colorOk) return;
@@ -88,6 +103,71 @@ function LookForm({ data, load }: { data: Look; load: () => Promise<void> }) {
 
   return (
     <form onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-4">
+      <Card title={text.scanTitle}>
+        <p className="text-muted">{text.scanText}</p>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-48 flex-1">
+            <TextField
+              label={text.scanUrl}
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              // The Enter key scans, and does not save the form.
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                if (url.trim().length >= 4) readWebsite();
+              }}
+              inputMode="url"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="www.example.com"
+              maxLength={300}
+            />
+          </div>
+          <Button busy={scan.busy} busyText={text.scanning} disabled={url.trim().length < 4} onClick={readWebsite}>
+            {text.scan}
+          </Button>
+        </div>
+        {scan.problem && (
+          <Problem
+            answer={scan.problem}
+            language={language}
+            also={{
+              SITE_UNREADABLE: text.faultUnreadable,
+              SITE_PARKED: text.faultParked,
+              SITE_BLOCKED: text.faultBlocked,
+              TOO_MANY_ATTEMPTS: text.faultScans,
+              VALIDATION_FAILED: text.faultUnreadable,
+            }}
+          />
+        )}
+        {found && (
+          <div role="status" className="flex flex-col gap-2">
+            {found.colors.length > 0 && (
+              <>
+                <p>{text.scanColors}</p>
+                <div className="flex flex-wrap gap-2">
+                  {found.colors.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => setColor(option)}
+                      aria-label={fill(text.scanColor, { color: option })}
+                      aria-pressed={color.toLowerCase() === option}
+                      title={option}
+                      style={{ backgroundColor: option }}
+                      className="size-11 rounded-md border border-muted aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-ink"
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+            {found.fonts.length > 0 && <p>{fill(text.scanFonts, { fonts: found.fonts.join(', ') })}</p>}
+            <p>{found.logo ? text.scanLogo : text.scanNoLogo}</p>
+          </div>
+        )}
+      </Card>
+
       <Card title={text.logoTitle}>
         {shown ? (
           // biome-ignore lint/performance/noImgElement: a new file is a data address, which next/image cannot resize.
