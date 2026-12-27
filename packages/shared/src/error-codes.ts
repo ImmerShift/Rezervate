@@ -17,4 +17,7 @@ export const ERROR_CODES = {
   emailInUse: 'EMAIL_IN_USE',
   lastOwner: 'LAST_OWNER',
   emailWait: 'EMAIL_WAIT',
+  // Staff accounts, not yet in section 26.10.
+  passwordChangeRequired: 'PASSWORD_CHANGE_REQUIRED',
+  passwordUnchanged: 'PASSWORD_UNCHANGED',
 } as const;

@@ -98,7 +98,7 @@ describe('invitations and password links', () => {
   const confirm = (token: string, password = NEW_PASSWORD, host?: string) =>
     post('/admin/auth/password-reset/confirm', { token, new_password: password }, undefined, host);
   const ask = (address: string) => post('/admin/auth/password-reset/request', { email: address });
-  const login = (address: string, password: string) => post('/admin/auth/login', { email: address, password });
+  const login = (address: string, password: string) => post('/admin/auth/login', { login: address, password });
 
   const mailTo = (address: string) => sent.filter((message) => message.to === address);
   const tokenIn = (message: Email | undefined) => message?.text.match(/#([\w-]{43})/)?.[1] as string;

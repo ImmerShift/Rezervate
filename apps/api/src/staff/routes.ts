@@ -1,7 +1,7 @@
 // The staff requests of section 26.9. This file holds sign in (B01) and sign out (B03), and adds the others.
 import { randomBytes } from 'node:crypto';
-import { hashLinkSecret, hashPassword, type Keys, type Pool, users, verifyPassword, withAccount } from '@rezervate/db';
-import { needsSecondCode, type Role } from '@rezervate/domain';
+import { hashPassword, type Keys, type Pool, users, verifyPassword, withAccount } from '@rezervate/db';
+import { needsSecondCode, normalizePhone, type Role } from '@rezervate/domain';
 import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, eq } from 'drizzle-orm';
@@ -9,13 +9,14 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { requireHotel } from '../hotel-scope.ts';
+import { emailRoutes } from './email-routes.ts';
 import { lockUnchanged, openSession } from './finish-sign-in.ts';
 import { meRoutes } from './me-routes.ts';
 import { passwordRoutes } from './password-routes.ts';
 import { photoRoutes } from './photo-routes.ts';
 import { secondCodeRoutes } from './second-code-routes.ts';
 import { endSession, readCookie, sessionCookie } from './sessions.ts';
-import { clearTries, takeTry } from './try-limit.ts';
+import { clearTries, nameOf, takeTry, triesOf } from './try-limit.ts';
 import { usersRoutes } from './users-routes.ts';
 
 export interface StaffOptions {
@@ -31,13 +32,16 @@ export interface StaffOptions {
 }
 
 const loginBody = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email().max(190)),
+  // An email address or a phone number.
+  login: z.string().trim().toLowerCase().min(1).max(190),
   password: z.string().min(1).max(200),
 });
 
 const loginAnswer = z.object({
   next: z.enum(['second_factor', 'set_up_second_factor', 'done']),
   methods: z.array(z.enum(['app', 'email'])),
+  // A person with a phone number only cannot get codes by email.
+  has_email: z.boolean(),
 });
 
 export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
@@ -63,21 +67,27 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   usersRoutes(server, { pool, redis, send, web, hotel, now });
   meRoutes(server, { pool, redis, send, hotel, now });
   photoRoutes(server, { pool, hotel, now });
+  emailRoutes(server, { pool, redis, send, hotel, now });
 
-  // shortcut: the limit counts each email, not each sender. 1 sender can try many emails, and each try
+  // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.
   server.post('/admin/auth/login', { preHandler: hotel }, async (request, reply) => {
     const accountId = request.accountId as number;
-    const { email, password } = loginBody.parse(request.body);
-    const tries = `signin:${accountId}:${hashLinkSecret(email)}`;
+    const { login, password } = loginBody.parse(request.body);
+    const phone = normalizePhone(login);
+    const named = login.includes('@') ? eq(users.email, login) : phone ? eq(users.phone, phone) : null;
+    const [user] = named
+      ? await withAccount(pool, accountId, (tx) =>
+          tx
+            .select()
+            .from(users)
+            .where(and(named, eq(users.isActive, true))),
+        )
+      : [];
+    // The email and the phone of 1 person share 1 count. A name that no person has gets its own count.
+    const tries = triesOf('signin', accountId, user ? nameOf(user) : (phone ?? login));
     if (!(await takeTry(redis, tries))) return reply.code(429).send({ code: ERROR_CODES.tooManyAttempts });
 
-    const [user] = await withAccount(pool, accountId, (tx) =>
-      tx
-        .select()
-        .from(users)
-        .where(and(eq(users.email, email), eq(users.isActive, true))),
-    );
     // Outside the transaction, because the check takes long on purpose.
     const right = await verifyPassword(password, user?.passwordHash ?? noUser);
     if (!right || !user?.passwordHash) return reply.code(401).send({ code: ERROR_CODES.loginFailed });
@@ -96,7 +106,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
       return true;
     });
     if (!opened) return reply.code(401).send({ code: ERROR_CODES.loginFailed });
-    return reply.send(loginAnswer.parse({ next, methods }));
+    return reply.send(loginAnswer.parse({ next, methods, has_email: Boolean(user.email) }));
   });
 
   // No sign in is necessary to end a session: the cookie names only itself.

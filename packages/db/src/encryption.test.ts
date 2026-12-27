@@ -194,9 +194,10 @@ describe('change of the encryption key', () => {
       WHERE table_schema = 'public' AND table_name <> 'vault'`);
     const secretName =
       /(password|secret|token|(api|private|server|client|access)_key|door_code|wifi|safe_instructions|totp|id_number|passport)/;
-    // These names match the pattern. They hold a time, a counter or a SHA-256 value.
+    // These names match the pattern. They hold a time, a counter, a yes or no, or a SHA-256 value.
     const notSecret = new Set([
       'users.password_changed_at',
+      'users.must_change_password',
       'users.totp_enabled_at',
       'users.totp_last_counter',
       'user_sessions.password_sig',

@@ -21,7 +21,7 @@ import { changeEmail } from './change-email.ts';
 import { record } from './finish-sign-in.ts';
 import { endLinks, newLink, RESET_LIFE_MS, staffPasswordLink } from './password-links.ts';
 import { sendStaffEmail } from './staff-email.ts';
-import { emailWait, takeEmailTurn } from './try-limit.ts';
+import { emailWait, nameOf, takeEmailTurn, triesOf } from './try-limit.ts';
 
 const requestBody = z.object({ email: z.string().trim().toLowerCase().min(1).max(190) });
 // The password rule answers for the length, so the person gets 1 clear message.
@@ -106,10 +106,10 @@ export function passwordRoutes(server: FastifyInstance, { pool, redis, send, web
       if (!user) return null;
       await tx
         .update(users)
-        .set({ passwordHash, passwordChangedAt: time, emailVerifiedAt: time })
+        .set({ passwordHash, passwordChangedAt: time, emailVerifiedAt: time, mustChangePassword: false })
         .where(eq(users.id, user.id));
       await tx.delete(userSessions).where(eq(userSessions.userId, user.id));
-      await endLinks(tx, user.email, time);
+      await endLinks(tx, used.target, time);
       await record(tx, request, user.id, 'staff.password_set');
       const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
       return { ...user, timeZone: business?.timezone };
@@ -117,7 +117,7 @@ export function passwordRoutes(server: FastifyInstance, { pool, redis, send, web
     if (!before) return invalid();
 
     // A person who forgot the password can sign in at once.
-    await redis.del(`signin:${accountId}:${hashLinkSecret(before.email)}`);
+    await redis.del(triesOf('signin', accountId, nameOf(before)));
     // The first password of an invited person is not a change.
     if (before.passwordHash)
       await changeEmail({ pool, send }, request, before, 'passwordChanged', time, before.timeZone);

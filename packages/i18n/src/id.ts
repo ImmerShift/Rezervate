@@ -148,6 +148,9 @@ export const id: Translation = {
       'Kode masuk kedua Anda dihapus pada {time}. Anda membuatnya lagi saat masuk berikutnya. Jika Anda tidak menduganya, segera beri tahu pemilik hotel.',
     secondCodeOn: 'Kode masuk kedua diaktifkan pada {time}. Jika bukan Anda, segera beri tahu pemilik hotel.',
     passwordChanged: 'Kata sandi Anda diganti pada {time}. Jika bukan Anda, segera beri tahu pemilik hotel.',
+    emailChanged: 'Alamat email akun Anda diubah pada {time}. Jika bukan Anda, segera beri tahu pemilik hotel.',
+    confirmSubject: 'Konfirmasi alamat email Anda',
+    confirmText: 'Kode Anda {code}. Berlaku 10 menit. Jika Anda tidak memintanya, abaikan saja.',
     resetSubject: 'Buat kata sandi baru',
     resetText:
       'Buat kata sandi baru lewat tautan ini. Tautan berlaku 1 kali, selama 60 menit.\n\n{link}\n\nJika Anda tidak memintanya, abaikan saja. Kata sandi Anda tidak berubah.',

@@ -69,7 +69,7 @@ describe('second code', () => {
 
   /** Signs in with the password. Gives the answer and the cookie for the second step. */
   async function passwordStep(name: string) {
-    const response = await post('/admin/auth/login', null, { email: email(name), password: PASSWORD });
+    const response = await post('/admin/auth/login', null, { login: email(name), password: PASSWORD });
     assert.equal(response.statusCode, 200);
     return { answer: response.json(), cookie: cookieOf(response), header: String(response.headers['set-cookie']) };
   }
@@ -100,7 +100,7 @@ describe('second code', () => {
 
   test('26.3.3 26.3.5 26.4.1 the password alone opens nothing until the second code is set up', async () => {
     const first = await passwordStep('half');
-    assert.deepEqual(first.answer, { next: 'set_up_second_factor', methods: [] });
+    assert.deepEqual(first.answer, { next: 'set_up_second_factor', methods: [], has_email: true });
     assert.match(first.header, /Max-Age=900;/);
     assert.equal((await me(first.cookie)).statusCode, 401);
     // The second step belongs to 1 business.
@@ -134,7 +134,7 @@ describe('second code', () => {
     assert.equal(log.length, 1);
 
     const next = await passwordStep('app');
-    assert.deepEqual(next.answer, { next: 'second_factor', methods: ['app'] });
+    assert.deepEqual(next.answer, { next: 'second_factor', methods: ['app'], has_email: true });
     // The password alone must not replace the app, and must not add a second way.
     answers(await post('/admin/auth/second-factor/setup', next.cookie), 409, 'STATE_NOT_ALLOWED');
     answers(await second(next.cookie, { method: 'email' }), 409, 'STATE_NOT_ALLOWED');
@@ -174,7 +174,7 @@ describe('second code', () => {
     assert.equal((await me(cookieOf(done))).statusCode, 200);
 
     const next = await passwordStep('mail');
-    assert.deepEqual(next.answer, { next: 'second_factor', methods: ['email'] });
+    assert.deepEqual(next.answer, { next: 'second_factor', methods: ['email'], has_email: true });
     answers(await second(next.cookie, { method: 'email', code }), 400, 'CODE_EXPIRED');
     // Inside 60 seconds no email goes out, and no code still works. The answer does not say "sent".
     answers(await second(next.cookie, { method: 'email' }), 429, 'EMAIL_WAIT');

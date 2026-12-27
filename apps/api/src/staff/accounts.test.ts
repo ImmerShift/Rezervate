@@ -254,7 +254,7 @@ describe('staff accounts', () => {
       method: 'POST',
       url: '/admin/auth/login',
       headers: { host: 'hotel-a.rezervate.test' },
-      payload: { email: email('wayan'), password: PASSWORD },
+      payload: { login: email('wayan'), password: PASSWORD },
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
     await sql("UPDATE users SET role = 'manager' WHERE id = $1", [ids.wayan]);
@@ -396,5 +396,109 @@ describe('staff accounts', () => {
     assert.equal((await request('GET', '/admin/users', putu)).statusCode, 403);
     assert.equal((await request('PATCH', '/admin/me', putu, { title: '' })).statusCode, 200);
     assert.equal((await me(putu)).json().user.title, null);
+  });
+
+  const signIn = (login: string, password: string) =>
+    server.inject({
+      method: 'POST',
+      url: '/admin/auth/login',
+      headers: { host: 'hotel-a.rezervate.test' },
+      payload: { login, password },
+    });
+  const cookieOf = (response: Awaited<ReturnType<typeof signIn>>) =>
+    String(response.headers['set-cookie']).split(';')[0] as string;
+
+  test('a person with a phone number only starts with a temporary password and must change it', async () => {
+    const boss = await sessionOf('boss');
+    const invite = (body: object) => request('POST', '/admin/users', boss, body);
+    const person = { name: 'Nyoman', role: 'reservations' };
+    answers(await invite(person), 400, 'VALIDATION_FAILED');
+    answers(await invite({ ...person, phone: 'call me' }), 400, 'VALIDATION_FAILED');
+
+    const before = sent.length;
+    const made = (await invite({ ...person, phone: '0812-3456-7890' })).json();
+    assert.match(made.temporary_password, /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+    assert.equal(sent.length, before, 'no email goes out');
+    answers(await invite({ ...person, phone: '+62 812 3456 7890' }), 409, 'EMAIL_IN_USE');
+
+    const first = await signIn('+6281234567890', made.temporary_password);
+    assert.deepEqual(first.json(), { next: 'done', methods: [], has_email: false });
+    const cookie = cookieOf(first);
+    assert.equal((await me(cookie)).json().user.must_change_password, true);
+    answers(await request('PUT', '/admin/me/photo', cookie, { image: jpeg(64) }), 403, 'PASSWORD_CHANGE_REQUIRED');
+    answers(await request('PATCH', '/admin/me', cookie, { name: 'Other' }), 403, 'PASSWORD_CHANGE_REQUIRED');
+    const change = (body: object) => request('PATCH', '/admin/me', cookie, body);
+    const current_password = made.temporary_password;
+    answers(await change({ current_password, new_password: current_password }), 400, 'PASSWORD_UNCHANGED');
+    assert.equal((await change({ current_password, new_password: NEW_PASSWORD })).statusCode, 200);
+    assert.equal((await me(cookie)).json().user.must_change_password, false);
+    assert.equal((await request('PUT', '/admin/me/photo', cookie, { image: jpeg(64) })).statusCode, 200);
+
+    // Without an email the owner can set a new temporary password, and the old session ends.
+    const again = await request('POST', `/admin/users/${made.id}/temporary-password`, boss, {});
+    assert.equal(again.statusCode, 200);
+    assert.equal((await me(cookie)).statusCode, 401);
+    assert.equal((await signIn('081234567890', NEW_PASSWORD)).statusCode, 401);
+    assert.equal((await signIn('081234567890', again.json().temporary_password)).statusCode, 200);
+    // The only way to sign in cannot go.
+    answers(await request('PATCH', `/admin/users/${made.id}`, boss, { phone: '' }), 400, 'VALIDATION_FAILED');
+  });
+
+  test('a temporary password reaches no person with an own password, and no owner for a manager', async () => {
+    const set = async (name: string, as: string) =>
+      request('POST', `/admin/users/${ids[name]}/temporary-password`, await sessionOf(as), {});
+    answers(await set('putu', 'boss'), 409, 'STATE_NOT_ALLOWED');
+    answers(await set('boss', 'boss'), 403, 'FORBIDDEN');
+    answers(await set('boss', 'manager'), 403, 'FORBIDDEN');
+    answers(await set('putu', 'wayan'), 403, 'FORBIDDEN');
+  });
+
+  test('a person adds a phone number with the current password, and then signs in with it', async () => {
+    const [before] = await sql('SELECT password_hash FROM users WHERE id = $1', [ids.putu]);
+    await sql('UPDATE users SET password_hash = $2 WHERE id = $1', [ids.putu, await hashPassword(PASSWORD)]);
+    const putu = await sessionOf('putu');
+    answers(await request('PATCH', '/admin/me', putu, { phone: '081999000111' }), 401, 'LOGIN_FAILED');
+    const add = { phone: '081999000111', current_password: PASSWORD };
+    assert.equal((await request('PATCH', '/admin/me', putu, add)).statusCode, 200);
+    assert.equal((await signIn('+62 819 9900 0111', PASSWORD)).statusCode, 200);
+    await sql('UPDATE users SET password_hash = $2 WHERE id = $1', [ids.putu, before.password_hash]);
+  });
+
+  test('a person adds an email only with the code that went to it', async () => {
+    const boss = await sessionOf('boss');
+    const made = (
+      await request('POST', '/admin/users', boss, { name: 'Ketut', role: 'housekeeping', phone: '081234000222' })
+    ).json();
+    const cookie = cookieOf(await signIn('081234000222', made.temporary_password));
+    const own = 'an own passphrase for ketut';
+    await request('PATCH', '/admin/me', cookie, { current_password: made.temporary_password, new_password: own });
+
+    const address = email('ketut');
+    answers(
+      await request('POST', '/admin/me/email', cookie, { email: address, current_password: 'wrong' }),
+      401,
+      'LOGIN_FAILED',
+    );
+    answers(
+      await request('POST', '/admin/me/email', cookie, { email: email('putu'), current_password: own }),
+      409,
+      'EMAIL_IN_USE',
+    );
+    assert.equal(
+      (await request('POST', '/admin/me/email', cookie, { email: address, current_password: own })).statusCode,
+      200,
+    );
+    assert.equal(sent.at(-1)?.to, address);
+    const code = sent.at(-1)?.text.match(/\d{6}/)?.[0] as string;
+    // The code does not prove a different address.
+    answers(
+      await request('POST', '/admin/me/email/confirm', cookie, { email: email('other'), code }),
+      400,
+      'CODE_WRONG',
+    );
+    assert.equal((await request('POST', '/admin/me/email/confirm', cookie, { email: address, code })).statusCode, 200);
+    assert.equal((await me(cookie)).json().user.email, address);
+    answers(await request('POST', '/admin/me/email/confirm', cookie, { email: address, code }), 400, 'CODE_EXPIRED');
+    assert.equal((await signIn(address, own)).statusCode, 200);
   });
 });

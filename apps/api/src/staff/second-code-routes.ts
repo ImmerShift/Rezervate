@@ -26,7 +26,7 @@ import { changeEmail } from './change-email.ts';
 import { lockUnchanged, openSession, record } from './finish-sign-in.ts';
 import { requireStepOne } from './require-staff.ts';
 import { sendStaffEmail } from './staff-email.ts';
-import { clearTries, emailWait, takeEmailTurn, takeTry } from './try-limit.ts';
+import { clearTries, emailWait, nameOf, takeEmailTurn, takeTry, triesOf } from './try-limit.ts';
 
 const CODE_LIFE_MS = 10 * 60 * 1000;
 const WRONG_TRIES = 5;
@@ -56,8 +56,7 @@ const secretPlace = (user: User) => ({
 
 export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, send, hotel, now }: Deps) {
   const stepOne = [hotel, requireStepOne(pool, now)];
-  // The address is part of the name, so the count belongs to the person and holds no address in Redis.
-  const tries = (user: User) => `code:${user.accountId}:${hashLinkSecret(user.email)}`;
+  const tries = (user: User) => triesOf('code', user.accountId, nameOf(user));
   const refuse = (reply: FastifyReply, status: number, errorCode: string) =>
     reply.code(status).send({ code: errorCode });
 
@@ -93,7 +92,7 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
    * Makes a new email code and ends the older ones. At most 1 email goes out in 60 seconds (26.3.9).
    * False when no email may go out yet and no earlier code still works.
    */
-  async function sendCode(user: User): Promise<boolean> {
+  async function sendCode(user: User & { email: string }): Promise<boolean> {
     const wait = emailWait('code', user.accountId, user.email);
     if (!(await takeEmailTurn(redis, wait))) {
       const [open] = await withAccount(pool, user.accountId, (tx) =>
@@ -137,7 +136,7 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
   const emailCodes = (user: User) => [
     eq(authTokens.guardScope, 'staff'),
     eq(authTokens.purpose, 'email_2fa'),
-    eq(authTokens.target, user.email),
+    eq(authTokens.target, user.email as string),
   ];
 
   /** Uses the email code, or says why it does not work. */
@@ -164,12 +163,13 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
     const user = request.stepOne as User;
     const { method, code: value } = checkBody.parse(request.body);
     // A person can use a way that is turned on. With none turned on, an email code turns on email codes.
-    const allowed = method === 'app' ? user.totpEnabledAt : user.email2faEnabledAt || !hasSecondCode(user);
+    const allowed =
+      method === 'app' ? user.totpEnabledAt : user.email && (user.email2faEnabledAt || !hasSecondCode(user));
     if (!allowed) return refuse(reply, 409, ERROR_CODES.stateNotAllowed);
 
     if (value === undefined) {
       if (method === 'app') return refuse(reply, 400, ERROR_CODES.validationFailed);
-      if (!(await sendCode(user))) return refuse(reply, 429, ERROR_CODES.emailWait);
+      if (!(await sendCode(user as User & { email: string }))) return refuse(reply, 429, ERROR_CODES.emailWait);
       return reply.send({ next: 'code_sent' });
     }
     if (!(await takeTry(redis, tries(user)))) return refuse(reply, 429, ERROR_CODES.tooManyAttempts);
@@ -207,7 +207,7 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
         .set({ totpSecretEnc: sealValue(keys, secret, secretPlace(user)) })
         .where(eq(users.id, user.id)),
     );
-    const label = encodeURIComponent(`Rezervate:${user.email}`);
+    const label = encodeURIComponent(`Rezervate:${user.email ?? user.phone}`);
     return reply.send({ otpauth_url: `otpauth://totp/${label}?secret=${secret}&issuer=Rezervate`, secret });
   });
 

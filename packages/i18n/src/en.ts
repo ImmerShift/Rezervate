@@ -147,6 +147,10 @@ export const en = {
       'Your second sign in code was removed at {time}. You set it up again at your next sign in. If you did not expect this, tell your hotel owner now.',
     secondCodeOn: 'A second sign in code was turned on at {time}. If you did not do this, tell your hotel owner now.',
     passwordChanged: 'Your password was changed at {time}. If you did not do this, tell your hotel owner now.',
+    emailChanged:
+      'The email address of your account was changed at {time}. If you did not do this, tell your hotel owner now.',
+    confirmSubject: 'Confirm your email address',
+    confirmText: 'Your code is {code}. It works for 10 minutes. If you did not ask for it, do nothing.',
     resetSubject: 'Set a new password',
     resetText:
       'Set a new password with this link. It works 1 time, for 60 minutes.\n\n{link}\n\nIf you did not ask for it, do nothing. Your password stays the same.',

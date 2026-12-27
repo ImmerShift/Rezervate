@@ -1,7 +1,6 @@
 // The own account of a staff member (26.5.1, 26.5.2): requests B04 and B73.
 import {
   accounts,
-  hashLinkSecret,
   hashPassword,
   isWeakPassword,
   type Pool,
@@ -11,7 +10,7 @@ import {
   verifyPassword,
   withAccount,
 } from '@rezervate/db';
-import { type Action, can, canSeeHotel } from '@rezervate/domain';
+import { type Action, can, canSeeHotel, normalizePhone } from '@rezervate/domain';
 import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq, ne } from 'drizzle-orm';
@@ -24,7 +23,7 @@ import { endLinks } from './password-links.ts';
 import { photoVersions } from './photo-routes.ts';
 import { requireStaff, type Staff } from './require-staff.ts';
 import { passwordSig, sessionCookie } from './sessions.ts';
-import { clearTries, takeTry } from './try-limit.ts';
+import { clearTries, nameOf, takeTry, triesOf } from './try-limit.ts';
 import { NO_SECOND_CODE } from './users-routes.ts';
 
 /** The request numbers of section 26.9, with the action that a role needs for each. */
@@ -42,7 +41,9 @@ const meAnswer = z.object({
   user: z.object({
     id: z.number(),
     name: z.string(),
-    email: z.string(),
+    email: z.string().nullable(),
+    phone: z.string().nullable(),
+    must_change_password: z.boolean(),
     title: z.string().nullable(),
     role: z.string(),
     locale: z.string(),
@@ -65,6 +66,8 @@ const changeBody = z.object({
   current_password: z.string().max(200).optional(),
   // The password rule answers for the length, so the person gets 1 clear message.
   new_password: z.string().max(1000).optional(),
+  // An empty text removes the number. A new number needs the current password.
+  phone: z.string().trim().max(30).optional(),
   // Removes the second code, so the next sign in sets it up again.
   reset_second_factor: z.literal(true).optional(),
 });
@@ -78,7 +81,8 @@ interface Deps {
 }
 
 export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, now }: Deps) {
-  const signedIn = [hotel, requireStaff(pool, 'changeOwnAccount', now)];
+  // With a temporary password, a person can only read the own account and change the password.
+  const signedIn = [hotel, requireStaff(pool, 'changeOwnAccount', now, { temporary: true })];
 
   server.get('/admin/me', { preHandler: signedIn }, async (request) => {
     const staff = request.staff as Staff;
@@ -96,6 +100,8 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
         id: staff.userId,
         name: staff.name,
         email: staff.email,
+        phone: staff.phone,
+        must_change_password: staff.mustChangePassword,
         title: staff.title,
         role: staff.role,
         locale: staff.locale,
@@ -116,7 +122,17 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
     const staff = request.staff as Staff;
     const body = changeBody.parse(request.body);
     const newPassword = body.new_password;
-    const sensitive = newPassword !== undefined || body.reset_second_factor;
+    const phone = body.phone ? normalizePhone(body.phone) : body.phone === '' ? null : undefined;
+    if (body.phone && !phone) return reply.code(400).send({ code: ERROR_CODES.validationFailed });
+    const newPhone = phone !== undefined && phone !== staff.phone;
+    if (phone === null && !staff.email) return reply.code(400).send({ code: ERROR_CODES.validationFailed });
+    if (staff.mustChangePassword && newPassword === undefined) {
+      return reply.code(403).send({ code: ERROR_CODES.passwordChangeRequired });
+    }
+    if (staff.mustChangePassword && newPassword === body.current_password) {
+      return reply.code(400).send({ code: ERROR_CODES.passwordUnchanged });
+    }
+    const sensitive = newPassword !== undefined || body.reset_second_factor || newPhone;
     const [before] = await withAccount(pool, accountId, (tx) =>
       tx.select().from(users).where(eq(users.id, staff.userId)),
     );
@@ -124,7 +140,7 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
 
     // A person at an open computer must not take the account. So these changes need the password.
     if (sensitive) {
-      const tries = `me:${accountId}:${hashLinkSecret(staff.email)}`;
+      const tries = triesOf('me', accountId, nameOf(staff));
       if (!(await takeTry(redis, tries))) return reply.code(429).send({ code: ERROR_CODES.tooManyAttempts });
       if (!(await verifyPassword(body.current_password ?? '', before.passwordHash))) {
         return reply.code(401).send({ code: ERROR_CODES.loginFailed });
@@ -147,6 +163,17 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
         .where(eq(userSessions.id, staff.sessionId));
       if (!current || !session) return ERROR_CODES.unauthenticated;
       const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
+      if (newPhone && phone) {
+        const [taken] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.phone, phone), ne(users.id, staff.userId)));
+        if (taken) return ERROR_CODES.emailInUse;
+      }
+      if (newPhone) {
+        await tx.update(users).set({ phone }).where(eq(users.id, staff.userId));
+        await record(tx, request, staff.userId, 'staff.changed');
+      }
       const hotelId = body.active_hotel_id;
       if (hotelId !== undefined) {
         const [found] = await tx
@@ -164,7 +191,10 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
         await record(tx, request, staff.userId, 'staff.changed');
       }
       if (passwordHash) {
-        await tx.update(users).set({ passwordHash, passwordChangedAt: time }).where(eq(users.id, staff.userId));
+        await tx
+          .update(users)
+          .set({ passwordHash, passwordChangedAt: time, mustChangePassword: false })
+          .where(eq(users.id, staff.userId));
         // This session stays. Each other session ends (26.5.2).
         await tx
           .delete(userSessions)
@@ -173,7 +203,7 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
           .update(userSessions)
           .set({ passwordSig: passwordSig(passwordHash) })
           .where(eq(userSessions.id, staff.sessionId));
-        await endLinks(tx, staff.email, time);
+        if (staff.email) await endLinks(tx, staff.email, time);
         await record(tx, request, staff.userId, 'staff.password_changed');
       }
       if (body.reset_second_factor) {
@@ -184,7 +214,8 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
       return { timeZone: business?.timezone };
     });
     if (typeof result === 'string') {
-      return reply.code(result === ERROR_CODES.forbidden ? 403 : 401).send({ code: result });
+      const status = result === ERROR_CODES.forbidden ? 403 : result === ERROR_CODES.emailInUse ? 409 : 401;
+      return reply.code(status).send({ code: result });
     }
 
     const user = { ...before, preferredLocale: body.locale ?? before.preferredLocale };

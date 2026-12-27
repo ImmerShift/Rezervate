@@ -1,7 +1,9 @@
 // Staff accounts, for the owner (26.2, 26.5): requests B70, B71, B72 and B81.
+
+import { randomInt } from 'node:crypto';
 import {
   accounts,
-  hashLinkSecret,
+  hashPassword,
   type Pool,
   properties,
   type Transaction,
@@ -9,11 +11,11 @@ import {
   users,
   withAccount,
 } from '@rezervate/db';
-import { canHelp, helpsStaff, ROLES, type Role } from '@rezervate/domain';
+import { canHelp, helpsStaff, normalizePhone, ROLES, type Role } from '@rezervate/domain';
 import { fill, messages, toLanguage } from '@rezervate/i18n';
 import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
@@ -23,10 +25,13 @@ import { endLinks, INVITE_LIFE_MS, newLink } from './password-links.ts';
 import { photoVersions } from './photo-routes.ts';
 import { requireStaff, type Staff } from './require-staff.ts';
 import { sendStaffEmail } from './staff-email.ts';
+import { nameOf, triesOf } from './try-limit.ts';
 
 const inviteBody = z.object({
   name: z.string().trim().min(2).max(120),
-  email: z.string().trim().toLowerCase().max(190).pipe(z.email()),
+  // 1 of the 2, or both.
+  email: z.string().trim().toLowerCase().max(190).pipe(z.email()).optional(),
+  phone: z.string().trim().max(30).optional(),
   role: z.enum(ROLES),
   title: z.string().trim().max(80).optional(),
   hotel_ids: z.array(z.int().positive()).max(500).optional(),
@@ -38,6 +43,8 @@ const changeBody = z.object({
   name: inviteBody.shape.name.optional(),
   role: inviteBody.shape.role.optional(),
   title: inviteBody.shape.title,
+  // An empty text removes the number.
+  phone: inviteBody.shape.phone,
   hotel_ids: inviteBody.shape.hotel_ids,
   room_ids: inviteBody.shape.room_ids,
   is_active: z.boolean().optional(),
@@ -50,7 +57,11 @@ const listAnswer = z.object({
     z.object({
       id: z.number(),
       name: z.string(),
-      email: z.string(),
+      email: z.string().nullable(),
+      phone: z.string().nullable(),
+      /** True when the owner or a manager can set a temporary password for this person. */
+      can_set_temporary: z.boolean(),
+      temporary: z.boolean(),
       title: z.string().nullable(),
       role: z.enum(ROLES),
       hotel_ids: z.array(z.number()).nullable(),
@@ -89,11 +100,24 @@ interface Deps {
 
 type User = typeof users.$inferSelect;
 
+/**
+ * A temporary password is for a person with no own password: not set yet, still the temporary one, or no
+ * email to set a new one with. Other people use "I forgot my password".
+ */
+const mayGetPassword = (user: User) => user.isActive && (!user.passwordHash || !user.email || user.mustChangePassword);
+
+// No letters and digits that look the same, so a person can read it from a paper.
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+const temporaryPassword = () => {
+  const part = () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
+  return `${part()}-${part()}-${part()}`;
+};
+
 export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, hotel, now }: Deps) {
   const owner = [hotel, requireStaff(pool, 'manageStaff', now)];
 
   /** Makes the link of an invitation, and gives the email that carries it. */
-  async function invitation(tx: Transaction, request: FastifyRequest, user: User) {
+  async function invitation(tx: Transaction, request: FastifyRequest, user: User & { email: string }) {
     const time = now();
     await endLinks(tx, user.email, time);
     const expiresAt = new Date(time.getTime() + INVITE_LIFE_MS);
@@ -126,6 +150,14 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
     const accountId = request.accountId as number;
     const body = inviteBody.parse(request.body);
     const hotels = [...new Set(body.hotel_ids)];
+    const phone = body.phone ? normalizePhone(body.phone) : null;
+    if ((body.phone && !phone) || (!body.email && !phone)) {
+      return reply.code(400).send({ code: ERROR_CODES.validationFailed });
+    }
+    // With no email there is no invitation link, so the person starts with a temporary password.
+    const first = body.email ? null : temporaryPassword();
+    // Outside the transaction, because it takes long on purpose.
+    const passwordHash = first ? await hashPassword(first) : null;
     const result = await withAccount(pool, accountId, async (tx) => {
       // An owner manages the whole account, so an owner has no hotel limit.
       if (body.role === 'owner' && hotels.length) return ERROR_CODES.validationFailed;
@@ -135,21 +167,28 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
         .values({
           accountId,
           name: body.name,
-          email: body.email,
+          email: body.email ?? null,
+          phone,
+          passwordHash,
+          mustChangePassword: Boolean(first),
           title: body.title || null,
           role: body.role,
           propertyScope: hotels.length ? hotels : null,
         })
-        .onConflictDoNothing({ target: [users.accountId, users.email] })
+        // The email or the phone number is in use.
+        .onConflictDoNothing()
         .returning();
       if (!user) return ERROR_CODES.emailInUse;
       await record(tx, request, request.staff?.userId as number, 'staff.invited', user.id);
-      return { id: user.id, email: await invitation(tx, request, user) };
+      const invite = user.email ? await invitation(tx, request, { ...user, email: user.email }) : null;
+      return { id: user.id, invite };
     });
     if (typeof result === 'string') {
       return reply.code(result === ERROR_CODES.emailInUse ? 409 : 400).send({ code: result });
     }
-    return reply.send({ id: result.id, email_sent: await deliver(request, result.email) });
+    if (first) return reply.send({ id: result.id, email_sent: false, temporary_password: first });
+    const sent = result.invite ? await deliver(request, result.invite) : false;
+    return reply.send({ id: result.id, email_sent: sent });
   });
 
   server.post('/admin/users/:id/invite', { preHandler: owner }, async (request, reply) => {
@@ -158,9 +197,9 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
       const [user] = await tx.select().from(users).where(eq(users.id, id)).for('update');
       if (!user) return ERROR_CODES.notFound;
       // Only a person with no password yet, and not switched off.
-      if (user.passwordHash || !user.isActive) return ERROR_CODES.stateNotAllowed;
+      if (user.passwordHash || !user.isActive || !user.email) return ERROR_CODES.stateNotAllowed;
       await record(tx, request, request.staff?.userId as number, 'staff.invited_again', user.id);
-      return invitation(tx, request, user);
+      return invitation(tx, request, { ...user, email: user.email });
     });
     if (typeof result === 'string') {
       return reply.code(result === ERROR_CODES.notFound ? 404 : 409).send({ code: result });
@@ -194,6 +233,9 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
             id: user.id,
             name: user.name,
             email: user.email,
+            phone: user.phone,
+            can_set_temporary: user.id !== staff.userId && mayGetPassword(user),
+            temporary: user.mustChangePassword,
             title: user.title,
             role: user.role,
             hotel_ids: user.propertyScope,
@@ -231,6 +273,17 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
       if (lastOwner && (role !== 'owner' || !active)) return ERROR_CODES.lastOwner;
 
       const hotels = body.hotel_ids && [...new Set(body.hotel_ids)];
+      const phone = body.phone ? normalizePhone(body.phone) : body.phone === '' ? null : undefined;
+      // A number that is not a number, or a removal that leaves no way to sign in.
+      if (body.phone && !phone) return ERROR_CODES.validationFailed;
+      if (phone === null && !user.email) return ERROR_CODES.validationFailed;
+      if (phone) {
+        const [taken] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.phone, phone), ne(users.id, user.id)));
+        if (taken) return ERROR_CODES.emailInUse;
+      }
       if (role === 'owner' && hotels?.length) return ERROR_CODES.validationFailed;
       if (hotels && !(await allHotels(tx, hotels))) return ERROR_CODES.validationFailed;
       const scope = role === 'owner' ? null : hotels && (hotels.length ? hotels : null);
@@ -245,31 +298,75 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
       const title = body.title !== undefined && (body.title || null) !== user.title ? body.title || null : undefined;
       // A change of role, a switch off and a reset end each session of the person at once (26.5.3).
       const endSessions = changes.length > 0;
-      if (name !== undefined || newScope !== undefined || title !== undefined) changes.push('staff.changed');
+      const newPhone = phone !== undefined && phone !== user.phone ? phone : undefined;
+      if ([name, newScope, title, newPhone].some((value) => value !== undefined)) changes.push('staff.changed');
       if (!changes.length) return { user, reset };
 
       await tx
         .update(users)
-        .set({ name, title, role, isActive: active, propertyScope: newScope, ...(reset ? NO_SECOND_CODE : {}) })
+        .set({
+          name,
+          title,
+          phone: newPhone,
+          role,
+          isActive: active,
+          propertyScope: newScope,
+          ...(reset ? NO_SECOND_CODE : {}),
+        })
         .where(eq(users.id, user.id));
       if (endSessions) await tx.delete(userSessions).where(eq(userSessions.userId, user.id));
-      if (!active) await endLinks(tx, user.email, time);
+      if (!active && user.email) await endLinks(tx, user.email, time);
       for (const change of changes) await record(tx, request, actor, change, user.id);
       return { user, reset };
     });
 
     if (typeof result === 'string') {
-      const status = result === ERROR_CODES.notFound ? 404 : result === ERROR_CODES.lastOwner ? 409 : 400;
+      const conflict = result === ERROR_CODES.lastOwner || result === ERROR_CODES.emailInUse;
+      const status = result === ERROR_CODES.notFound ? 404 : conflict ? 409 : 400;
       return reply.code(status).send({ code: result });
     }
     if (result.reset) {
       // The wrong tries of the old code do not count against the new one.
-      await redis.del(`code:${accountId}:${hashLinkSecret(result.user.email)}`);
+      await redis.del(triesOf('code', accountId, nameOf(result.user)));
       const [business] = await withAccount(pool, accountId, (tx) =>
         tx.select({ timezone: accounts.timezone }).from(accounts),
       );
       await changeEmail({ pool, send }, request, result.user, 'secondCodeReset', time, business?.timezone);
     }
     return reply.send({ saved: true });
+  });
+
+  // The owner or a manager gives a person a password. It shows 1 time, and the person then chooses an own one.
+  server.post('/admin/users/:id/temporary-password', { preHandler: helper }, async (request, reply) => {
+    const accountId = request.accountId as number;
+    const staff = request.staff as Staff;
+    const { id } = userId.parse(request.params);
+    const password = temporaryPassword();
+    // Outside the transaction, because it takes long on purpose.
+    const passwordHash = await hashPassword(password);
+    const time = now();
+    const result = await withAccount(pool, accountId, async (tx) => {
+      const [user] = await tx.select().from(users).where(eq(users.id, id)).for('update');
+      const actor = { role: staff.role, hotels: staff.propertyScope };
+      const allowed =
+        user && id !== staff.userId && canHelp(actor, { role: user.role as Role, hotels: user.propertyScope });
+      if (!user || !allowed) return ERROR_CODES.forbidden;
+      if (!mayGetPassword(user)) return ERROR_CODES.stateNotAllowed;
+      await tx
+        .update(users)
+        .set({ passwordHash, passwordChangedAt: time, mustChangePassword: true })
+        .where(eq(users.id, id));
+      await tx.delete(userSessions).where(eq(userSessions.userId, id));
+      if (user.email) await endLinks(tx, user.email, time);
+      await record(tx, request, staff.userId, 'staff.temporary_password_set', id);
+      const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
+      return { user, timeZone: business?.timezone };
+    });
+    if (typeof result === 'string') {
+      return reply.code(result === ERROR_CODES.forbidden ? 403 : 409).send({ code: result });
+    }
+    await redis.del(triesOf('signin', accountId, nameOf(result.user)));
+    await changeEmail({ pool, send }, request, result.user, 'passwordChanged', time, result.timeZone);
+    return reply.send({ temporary_password: password });
   });
 }

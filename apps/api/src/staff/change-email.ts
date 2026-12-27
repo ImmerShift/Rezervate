@@ -10,10 +10,12 @@ export async function changeEmail(
   deps: { pool: Pool; send: SendEmail },
   request: FastifyRequest,
   user: typeof users.$inferSelect,
-  change: 'secondCodeOn' | 'secondCodeReset' | 'passwordChanged',
+  change: 'secondCodeOn' | 'secondCodeReset' | 'passwordChanged' | 'emailChanged',
   time: Date,
   timeZone = 'UTC',
 ): Promise<void> {
+  // A person with a phone number only gets no email.
+  if (!user.email) return;
   const language = toLanguage(user.preferredLocale);
   const words = messages(language).email;
   const when = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short', timeZone }).format(time);

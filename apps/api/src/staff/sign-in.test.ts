@@ -75,7 +75,7 @@ describe('staff sign in', () => {
       method: 'POST',
       url: '/admin/auth/login',
       headers: { host: 'hotel-a.rezervate.test', ...headers },
-      payload: { email: address, password },
+      payload: { login: address, password },
     });
 
   const get = (url: string, cookie?: string, host = 'hotel-a.rezervate.test') =>
@@ -101,7 +101,7 @@ describe('staff sign in', () => {
   test('26.3.1 26.4.3 26.4.4 26.5.6 signs in with a safe cookie, and keeps only its hash', async () => {
     const response = await signIn(` ${email('reservations').toUpperCase()} `);
     assert.equal(response.statusCode, 200);
-    assert.deepEqual(response.json(), { next: 'done', methods: [] });
+    assert.deepEqual(response.json(), { next: 'done', methods: [], has_email: true });
     const header = String(response.headers['set-cookie']);
     assert.match(header, /^__Host-staff=[\w-]{43}; Path=\/; Max-Age=604800; HttpOnly; Secure; SameSite=Strict$/);
     assert.equal(response.headers['cache-control'], 'no-store');
@@ -151,7 +151,7 @@ describe('staff sign in', () => {
   test('26.3.3 26.3.7 owner, manager and accountant are not signed in before the second code', async () => {
     for (const role of ['owner', 'manager', 'accountant'] as const) {
       const response = await signIn(email(role));
-      assert.deepEqual(response.json(), { next: 'set_up_second_factor', methods: [] });
+      assert.deepEqual(response.json(), { next: 'set_up_second_factor', methods: [], has_email: true });
       assert.equal((await get('/admin/me', cookieOf(response))).statusCode, 401, role);
     }
   });
@@ -231,8 +231,8 @@ describe('staff sign in', () => {
     assert.equal(own.statusCode, 200);
   });
 
-  test('refuses a request without an email or a password', async () => {
-    for (const payload of [{}, { email: 'x', password: PASSWORD }, { email: email('other'), password: '' }]) {
+  test('refuses a request without a name or a password', async () => {
+    for (const payload of [{}, { login: '', password: PASSWORD }, { login: email('other'), password: '' }]) {
       const response = await server.inject({
         method: 'POST',
         url: '/admin/auth/login',

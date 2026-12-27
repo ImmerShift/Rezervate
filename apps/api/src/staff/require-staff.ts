@@ -12,7 +12,10 @@ export interface Staff {
   /** The ways to get a second code that are on. */
   secondCode: string[];
   name: string;
-  email: string;
+  email: string | null;
+  phone: string | null;
+  /** True while the password is a temporary one. */
+  mustChangePassword: boolean;
   title: string | null;
   role: Role;
   locale: string;
@@ -46,8 +49,16 @@ export function requireStepOne(pool: Pool, now: () => Date): preHandlerAsyncHook
   };
 }
 
-/** Use after requireHotel. A session of a different business is not found, because of the row rules. */
-export function requireStaff(pool: Pool, action: Action, now: () => Date): preHandlerAsyncHookHandler {
+/**
+ * Use after requireHotel. A session of a different business is not found, because of the row rules.
+ * With a temporary password, only the requests that allow it work.
+ */
+export function requireStaff(
+  pool: Pool,
+  action: Action,
+  now: () => Date,
+  { temporary = false } = {},
+): preHandlerAsyncHookHandler {
   return async (request, reply) => {
     const cookie = readCookie(request.headers.cookie);
     const found = cookie
@@ -61,12 +72,17 @@ export function requireStaff(pool: Pool, action: Action, now: () => Date): preHa
     const { user, session } = found;
     const role = user.role as Role;
     if (!can(role, action)) return reply.code(403).send({ code: ERROR_CODES.forbidden });
+    if (user.mustChangePassword && !temporary) {
+      return reply.code(403).send({ code: ERROR_CODES.passwordChangeRequired });
+    }
     request.staff = {
       userId: user.id,
       sessionId: session.id,
       secondCode: [user.totpEnabledAt && 'app', user.email2faEnabledAt && 'email'].filter(Boolean) as string[],
       name: user.name,
       email: user.email,
+      phone: user.phone,
+      mustChangePassword: user.mustChangePassword,
       title: user.title,
       role,
       locale: user.preferredLocale,
