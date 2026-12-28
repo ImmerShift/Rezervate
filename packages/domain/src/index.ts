@@ -21,6 +21,7 @@ export {
   calendarDays,
   calendarRange,
   canSelectDeparture,
+  isIsoDate,
   MIN_NIGHT_PRICE_IDR,
   searchDateFault,
 } from './calendar.ts';

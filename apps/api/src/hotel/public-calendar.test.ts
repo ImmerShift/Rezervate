@@ -125,6 +125,21 @@ describe('public hotel and calendar', () => {
     assert.equal(large.statusCode, 200);
     assert.equal((await app.ask(null, 'GET', `/public/photos/${photoId}/400`, undefined, 'hotel-b')).statusCode, 404);
     assert.equal((await app.ask(null, 'GET', `/public/photos/${photoId}/original`)).statusCode, 404);
+
+    // Unknown locale falls back to English instead of 400 (34.4.18).
+    const fallback = await app.ask(null, 'GET', '/public/hotel?locale=fr');
+    assert.equal(fallback.statusCode, 200);
+    assert.match(fallback.json().privacy_notice, /privacy|data|hotel/i);
+
+    // Offline-only room types and inactive hotels cannot expose photos publicly.
+    await app.sql('UPDATE units SET bookable_online = false WHERE id = $1', [roomId]);
+    assert.equal((await app.ask(null, 'GET', `/public/photos/${photoId}/400`)).statusCode, 404);
+    assert.equal((await app.ask(null, 'GET', '/public/hotel')).json().hotel.photo, null);
+    await app.sql('UPDATE units SET bookable_online = true WHERE id = $1', [roomId]);
+
+    await app.sql('UPDATE properties SET is_active = false WHERE id = $1', [hotel]);
+    assert.equal((await app.ask(null, 'GET', `/public/photos/${photoId}/400`)).statusCode, 404);
+    await app.sql('UPDATE properties SET is_active = true WHERE id = $1', [hotel]);
   });
 
   test('A18 closes dates before go-live, then returns closed dates, min stay and 3.8 lowest prices', async () => {

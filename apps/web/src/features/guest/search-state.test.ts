@@ -61,6 +61,14 @@ test('3.1.9 3.1.10 3.1.11 restores persisted state safely and drops disabled cur
   // If AUD is no longer enabled, currency falls back to IDR without losing other fields.
   assert.equal(readSearchState(saved, fallback, ['USD']).currency, 'IDR');
   assert.equal(readSearchState('not-json', fallback, ['AUD']).adults, 2);
+
+  // Stale past dates and impossible calendar dates are cleared safely.
+  const expired = readSearchState(saved, fallback, ['AUD'], 9, '2027-04-01');
+  assert.equal(expired.checkIn, '');
+  assert.equal(expired.checkOut, '');
+  const impossible = fromSearchParams({ check_in: '2027-99-99', check_out: '2027-02-31' }, fallback);
+  assert.equal(impossible.checkIn, '');
+  assert.equal(impossible.checkOut, '');
 });
 
 test('round-trips search params and resizes child ages while keeping existing values', () => {

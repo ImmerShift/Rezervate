@@ -1,5 +1,5 @@
 // Persists and validates guest search inputs across reloads, pages and language changes (3.1.3 to 3.1.11).
-import { BOOKING_MAX_ROOMS, searchDateFault } from '@rezervate/domain';
+import { addDays, BOOKING_MAX_DAYS_AHEAD, BOOKING_MAX_ROOMS, isIsoDate, searchDateFault } from '@rezervate/domain';
 import { type Language, toLanguage } from '@rezervate/i18n';
 
 export interface GuestSearchState {
@@ -17,7 +17,6 @@ export type SearchError =
   | { field: 'dates'; code: 'DATES_REQUIRED' | 'DATE_OUT_OF_RANGE' | 'STAY_TOO_LONG' }
   | { field: 'adults'; code: 'TOO_FEW_ADULTS' };
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const GUEST_LANG_COOKIE = 'rzv_guest_lang';
 
 export const storageKey = (slug?: string) => `rzv:guest:search:${slug || 'default'}`;
@@ -38,12 +37,30 @@ const clampInt = (value: unknown, min: number, max: number, fallback: number) =>
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 };
 
-const cleanDate = (value: unknown) => (typeof value === 'string' && ISO_DATE.test(value) ? value : '');
+const cleanDate = (value: unknown) => (typeof value === 'string' && isIsoDate(value) ? value : '');
 
 const cleanAges = (value: unknown): number[] => {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 10).map((age) => clampInt(age, 0, 17, 5));
 };
+
+/** Safe localStorage read for private browsing, iframes and in-app webviews. */
+export function loadStoredSearch(slug?: string): string | null {
+  try {
+    return window.localStorage.getItem(storageKey(slug));
+  } catch {
+    return null;
+  }
+}
+
+/** Safe localStorage write for private browsing, iframes and in-app webviews. */
+export function saveStoredSearch(slug: string | undefined, state: GuestSearchState): void {
+  try {
+    window.localStorage.setItem(storageKey(slug), JSON.stringify(state));
+  } catch {
+    // Keep state in memory when device storage is blocked or full.
+  }
+}
 
 /** Reads and sanitizes persisted guest search state from JSON (3.1.9, 3.1.10). */
 export function readSearchState(
@@ -51,6 +68,7 @@ export function readSearchState(
   fallback: GuestSearchState,
   allowedCurrencies: readonly string[],
   maxRooms = BOOKING_MAX_ROOMS,
+  today?: string,
 ): GuestSearchState {
   if (!raw) return fallback;
   try {
@@ -60,9 +78,18 @@ export function readSearchState(
       typeof parsed.currency === 'string' && (parsed.currency === 'IDR' || allowedCurrencies.includes(parsed.currency))
         ? parsed.currency
         : fallback.currency;
+    let checkIn = cleanDate(parsed.checkIn);
+    let checkOut = cleanDate(parsed.checkOut);
+    if (today && isIsoDate(today)) {
+      const maxArrival = addDays(today, BOOKING_MAX_DAYS_AHEAD);
+      if (!checkIn || checkIn < today || checkIn > maxArrival || (checkOut && checkOut <= checkIn)) {
+        checkIn = '';
+        checkOut = '';
+      }
+    }
     return {
-      checkIn: cleanDate(parsed.checkIn),
-      checkOut: cleanDate(parsed.checkOut),
+      checkIn,
+      checkOut,
       adults: clampInt(parsed.adults, 1, 30, fallback.adults),
       childAges: Array.isArray(parsed.childAges) ? cleanAges(parsed.childAges) : fallback.childAges,
       rooms: clampInt(parsed.rooms, 1, maxRooms, fallback.rooms),
@@ -140,29 +167,35 @@ export function resizeChildAges(current: readonly number[], nextCount: number): 
 
 /** Saves the chosen guest language in a cookie so server-rendered guest pages match on reload (3.1.10). */
 export function saveGuestLanguageCookie(language: Language): void {
-  const store = (
-    window as Window & {
-      cookieStore?: {
-        set: (options: {
-          name: string;
-          value: string;
-          path: string;
-          expires: number;
-          sameSite: 'lax';
-        }) => Promise<void>;
-      };
+  try {
+    const store = (
+      window as Window & {
+        cookieStore?: {
+          set: (options: {
+            name: string;
+            value: string;
+            path: string;
+            expires: number;
+            sameSite: 'lax';
+          }) => Promise<void>;
+        };
+      }
+    ).cookieStore;
+    if (store) {
+      void store
+        .set({
+          name: GUEST_LANG_COOKIE,
+          value: language,
+          path: '/',
+          expires: Date.now() + 365 * 24 * 60 * 60 * 1000,
+          sameSite: 'lax',
+        })
+        .catch(() => {});
+      return;
     }
-  ).cookieStore;
-  if (store) {
-    void store.set({
-      name: GUEST_LANG_COOKIE,
-      value: language,
-      path: '/',
-      expires: Date.now() + 365 * 24 * 60 * 60 * 1000,
-      sameSite: 'lax',
-    });
-    return;
+    // biome-ignore lint/suspicious/noDocumentCookie: fallback for browsers without Cookie Store API.
+    document.cookie = `${GUEST_LANG_COOKIE}=${language}; path=/; max-age=31536000; samesite=lax`;
+  } catch {
+    // Ignore when embedded contexts block cookies.
   }
-  // biome-ignore lint/suspicious/noDocumentCookie: fallback for browsers without Cookie Store API.
-  document.cookie = `${GUEST_LANG_COOKIE}=${language}; path=/; max-age=31536000; samesite=lax`;
 }

@@ -1,10 +1,11 @@
 'use client';
 
 // Accessible guest date selector: 2 months on desktop, 1 on phone, with closed dates, min stay and nightly prices
-// (3.1.5 to 3.1.9, 3.1.13 to 3.1.15).
+// (3.1.5 to 3.1.9, 3.1.13 to 3.1.15). Mounted conditionally while open so initial state and fetches stay clean.
 import {
   addDays,
   BOOKING_MAX_DAYS_AHEAD,
+  BOOKING_MAX_NIGHTS,
   type CalendarDay,
   canSelectDeparture,
   nightCount,
@@ -16,14 +17,12 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { GuestCurrency } from './load-hotel.ts';
 
 interface Props {
-  open: boolean;
   onClose: () => void;
   onApply: (checkIn: string, checkOut: string) => void;
   today: string;
   initialCheckIn: string;
   initialCheckOut: string;
   language: Language;
-  currency: string;
   rate: GuestCurrency | null;
   slug?: string | undefined;
 }
@@ -52,12 +51,14 @@ function monthDays(monthStart: string): (string | null)[] {
 
 export function formatShortDate(iso: string, language: Language): string {
   if (!iso) return '';
+  const date = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat(language === 'id' ? 'id-ID' : 'en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
-  }).format(new Date(`${iso}T00:00:00Z`));
+  }).format(date);
 }
 
 function formatMonthTitle(monthStart: string, language: Language): string {
@@ -80,14 +81,12 @@ function weekdayLabels(language: Language): string[] {
 }
 
 export function DateSelector({
-  open,
   onClose,
   onApply,
   today,
   initialCheckIn,
   initialCheckOut,
   language,
-  currency,
   rate,
   slug,
 }: Props) {
@@ -98,39 +97,43 @@ export function DateSelector({
 
   const minMonth = monthStartOf(today);
   const maxArrival = addDays(today, BOOKING_MAX_DAYS_AHEAD);
-  const maxMonth = monthStartOf(maxArrival);
+  const maxArrivalMonth = monthStartOf(maxArrival);
+  const maxDepartureMonth = monthStartOf(addDays(maxArrival, BOOKING_MAX_NIGHTS));
 
-  const [startMonth, setStartMonth] = useState(() =>
-    initialCheckIn && initialCheckIn >= today ? monthStartOf(initialCheckIn) : minMonth,
+  // Drop expired or out-of-window saved dates so returning guests cannot confirm stale stays.
+  const hasValidInitial = Boolean(
+    initialCheckIn &&
+      initialCheckIn >= today &&
+      initialCheckIn <= maxArrival &&
+      initialCheckOut &&
+      initialCheckOut > initialCheckIn,
   );
-  const [draftIn, setDraftIn] = useState(initialCheckIn);
-  const [draftOut, setDraftOut] = useState(initialCheckOut);
+  const [draftIn, setDraftIn] = useState(() => (hasValidInitial ? initialCheckIn : ''));
+  const [draftOut, setDraftOut] = useState(() => (hasValidInitial ? initialCheckOut : ''));
+  const [startMonth, setStartMonth] = useState(() => {
+    if (!hasValidInitial) return minMonth;
+    const target = monthStartOf(initialCheckIn);
+    if (target < minMonth) return minMonth;
+    if (target > maxArrivalMonth) return maxArrivalMonth;
+    return target;
+  });
   const [daysByDate, setDaysByDate] = useState<Map<string, CalendarDay>>(() => new Map());
   const [failed, setFailed] = useState(false);
   const [showWait, setShowWait] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
-  // Sync draft state and native <dialog> open state whenever the modal opens or closes.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (open) {
-      setDraftIn(initialCheckIn);
-      setDraftOut(initialCheckOut);
-      setStartMonth(initialCheckIn && initialCheckIn >= today ? monthStartOf(initialCheckIn) : minMonth);
-      // Clear cached calendar entries on each fresh open so saved hotel price changes show immediately.
-      setDaysByDate(new Map());
-      setFailed(false);
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [open, initialCheckIn, initialCheckOut, today, minMonth]);
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
 
   // Load 2 months of availability and lowest nightly prices from A18 (3.1.13 to 3.1.15).
-  const loadKey = open ? `${startMonth}:${slug ?? ''}:${retryCount}` : '';
+  const loadKey = `${startMonth}:${slug ?? ''}:${retryCount}`;
   useEffect(() => {
-    if (!loadKey) return;
     let cancelled = false;
     const controller = new AbortController();
     const timer = setTimeout(() => setShowWait(true), WAIT_SIGN_AFTER_MS);
@@ -197,7 +200,9 @@ export function DateSelector({
   );
 
   const canGoPrev = startMonth > minMonth;
-  const canGoNext = shiftMonth(startMonth, 1) <= maxMonth;
+  // Allow flipping up to day 540 + 90 while picking departure so phone and desktop stays near day 540 can finish.
+  const lastAllowedMonth = pickingDeparture ? maxDepartureMonth : maxArrivalMonth;
+  const canGoNext = shiftMonth(startMonth, 1) <= lastAllowedMonth;
   const nightsText = nights === 1 ? text.nightsOne : fill(text.nightsMany, { count: nights });
 
   return (
@@ -267,9 +272,7 @@ export function DateSelector({
           </div>
         )}
 
-        {currency !== 'IDR' && rate && (
-          <p className="text-small text-muted">{fill(text.estimateNotice, { currency: rate.code })}</p>
-        )}
+        {rate && <p className="text-small text-muted">{fill(text.estimateNotice, { currency: rate.code })}</p>}
 
         {/* 3.1.6 / T-04: show minimum stay for the selected arrival date before the guest selects departure. */}
         {pickingDeparture && arrivalInfo?.min_nights && arrivalInfo.min_nights > 1 && (
@@ -309,7 +312,9 @@ export function DateSelector({
                     selectable = canArrive;
                   }
 
-                  const price = !failed && info && !info.sold_out ? info.lowest_price_idr : null;
+                  // 3.1.13: show nightly price only on selectable dates (and already-selected stay nights).
+                  const showPrice = !failed && Boolean(info) && !info?.sold_out && (selectable || isStart || inStay);
+                  const price = showPrice ? (info?.lowest_price_idr ?? null) : null;
                   const fullPrice =
                     price !== null
                       ? rate
@@ -320,7 +325,7 @@ export function DateSelector({
                   const dayNumber = Number(date.slice(8));
                   const label = fullPrice
                     ? `${formatShortDate(date, language)}, ${fullPrice}`
-                    : soldOut && !selectable
+                    : !selectable && !isStart && !isEnd
                       ? `${formatShortDate(date, language)}, ${text.soldOut}`
                       : formatShortDate(date, language);
 
@@ -340,7 +345,7 @@ export function DateSelector({
                       disabled={!selectable}
                       aria-label={label}
                       aria-pressed={isStart || isEnd}
-                      title={fullPrice ?? (soldOut && !selectable ? text.soldOut : undefined)}
+                      title={fullPrice ?? (!selectable && !isStart && !isEnd ? text.soldOut : undefined)}
                       onClick={() => handleDayPress(date)}
                       className={`flex min-h-11 flex-col items-center justify-center overflow-hidden rounded-sm px-0.5 py-1 text-center ${stateClass}`}
                     >
@@ -384,6 +389,7 @@ export function DateSelector({
                 onClick={() => {
                   setDraftIn('');
                   setDraftOut('');
+                  if (startMonth > maxArrivalMonth) setStartMonth(maxArrivalMonth);
                 }}
               >
                 {text.clearDates}

@@ -13,6 +13,9 @@ import {
   weekdayRules,
 } from '@rezervate/db';
 import {
+  addDays,
+  BOOKING_MAX_DAYS_AHEAD,
+  BOOKING_MAX_NIGHTS,
   type CalendarDay,
   type CalendarOverride,
   type CalendarPlan,
@@ -45,6 +48,17 @@ function parseOffer(offerId?: string): { kind: 'type' | 'room'; id: number } | n
   return { kind, id };
 }
 
+function groupBy<T>(rows: readonly T[], keyOf: (row: T) => number): Map<number, T[]> {
+  const map = new Map<number, T[]>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const list = map.get(key);
+    if (list) list.push(row);
+    else map.set(key, [row]);
+  }
+  return map;
+}
+
 /** Computes calendar days for one hotel using the shared domain 3.8 rules. */
 export async function loadPublicCalendar(tx: Transaction, input: CalendarRequest): Promise<CalendarDay[]> {
   const [business] = await tx
@@ -71,7 +85,11 @@ export async function loadPublicCalendar(tx: Transaction, input: CalendarRequest
     taxOnService: business?.taxCompoundsOnService ?? true,
   };
 
-  if (!input.takesBookings || !dates.length) {
+  const first = dates[0] ?? '';
+  const last = dates.at(-1) ?? '';
+  const maxDate = addDays(today, BOOKING_MAX_DAYS_AHEAD + BOOKING_MAX_NIGHTS);
+  // Skip room and pricing queries when the requested dates fall completely outside the bookable window.
+  if (!input.takesBookings || !dates.length || last < today || first > maxDate) {
     return calendarDays({ today, dates, rounding, tax, rooms: [] });
   }
 
@@ -100,8 +118,6 @@ export async function loadPublicCalendar(tx: Transaction, input: CalendarRequest
   if (!roomRows.length) return calendarDays({ today, dates, rounding, tax, rooms: [] });
 
   const ids = roomRows.map((room) => room.id);
-  const first = dates[0] as string;
-  const last = dates.at(-1) as string;
 
   const planRows = await tx
     .select({
@@ -109,6 +125,7 @@ export async function loadPublicCalendar(tx: Transaction, input: CalendarRequest
       derivationType: ratePlans.derivationType,
       derivationValue: ratePlans.derivationValue,
       minNights: ratePlans.minNights,
+      maxNights: ratePlans.maxNights,
       advanceDays: ratePlans.advancePurchaseMinDays,
       bookingFrom: ratePlans.bookingFrom,
       bookingUntil: ratePlans.bookingUntil,
@@ -160,10 +177,15 @@ export async function loadPublicCalendar(tx: Transaction, input: CalendarRequest
     .from(unitNights)
     .where(and(inArray(unitNights.unitId, ids), between(unitNights.nightDate, first, last)));
 
+  const plansByRoom = groupBy(planRows, (row) => row.unitId);
+  const seasonsByRoom = groupBy(seasonRows, (row) => row.unitId);
+  const overridesByRoom = groupBy(overrideRows, (row) => row.unitId);
+  const weekdaysByRoom = groupBy(weekdayRows, (row) => row.unitId);
+  const nightsByRoom = groupBy(nightRows, (row) => row.unitId);
+
   const rooms: CalendarRoom[] = roomRows.map((room) => {
     const overrides = new Map<string, CalendarOverride>();
-    for (const row of overrideRows) {
-      if (row.unitId !== room.id) continue;
+    for (const row of overridesByRoom.get(room.id) ?? []) {
       overrides.set(row.nightDate, {
         nightlyRateIdr: row.nightlyRateIdr,
         minNights: row.minNights,
@@ -173,36 +195,31 @@ export async function loadPublicCalendar(tx: Transaction, input: CalendarRequest
       });
     }
     const weekdays = new Map<number, Change & { arrivalAllowed: boolean }>();
-    for (const row of weekdayRows) {
-      if (row.unitId !== room.id) continue;
+    for (const row of weekdaysByRoom.get(room.id) ?? []) {
       weekdays.set(row.weekday, {
         type: row.adjustmentType,
         value: row.adjustmentValue,
         arrivalAllowed: row.arrivalAllowed,
       });
     }
-    const takenDates = new Set<string>();
-    for (const row of nightRows) {
-      if (row.unitId === room.id) takenDates.add(row.date);
-    }
-    const plans: CalendarPlan[] = planRows
-      .filter((row) => row.unitId === room.id)
-      .map((row) => ({
-        rate: { type: row.derivationType as Change['type'], value: row.derivationValue },
-        minNights: row.minNights,
-        advanceDays: row.advanceDays,
-        bookingFrom: row.bookingFrom,
-        bookingUntil: row.bookingUntil,
-        stayFrom: row.stayFrom,
-        stayUntil: row.stayUntil,
-      }));
+    const takenDates = new Set((nightsByRoom.get(room.id) ?? []).map((row) => row.date));
+    const plans: CalendarPlan[] = (plansByRoom.get(room.id) ?? []).map((row) => ({
+      rate: { type: row.derivationType as Change['type'], value: row.derivationValue },
+      minNights: row.minNights,
+      maxNights: row.maxNights,
+      advanceDays: row.advanceDays,
+      bookingFrom: row.bookingFrom,
+      bookingUntil: row.bookingUntil,
+      stayFrom: row.stayFrom,
+      stayUntil: row.stayUntil,
+    }));
     return {
       base: room.base,
       cleaningFee: room.cleaningFee,
       defaultMinNights: room.defaultMinNights,
       floor: room.floor,
       ceiling: room.ceiling,
-      seasons: seasonRows.filter((row) => row.unitId === room.id),
+      seasons: seasonsByRoom.get(room.id) ?? [],
       overrides,
       weekdays,
       takenDates,

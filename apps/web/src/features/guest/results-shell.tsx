@@ -4,19 +4,11 @@
 import { nightCount } from '@rezervate/domain';
 import { fill, type Language, messages } from '@rezervate/i18n';
 import { buttonClass, Card, Note } from '@rezervate/ui';
-import { useEffect, useState } from 'react';
 import { formatShortDate } from './date-selector.tsx';
 import { CurrencyEstimateNotice, GuestHeaderControls } from './guest-controls.tsx';
 import type { GuestHotelData } from './load-hotel.ts';
 import { GuestPage } from './page-frame.tsx';
-import {
-  defaultSearchState,
-  fromSearchParams,
-  type GuestSearchState,
-  readSearchState,
-  saveGuestLanguageCookie,
-  storageKey,
-} from './search-state.ts';
+import { useGuestSearch } from './use-guest-search.ts';
 
 interface Props {
   data: GuestHotelData;
@@ -27,32 +19,14 @@ interface Props {
 
 export function GuestResultsShell({ data, initialLanguage, params, slug }: Props) {
   const { hotel, currencies, languages, limits } = data;
-  const [state, setState] = useState<GuestSearchState>(() =>
-    fromSearchParams(params, defaultSearchState(initialLanguage), limits.max_rooms),
-  );
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    const saved = readSearchState(
-      window.localStorage.getItem(storageKey(slug)),
-      defaultSearchState(initialLanguage),
-      currencies.map((item) => item.code),
-      limits.max_rooms,
-    );
-    const merged = fromSearchParams(params, saved, limits.max_rooms);
-    setState(merged);
-    setHydrated(true);
-    window.localStorage.setItem(storageKey(slug), JSON.stringify(merged));
-  }, [slug, initialLanguage, limits.max_rooms, currencies, params]);
-
-  const update = (patch: Partial<GuestSearchState>) => {
-    setState((current) => {
-      const next = { ...current, ...patch };
-      if (hydrated) window.localStorage.setItem(storageKey(slug), JSON.stringify(next));
-      if (patch.language) saveGuestLanguageCookie(patch.language);
-      return next;
-    });
-  };
+  const { state, update } = useGuestSearch({
+    initialLanguage,
+    currencies,
+    maxRooms: limits.max_rooms,
+    today: hotel.today,
+    slug,
+    urlParams: params,
+  });
 
   const text = messages(state.language).guest;
   const nights = state.checkIn && state.checkOut ? nightCount(state.checkIn, state.checkOut) : 0;
@@ -85,7 +59,7 @@ export function GuestResultsShell({ data, initialLanguage, params, slug }: Props
             </a>
           }
         >
-          {state.checkIn && state.checkOut && (
+          {state.checkIn && state.checkOut && nights > 0 && (
             <p className="font-semibold">
               {fill(text.staySummary, {
                 arrival: formatShortDate(state.checkIn, state.language),

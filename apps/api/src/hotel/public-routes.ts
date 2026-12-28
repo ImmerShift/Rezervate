@@ -25,10 +25,10 @@ import {
   takesBookings,
   todayIn,
 } from '@rezervate/domain';
-import { LANGUAGES, STANDARD_TEXT_VERSION, standardText } from '@rezervate/i18n';
+import { LANGUAGES, STANDARD_TEXT_VERSION, standardText, toLanguage } from '@rezervate/i18n';
 import type { FileStore } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import * as z from 'zod';
 import { loadPublicCalendar } from './public-calendar.ts';
@@ -36,7 +36,14 @@ import { day, fieldsOf, sendInvalid } from './shared.ts';
 import { latestTexts } from './text-routes.ts';
 
 const query = z.object({ hotel: z.string().max(120).optional() });
-const localeQuery = query.extend({ locale: z.enum(LANGUAGES).default('en') });
+// 34.4.18: an unknown language falls back to English instead of failing with 400.
+const localeQuery = query.extend({
+  locale: z
+    .string()
+    .max(16)
+    .optional()
+    .transform((value) => toLanguage(value)),
+});
 const photoParams = z.object({
   id: z.coerce.number().int().positive(),
   size: z.enum(['400', '800', '1600']),
@@ -121,11 +128,23 @@ async function hotelOf(tx: Transaction, slug: string | undefined) {
 const addressOf = (hotel: typeof properties.$inferSelect) =>
   [hotel.street, hotel.kabupaten, hotel.province, hotel.postalCode].filter(Boolean).join(', ');
 
-/** First public photo belonging to an active room type or online-bookable room of the hotel (3.1.12). */
-const publicPhotoFilter = () =>
+/** Photo belongs to an active hotel and an online-bookable room or room type with an online room (3.1.12). */
+const publicPhotoFilter = (tx: Transaction) =>
   and(
+    eq(properties.isActive, true),
     eq(unitTypes.isActive, true),
-    or(isNull(unitPhotos.unitId), and(eq(units.isActive, true), eq(units.bookableOnline, true))),
+    or(
+      and(
+        isNull(unitPhotos.unitId),
+        exists(
+          tx
+            .select({ id: units.id })
+            .from(units)
+            .where(and(eq(units.unitTypeId, unitTypes.id), eq(units.isActive, true), eq(units.bookableOnline, true))),
+        ),
+      ),
+      and(eq(units.isActive, true), eq(units.bookableOnline, true)),
+    ),
   );
 
 function resolveText(
@@ -192,9 +211,10 @@ export function publicRoutes(server: FastifyInstance, { pool, baseDomain, files,
       tx
         .select({ key400: unitPhotos.key400, key800: unitPhotos.key800, key1600: unitPhotos.key1600 })
         .from(unitPhotos)
+        .innerJoin(properties, eq(properties.id, unitPhotos.propertyId))
         .leftJoin(units, eq(units.id, unitPhotos.unitId))
         .leftJoin(unitTypes, eq(unitTypes.id, sql`coalesce(${unitPhotos.unitTypeId}, ${units.unitTypeId})`))
-        .where(and(eq(unitPhotos.id, parsed.data.id), publicPhotoFilter()))
+        .where(and(eq(unitPhotos.id, parsed.data.id), publicPhotoFilter(tx)))
         .limit(1),
     );
     const key = photo && { '400': photo.key400, '800': photo.key800, '1600': photo.key1600 }[parsed.data.size];
@@ -244,9 +264,10 @@ export function publicRoutes(server: FastifyInstance, { pool, baseDomain, files,
             const [hero] = await tx
               .select({ id: unitPhotos.id, altText: unitPhotos.altText })
               .from(unitPhotos)
+              .innerJoin(properties, eq(properties.id, unitPhotos.propertyId))
               .leftJoin(units, eq(units.id, unitPhotos.unitId))
               .leftJoin(unitTypes, eq(unitTypes.id, sql`coalesce(${unitPhotos.unitTypeId}, ${units.unitTypeId})`))
-              .where(and(eq(unitPhotos.propertyId, hotel.id), publicPhotoFilter()))
+              .where(and(eq(unitPhotos.propertyId, hotel.id), publicPhotoFilter(tx)))
               .orderBy(asc(unitPhotos.position), asc(unitPhotos.id))
               .limit(1);
             const rates = await tx.select().from(exchangeRates);

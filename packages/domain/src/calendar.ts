@@ -9,9 +9,19 @@ export const BOOKING_MAX_ROOMS = 9;
 /** Decision 0011: a rate plan discount must not drop a night below Rp 10,000. */
 export const MIN_NIGHT_PRICE_IDR = 10_000;
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** True only for a real calendar YYYY-MM-DD date (rejects values like 2027-02-31 or 2027-99-99). */
+export function isIsoDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 export interface CalendarPlan {
   rate: Change;
   minNights: number;
+  maxNights: number | null;
   advanceDays: number | null;
   bookingFrom: string | null;
   bookingUntil: string | null;
@@ -57,6 +67,7 @@ const NO_CHANGE: Change = { type: 'none', value: 0 };
 
 /** Dates from `from` through the same day `months` calendar months later (clamped to month end). */
 export function calendarRange(from: string, months: number): string[] {
+  if (!isIsoDate(from) || !Number.isInteger(months) || months < 1) return [];
   const [year = 0, month = 1, day = 1] = from.split('-').map(Number);
   const total = year * 12 + (month - 1) + months;
   const endYear = Math.floor(total / 12);
@@ -72,10 +83,11 @@ export function searchDateFault(
   checkIn: string,
   checkOut: string,
 ): 'DATE_OUT_OF_RANGE' | 'STAY_TOO_LONG' | 'VALIDATION_FAILED' | null {
+  if (!isIsoDate(today) || !isIsoDate(checkIn) || !isIsoDate(checkOut)) return 'VALIDATION_FAILED';
   const ahead = nightCount(today, checkIn);
-  if (ahead < 0 || ahead > BOOKING_MAX_DAYS_AHEAD) return 'DATE_OUT_OF_RANGE';
+  if (!Number.isFinite(ahead) || ahead < 0 || ahead > BOOKING_MAX_DAYS_AHEAD) return 'DATE_OUT_OF_RANGE';
   const nights = nightCount(checkIn, checkOut);
-  if (nights < 1) return 'VALIDATION_FAILED';
+  if (!Number.isFinite(nights) || nights < 1) return 'VALIDATION_FAILED';
   if (nights > BOOKING_MAX_NIGHTS) return 'STAY_TOO_LONG';
   return null;
 }
@@ -117,6 +129,7 @@ export function calendarDays({
       const weekdayChange: Change = weekday ? { type: weekday.type, value: weekday.value } : NO_CHANGE;
 
       for (const plan of room.plans) {
+        if (plan.maxNights !== null && plan.maxNights < plan.minNights) continue;
         if ((plan.bookingFrom ?? today) > today || today > (plan.bookingUntil ?? today)) continue;
         if ((plan.stayFrom ?? date) > date || date > (plan.stayUntil ?? date)) continue;
         // Any stay covering `date` arrives on or before `date`, so advanceDays cannot pass if ahead < advanceDays.
@@ -136,9 +149,9 @@ export function calendarDays({
         const total = withTax(night + room.cleaningFee, tax).total;
         free = true;
         lowest = lowest === null ? total : Math.min(lowest, total);
-        if (roomCanArrive) {
+        const need = Math.max(plan.minNights, dateMin);
+        if (roomCanArrive && (plan.maxNights === null || need <= plan.maxNights)) {
           canArrive = true;
-          const need = Math.max(plan.minNights, dateMin);
           minNights = minNights === null ? need : Math.min(minNights, need);
         }
       }
@@ -162,16 +175,19 @@ export function canSelectDeparture(
   candidate: string,
   degraded: boolean,
 ): boolean {
+  if (!isIsoDate(arrival) || !isIsoDate(candidate)) return false;
   const nights = nightCount(arrival, candidate);
-  if (nights < 1 || nights > BOOKING_MAX_NIGHTS) return false;
+  if (!Number.isFinite(nights) || nights < 1 || nights > BOOKING_MAX_NIGHTS) return false;
   if (degraded) return true;
   const arrivalDay = daysByDate.get(arrival);
-  if (arrivalDay && nights < (arrivalDay.min_nights ?? 1)) return false;
   const departureDay = daysByDate.get(candidate);
-  if (departureDay && !departureDay.can_depart) return false;
+  if (!arrivalDay || !departureDay) return false;
+  if (nights < (arrivalDay.min_nights ?? 1)) return false;
+  if (!departureDay.can_depart) return false;
   for (const night of nightsBetween(arrival, candidate)) {
     const info = daysByDate.get(night);
-    if (info?.sold_out) return false;
+    // Unloaded intermediate nights must not be treated as open.
+    if (!info || info.sold_out) return false;
   }
   return true;
 }

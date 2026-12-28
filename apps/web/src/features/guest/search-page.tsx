@@ -4,22 +4,13 @@
 import { fill, type Language, messages } from '@rezervate/i18n';
 import { Button, Card, Icon, SelectField, TextField } from '@rezervate/ui';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { DateSelector, formatShortDate } from './date-selector.tsx';
 import { CurrencyEstimateNotice, GuestHeaderControls } from './guest-controls.tsx';
 import type { GuestHotelData } from './load-hotel.ts';
 import { GuestPage } from './page-frame.tsx';
-import {
-  defaultSearchState,
-  type GuestSearchState,
-  readSearchState,
-  resizeChildAges,
-  type SearchError,
-  saveGuestLanguageCookie,
-  storageKey,
-  toSearchQuery,
-  validateSearch,
-} from './search-state.ts';
+import { resizeChildAges, type SearchError, saveStoredSearch, toSearchQuery, validateSearch } from './search-state.ts';
+import { useGuestSearch } from './use-guest-search.ts';
 
 interface Props {
   data: GuestHotelData;
@@ -35,36 +26,19 @@ const AGES = Array.from({ length: 18 }, (_, index) => index);
 export function GuestSearchPage({ data, initialLanguage, slug }: Props) {
   const router = useRouter();
   const { hotel, currencies, languages, limits } = data;
-
-  const [state, setState] = useState<GuestSearchState>(() => defaultSearchState(initialLanguage));
-  const [hydrated, setHydrated] = useState(false);
+  const { state, update: updateSearch } = useGuestSearch({
+    initialLanguage,
+    currencies,
+    maxRooms: limits.max_rooms,
+    today: hotel.today,
+    slug,
+  });
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [error, setError] = useState<SearchError | null>(null);
 
-  // Restore saved dates, guests, voucher, currency and language after reload (3.1.9, 3.1.10).
-  useEffect(() => {
-    const restored = readSearchState(
-      window.localStorage.getItem(storageKey(slug)),
-      defaultSearchState(initialLanguage),
-      currencies.map((item) => item.code),
-      limits.max_rooms,
-    );
-    setState(restored);
-    setHydrated(true);
-    // Keep cookie aligned so server-rendered text pages (/terms, /privacy, /refund) match.
-    saveGuestLanguageCookie(restored.language);
-  }, [slug, initialLanguage, limits.max_rooms, currencies]);
-
-  const update = (patch: Partial<GuestSearchState>) => {
+  const update = (patch: Parameters<typeof updateSearch>[0]) => {
     setError(null);
-    setState((current) => {
-      const next = { ...current, ...patch };
-      if (hydrated) {
-        window.localStorage.setItem(storageKey(slug), JSON.stringify(next));
-      }
-      if (patch.language) saveGuestLanguageCookie(patch.language);
-      return next;
-    });
+    updateSearch(patch);
   };
 
   const text = messages(state.language).guest;
@@ -90,7 +64,7 @@ export function GuestSearchPage({ data, initialLanguage, slug }: Props) {
       setError(problem);
       return;
     }
-    window.localStorage.setItem(storageKey(slug), JSON.stringify(state));
+    saveStoredSearch(slug, state);
     router.push(`/search?${toSearchQuery(state, slug)}`);
   };
 
@@ -266,21 +240,21 @@ export function GuestSearchPage({ data, initialLanguage, slug }: Props) {
         )}
       </div>
 
-      <DateSelector
-        open={calendarOpen}
-        onClose={() => setCalendarOpen(false)}
-        onApply={(checkIn, checkOut) => {
-          update({ checkIn, checkOut });
-          setCalendarOpen(false);
-        }}
-        today={hotel.today}
-        initialCheckIn={state.checkIn}
-        initialCheckOut={state.checkOut}
-        language={state.language}
-        currency={state.currency}
-        rate={activeRate}
-        slug={slug}
-      />
+      {calendarOpen && (
+        <DateSelector
+          onClose={() => setCalendarOpen(false)}
+          onApply={(checkIn, checkOut) => {
+            update({ checkIn, checkOut });
+            setCalendarOpen(false);
+          }}
+          today={hotel.today}
+          initialCheckIn={state.checkIn}
+          initialCheckOut={state.checkOut}
+          language={state.language}
+          rate={activeRate}
+          slug={slug}
+        />
+      )}
     </GuestPage>
   );
 }

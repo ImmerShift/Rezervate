@@ -223,9 +223,12 @@ function SeasonForm({
       end_date: form.get('end_date'),
       priority: numberOf(form.get('priority')) ?? 10,
       rates: rooms.flatMap((room) => {
-        const price = numberOf(form.get(`price-${room.id}`));
+        const raw = String(form.get(`price-${room.id}`) ?? '').trim();
         // Blank skips this room so any underlying season still applies. Explicit 0 uses room price (6.4.21).
-        return price === null ? [] : [{ room_id: room.id, price_idr: price, min_nights: minNights }];
+        if (!raw) return [];
+        const price = numberOf(raw);
+        // Non-blank invalid input sends -1 so server validation rejects it instead of silently dropping the room.
+        return [{ room_id: room.id, price_idr: price ?? -1, min_nights: minNights }];
       }),
     };
     if (await save.send('/admin/seasons', body)) onSaved();

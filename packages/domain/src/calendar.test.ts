@@ -7,6 +7,7 @@ import {
   calendarDays,
   calendarRange,
   canSelectDeparture,
+  isIsoDate,
   searchDateFault,
 } from './calendar.ts';
 import { addDays } from './dates.ts';
@@ -31,6 +32,7 @@ const baseRoom = (overrides: Partial<CalendarRoom> = {}): CalendarRoom => ({
     {
       rate: { type: 'none', value: 0 },
       minNights: 1,
+      maxNights: null,
       advanceDays: null,
       bookingFrom: null,
       bookingUntil: null,
@@ -65,6 +67,11 @@ test('3.1.8 T-05 accepts arrivals up to 540 days ahead and stays of 1 to 90 nigh
   assert.equal(searchDateFault(TODAY, '2027-03-10', '2027-03-10'), 'VALIDATION_FAILED');
   assert.equal(searchDateFault(TODAY, '2027-03-10', '2027-03-09'), 'VALIDATION_FAILED');
   assert.equal(searchDateFault(TODAY, TODAY, addDays(TODAY, 91)), 'STAY_TOO_LONG');
+  // Impossible calendar dates must be rejected instead of producing NaN or rolling over.
+  assert.equal(isIsoDate('2027-02-31'), false);
+  assert.equal(isIsoDate('2027-99-99'), false);
+  assert.equal(searchDateFault(TODAY, '2027-99-99', '2027-03-02'), 'VALIDATION_FAILED');
+  assert.equal(searchDateFault(TODAY, '2027-02-31', '2027-03-02'), 'VALIDATION_FAILED');
 });
 
 test('3.1.5 3.1.6 3.1.13 3.1.14 T-03 T-04 T-67 computes closed dates, min stay and lowest price from 3.8 rules', () => {
@@ -131,6 +138,7 @@ test('decision 0011 refuses a rate plan whose discount drops a night below Rp 10
       {
         rate: { type: 'fixed_idr', value: -995_000 },
         minNights: 1,
+        maxNights: null,
         advanceDays: null,
         bookingFrom: null,
         bookingUntil: null,
@@ -140,6 +148,7 @@ test('decision 0011 refuses a rate plan whose discount drops a night below Rp 10
       {
         rate: { type: 'percent', value: -10 },
         minNights: 1,
+        maxNights: null,
         advanceDays: null,
         bookingFrom: null,
         bookingUntil: null,
@@ -172,6 +181,7 @@ test('respects past dates, 540-day limit, advance purchase, CTA, CTD and multi-r
       {
         rate: { type: 'none', value: 0 },
         minNights: 3,
+        maxNights: null,
         advanceDays: 5,
         bookingFrom: null,
         bookingUntil: null,
@@ -186,6 +196,7 @@ test('respects past dates, 540-day limit, advance purchase, CTA, CTD and multi-r
       {
         rate: { type: 'none', value: 0 },
         minNights: 2,
+        maxNights: null,
         advanceDays: 0,
         bookingFrom: null,
         bookingUntil: null,
@@ -260,6 +271,42 @@ test('3.1.5 3.1.6 3.1.7 3.1.15 T-68 controls which departure dates are selectabl
   assert.equal(canSelectDeparture(map, '2027-03-10', '2027-03-13', false), false);
   // Over 90 nights -> refused even in degraded mode
   assert.equal(canSelectDeparture(map, '2027-03-10', addDays('2027-03-10', 91), true), false);
+  // Unloaded intermediate night cannot be crossed when not degraded
+  const withGap = new Map(map);
+  withGap.delete('2027-03-11');
+  assert.equal(canSelectDeparture(withGap, '2027-03-10', '2027-03-12', false), false);
   // Degraded mode (price request failed, 3.1.15 / T-68) lets the guest pick any 1..90 night stay
   assert.equal(canSelectDeparture(new Map(), '2027-03-10', '2027-03-11', true), true);
+});
+
+test('does not allow arrival when date minimum stay exceeds the rate plan maximum stay', () => {
+  const room = baseRoom({
+    overrides: new Map([
+      [
+        '2027-03-12',
+        { nightlyRateIdr: null, minNights: 3, closedToArrival: false, closedToDeparture: false, stopSell: false },
+      ],
+    ]),
+    plans: [
+      {
+        rate: { type: 'none', value: 0 },
+        minNights: 1,
+        maxNights: 2,
+        advanceDays: null,
+        bookingFrom: null,
+        bookingUntil: null,
+        stayFrom: null,
+        stayUntil: null,
+      },
+    ],
+  });
+  const [day] = calendarDays({
+    today: TODAY,
+    dates: ['2027-03-12'],
+    rounding: ROUNDING,
+    tax: { serviceCharge: 0, tax: 0, mode: 'added', taxOnService: false },
+    rooms: [room],
+  });
+  assert.equal(day?.can_arrive, false);
+  assert.equal(day?.min_nights, null);
 });
