@@ -16,5 +16,8 @@
   },
   "peerDependencies": {
     "react": "19.3.1"
+  },
+  "dependencies": {
+    "uqr": "^0.1.3"
   }
 }

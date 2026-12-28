@@ -9,6 +9,8 @@ export { PasswordField, SelectField, TextAreaField, TextField } from './field.ts
 export { GuestFrame } from './guest-frame.tsx';
 export { Icon } from './icon.tsx';
 export { type MenuGroupKey, type MenuKey, STAFF_MENU } from './menu.ts';
+export { QrCode } from './qr-code.tsx';
+export { qrSvgData } from './qr-data.ts';
 export { StaffFrame, type StaffFrameWords } from './staff-frame.tsx';
 export { Empty, Failed, Loading, type StateWords } from './states.tsx';
 export { StatusLabel, type StatusTone } from './status.tsx';

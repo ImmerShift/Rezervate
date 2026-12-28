@@ -18,6 +18,7 @@ import {
   promoCodes,
   properties,
   ratePlans,
+  searchLogs,
   seasonRates,
   seasons,
   termsAcceptances,
@@ -184,6 +185,12 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     change: "action = 'changed'",
     add: (business) => `INSERT INTO activity_logs (account_id, action, subject_type) VALUES (${business}, 'x', 'x')`,
   },
+  search_logs: {
+    change: "result = 'none_available'",
+    add: (business) =>
+      `INSERT INTO search_logs (account_id, check_in, check_out, nights, adults, children, result)
+       VALUES (${business}, '2030-01-01', '2030-01-03', 2, 2, 0, 'available')`,
+  },
 };
 
 // Other rows point to these rows, so a test delete removes those in the same statement. The row rules show
@@ -198,6 +205,7 @@ const ROOMS = [
   'date_overrides',
   'weekday_rules',
   'unit_photos',
+  'search_logs',
 ];
 const POINTED_AT: Record<string, string[]> = {
   properties: [
@@ -478,6 +486,7 @@ describe('separation of hotels', () => {
       houseRules,
       addons,
       promoCodes,
+      searchLogs,
     ]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(

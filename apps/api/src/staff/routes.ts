@@ -49,6 +49,8 @@ export interface StaffOptions {
   points?: typeof pointsTo;
   /** Where the photos of hotels are kept. */
   files?: FileStore;
+  // shortcut: lets local development skip the second code, remove when OTP UX is finalized in the final phase.
+  skipSecondCode?: boolean;
 }
 
 const loginBody = z.object({
@@ -78,6 +80,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
     points = pointsTo,
     // A test that keeps no file needs no folder of its own. The program always gives one.
     files = createLocalFileStore(path.join(tmpdir(), 'rezervate-test-files')),
+    skipSecondCode = false,
   },
 ) => {
   // A wrong email checks this value, so it takes the same time as a wrong password (26.3.2).
@@ -140,11 +143,13 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
 
     // The ways to get a code that this person turned on.
     const methods = [user.totpEnabledAt && 'app', user.email2faEnabledAt && 'email'].filter(Boolean);
-    const next = methods.length
-      ? 'second_factor'
-      : needsSecondCode(user.role as Role)
-        ? 'set_up_second_factor'
-        : 'done';
+    const next = skipSecondCode
+      ? 'done'
+      : methods.length
+        ? 'second_factor'
+        : needsSecondCode(user.role as Role)
+          ? 'set_up_second_factor'
+          : 'done';
     const opened = await withAccount(pool, accountId, async (tx) => {
       if (!(await lockUnchanged(tx, user))) return false;
       await openSession(tx, request, reply, user, { complete: next === 'done', now: now() });

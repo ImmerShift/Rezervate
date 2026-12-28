@@ -33,7 +33,7 @@ describe('second code', () => {
          SELECT $1::bigint, $2, $3, $4, $5 FROM set`,
         [String(a.accountId), name, email(name), role, stored],
       );
-    for (const name of ['app', 'mail', 'late', 'guess', 'half', 'twice']) await add(name, 'owner');
+    for (const name of ['app', 'mail', 'late', 'guess', 'half', 'twice', 'race', 'abandon']) await add(name, 'owner');
 
     server = buildServer({
       version: 'test',
@@ -116,6 +116,7 @@ describe('second code', () => {
     assert.equal(setup.statusCode, 200);
     const { secret, otpauth_url } = setup.json();
     assert.ok(otpauth_url.startsWith('otpauth://totp/Rezervate%3A'));
+    assert.ok(decodeURIComponent(otpauth_url).includes(`hotel-a (${email('app')})`));
     assert.ok(otpauth_url.includes(`secret=${secret}&issuer=Rezervate`));
     const [stored] = await sql('SELECT totp_secret_enc FROM users WHERE email = $1', [email('app')]);
     assert.ok(stored.totp_secret_enc && !stored.totp_secret_enc.includes(secret));
@@ -157,6 +158,8 @@ describe('second code', () => {
 
   test('26.3.6 26.3.9 signs in with a code from an email, which works 1 time', async () => {
     const first = await passwordStep('mail');
+    // Opening app setup and then choosing email clears the unused app secret.
+    assert.equal((await post('/admin/auth/second-factor/setup', first.cookie)).statusCode, 200);
     const asked = await second(first.cookie, { method: 'email' });
     assert.deepEqual(asked.json(), { next: 'code_sent' });
     // A second request inside 60 seconds sends nothing.
@@ -172,6 +175,8 @@ describe('second code', () => {
     const done = await second(first.cookie, { method: 'email', code });
     assert.deepEqual(done.json(), { next: 'done' });
     assert.equal((await me(cookieOf(done))).statusCode, 200);
+    const [savedMail] = await sql('SELECT totp_secret_enc FROM users WHERE email = $1', [email('mail')]);
+    assert.equal(savedMail.totp_secret_enc, null);
 
     const next = await passwordStep('mail');
     assert.deepEqual(next.answer, { next: 'second_factor', methods: ['email'], has_email: true });
@@ -198,5 +203,69 @@ describe('second code', () => {
     // A new password step does not give new tries.
     const again = await passwordStep('guess');
     answers(await second(again.cookie, { method: 'email', code }), 429, 'TOO_MANY_ATTEMPTS');
+  });
+
+  test('logout ends a step-one cookie so an abandoned setup cannot be finished', async () => {
+    const first = await passwordStep('abandon');
+    const out = await post('/admin/auth/logout', first.cookie);
+    assert.equal(out.statusCode, 200);
+    answers(await post('/admin/auth/second-factor/setup', first.cookie), 401, 'UNAUTHENTICATED');
+  });
+
+  test('a parallel /setup cannot overwrite the active secret once /enable wins', async () => {
+    const first = await passwordStep('race');
+    const secondTab = await passwordStep('race');
+    const { secret } = (await post('/admin/auth/second-factor/setup', first.cookie)).json();
+    const [enabled, raced] = await Promise.all([
+      post('/admin/auth/second-factor/enable', first.cookie, { code: appCode(secret) }),
+      post('/admin/auth/second-factor/setup', secondTab.cookie),
+    ]);
+    // Either enable won (so setup got 409 and secret stayed active) or setup ran first (so enable got 409).
+    if (enabled.statusCode === 200) {
+      answers(raced, 409, 'STATE_NOT_ALLOWED');
+      clock = new Date(clock.getTime() + 30 * 1000);
+      const next = await passwordStep('race');
+      const ok = await second(next.cookie, { method: 'app', code: appCode(secret) });
+      assert.equal(ok.statusCode, 200);
+    } else {
+      answers(enabled, 409, 'STATE_NOT_ALLOWED');
+      assert.equal(raced.statusCode, 200);
+    }
+  });
+
+  test('skipSecondCode lets local dev sign in directly without removing normal 2FA checks', async () => {
+    const devServer = buildServer({
+      version: 'test',
+      checks: [],
+      staff: {
+        pool: database.pool,
+        redis,
+        baseDomain: 'rezervate.test',
+        keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
+        send: async () => {},
+        webUrl: 'https://rezervate.test',
+        now: () => clock,
+        skipSecondCode: true,
+      },
+    });
+    await devServer.ready();
+    try {
+      const res = await devServer.inject({
+        method: 'POST',
+        url: '/admin/auth/login',
+        headers: { host: 'hotel-a.rezervate.test' },
+        payload: { login: email('abandon'), password: PASSWORD },
+      });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.json().next, 'done');
+      const cookie = String(res.headers['set-cookie']).split(';')[0] as string;
+      const check = await devServer.inject({
+        url: '/admin/me',
+        headers: { host: 'hotel-a.rezervate.test', cookie },
+      });
+      assert.equal(check.statusCode, 200);
+    } finally {
+      await devServer.close();
+    }
   });
 });

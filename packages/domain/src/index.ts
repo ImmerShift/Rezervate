@@ -54,6 +54,21 @@ export {
 } from './price.ts';
 export { type SaleInput, saleFault } from './sale.ts';
 export {
+  type DateAlternative,
+  type EvaluatedOffer,
+  type EvaluatedPlan,
+  evaluateSearch,
+  freeCancelUntil,
+  payNowIdr,
+  perNightIdr,
+  type SearchInput,
+  type SearchOfferInput,
+  type SearchPlanInput,
+  type SearchResult,
+  type SearchUnitInput,
+  type SearchVoucherInput,
+} from './search.ts';
+export {
   GUEST_AGES,
   type GuestAges,
   guestAges,

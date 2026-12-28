@@ -23,6 +23,8 @@ function settings() {
       // The folder of the hotel photos.
       // shortcut: a folder on this computer, use cloud storage when there is more than 1 server.
       FILE_DIR: z.string().default('.data/files'),
+      // shortcut: local-only flag to skip OTP while building other screens, remove in the final phase.
+      DEV_SKIP_SECOND_CODE: z.enum(['true', 'false']).optional(),
     });
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
@@ -32,6 +34,12 @@ function settings() {
 }
 
 const config = settings();
+const skipSecondCode = config.DEV_SKIP_SECOND_CODE === 'true';
+const localDb = ['localhost', '127.0.0.1'].includes(new URL(config.DATABASE_URL).hostname);
+if (skipSecondCode && (config.BASE_DOMAIN !== 'localhost' || !localDb)) {
+  console.error('The server cannot start. DEV_SKIP_SECOND_CODE works only on localhost with a local database.');
+  process.exit(1);
+}
 const keys = readKeys(config.ENCRYPTION_KEYS);
 // shortcut: without the folder, no email goes out and an email code fails. Build file 10 adds the provider.
 const noEmail: SendEmail = async () => {
@@ -60,6 +68,7 @@ const server = buildServer({
     send,
     webUrl: config.WEB_URL,
     files: createLocalFileStore(config.FILE_DIR),
+    skipSecondCode,
   },
 });
 

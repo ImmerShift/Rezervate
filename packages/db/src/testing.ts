@@ -162,6 +162,11 @@ export async function createTestDatabase() {
         `INSERT INTO message_logs (account_id, channel, recipient, status) VALUES ($1, 'email', $2, 'sent')`,
         [accountId, `owner@${slug}.example.test`],
       );
+      await client.query(
+        `INSERT INTO search_logs (account_id, check_in, check_out, nights, adults, children, result, locale, display_currency)
+         VALUES ($1, '2030-01-01', '2030-01-03', 2, 2, 0, 'available', 'en', 'IDR')`,
+        [accountId],
+      );
       await client.query('COMMIT');
       return { accountId, propertyId: Number(hotel.rows[0]?.id) };
     } finally {

@@ -32,6 +32,7 @@ import { and, asc, eq, exists, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import * as z from 'zod';
 import { loadPublicCalendar } from './public-calendar.ts';
+import { loadPublicOffer, runPublicSearch } from './public-search.ts';
 import { day, fieldsOf, sendInvalid } from './shared.ts';
 import { latestTexts } from './text-routes.ts';
 
@@ -55,6 +56,60 @@ const calendarQuery = query.extend({
     .string()
     .regex(/^(type|room):[1-9]\d*$/)
     .optional(),
+});
+
+/** Parses child_ages as either comma-separated ("8,3") or repeated query params (["8", "3"]). */
+const childAgesParam = z
+  .union([z.string(), z.array(z.string())])
+  .optional()
+  .transform((value, ctx) => {
+    if (value === undefined) return [];
+    const tokens = (Array.isArray(value) ? value : value.split(',')).map((item) => item.trim()).filter(Boolean);
+    if (tokens.length > 30) {
+      ctx.addIssue({ code: 'custom', message: 'too many children' });
+      return z.NEVER;
+    }
+    const ages: number[] = [];
+    for (const token of tokens) {
+      if (!/^\d{1,2}$/.test(token)) {
+        ctx.addIssue({ code: 'custom', message: 'invalid age' });
+        return z.NEVER;
+      }
+      const age = Number(token);
+      if (age < 0 || age > 17) {
+        ctx.addIssue({ code: 'custom', message: 'age out of range' });
+        return z.NEVER;
+      }
+      ages.push(age);
+    }
+    return ages;
+  });
+
+const searchQuery = localeQuery.extend({
+  check_in: day,
+  check_out: day,
+  adults: z.coerce.number().int().min(1).max(30),
+  child_ages: childAgesParam,
+  rooms: z.coerce.number().int().min(1).max(BOOKING_MAX_ROOMS).default(1),
+  voucher_code: z.string().trim().max(40).optional(),
+  currency: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{3}$/)
+    .optional(),
+});
+
+const offerQuery = localeQuery.extend({
+  check_in: day.optional(),
+  check_out: day.optional(),
+  adults: z.coerce.number().int().min(1).max(30).default(2),
+  child_ages: childAgesParam,
+  rooms: z.coerce.number().int().min(1).max(BOOKING_MAX_ROOMS).default(1),
+  voucher_code: z.string().trim().max(40).optional(),
+});
+
+const offerParams = z.object({
+  offer_id: z.string().regex(/^(type|room):[1-9]\d*$/),
 });
 
 const answer = z.object({
@@ -348,5 +403,67 @@ export function publicRoutes(server: FastifyInstance, { pool, baseDomain, files,
     });
     if (!days) return reply.code(404).send({ code: ERROR_CODES.notFound });
     return reply.header('cache-control', 'no-store').send(calendarAnswer.parse({ days }));
+  });
+
+  // Request A02: available rooms, total prices, voucher check, alternatives and anonymous search log (3.2.1 to 3.2.12).
+  server.get('/public/search', async (request, reply) => {
+    const parsed = searchQuery.safeParse(request.query);
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
+    const accountId = await findAccountByHost(pool, request.hostname, baseDomain);
+    if (accountId === null) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    const outcome = await withAccount(pool, accountId, async (tx) => {
+      const hotel = await hotelOf(tx, parsed.data.hotel);
+      if (!hotel) return null;
+      return runPublicSearch(tx, {
+        accountId,
+        propertyId: hotel.id,
+        takesBookings: takesBookings({ openedAt: hotel.onboardingCompletedAt, settings: hotel.settings }),
+        checkIn: parsed.data.check_in,
+        checkOut: parsed.data.check_out,
+        adults: parsed.data.adults,
+        childAges: parsed.data.child_ages,
+        rooms: parsed.data.rooms,
+        voucherCode: parsed.data.voucher_code,
+        locale: parsed.data.locale,
+        currency: parsed.data.currency,
+        now: now(),
+      });
+    });
+    if (!outcome) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    if ('fault' in outcome) return reply.code(400).send({ code: outcome.fault });
+    return reply.header('cache-control', 'no-store').send(outcome.answer);
+  });
+
+  // Request A03: full room or room type details, photos, before-you-book text and rates (3.2.13, 3.2.14).
+  server.get('/public/offers/:offer_id', async (request, reply) => {
+    const params = offerParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    const parsed = offerQuery.safeParse(request.query);
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
+    if (Boolean(parsed.data.check_in) !== Boolean(parsed.data.check_out)) {
+      return sendInvalid(reply, ['check_in', 'check_out']);
+    }
+    const accountId = await findAccountByHost(pool, request.hostname, baseDomain);
+    if (accountId === null) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    const outcome = await withAccount(pool, accountId, async (tx) => {
+      const hotel = await hotelOf(tx, parsed.data.hotel);
+      if (!hotel) return null;
+      return loadPublicOffer(tx, {
+        propertyId: hotel.id,
+        takesBookings: takesBookings({ openedAt: hotel.onboardingCompletedAt, settings: hotel.settings }),
+        offerId: params.data.offer_id,
+        checkIn: parsed.data.check_in,
+        checkOut: parsed.data.check_out,
+        adults: parsed.data.adults,
+        childAges: parsed.data.child_ages,
+        rooms: parsed.data.rooms,
+        voucherCode: parsed.data.voucher_code,
+        locale: parsed.data.locale,
+        now: now(),
+      });
+    });
+    if (!outcome) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    if ('fault' in outcome) return reply.code(400).send({ code: outcome.fault });
+    return reply.header('cache-control', 'no-store').send(outcome.detail);
   });
 }

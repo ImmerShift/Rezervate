@@ -134,6 +134,68 @@
     cursor: pointer;
   }
 
+  /* Edge adds its own eye icon in password fields, which would sit on top of ours. */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
+
+  /* Thin pill scrollbars hidden at rest, shown while scrolling or hovering the thumb. */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border-radius: 9999px;
+  }
+
+  [data-scrolling]::-webkit-scrollbar-thumb {
+    background-color: rgb(12 36 117 / 28%);
+  }
+
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: rgb(12 36 117 / 48%);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  .on-navy [data-scrolling]::-webkit-scrollbar-thumb,
+  .on-navy[data-scrolling]::-webkit-scrollbar-thumb {
+    background-color: rgb(255 255 255 / 32%);
+  }
+
+  .on-navy ::-webkit-scrollbar-thumb:hover,
+  .on-navy::-webkit-scrollbar-thumb:hover,
+  .on-navy ::-webkit-scrollbar-thumb:active,
+  .on-navy::-webkit-scrollbar-thumb:active {
+    background-color: rgb(255 255 255 / 52%);
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+
+    [data-scrolling] {
+      scrollbar-color: rgb(12 36 117 / 28%) transparent;
+    }
+
+    .on-navy [data-scrolling],
+    .on-navy[data-scrolling] {
+      scrollbar-color: rgb(255 255 255 / 32%) transparent;
+    }
+  }
+
   /* Every control shows where the keyboard is. */
   :focus-visible {
     outline: 2px solid var(--color-link);

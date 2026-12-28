@@ -75,9 +75,10 @@ export function PasswordField({
 }: FieldParts & InputHTMLAttributes<HTMLInputElement> & { showText: string; hideText: string }) {
   const id = useId();
   const [shown, setShown] = useState(false);
+  const toggleLabel = shown ? hideText : showText;
   return (
     <Frame id={id} label={label} hint={hint} error={error}>
-      <div className="flex gap-2">
+      <div className="relative">
         <input
           {...rest}
           id={id}
@@ -85,16 +86,18 @@ export function PasswordField({
           autoCapitalize="none"
           spellCheck={false}
           {...describe(id, { label, hint, error })}
-          className={`${control(error)} min-w-0 grow`}
+          className={`${control(error)} pr-11`}
         />
         <button
           type="button"
           aria-controls={id}
           aria-pressed={shown}
+          aria-label={toggleLabel}
+          title={toggleLabel}
           onClick={() => setShown(!shown)}
-          className="min-h-11 shrink-0 rounded-md px-3 text-body font-semibold text-link hover:bg-info-soft"
+          className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-md text-muted hover:text-ink"
         >
-          {shown ? hideText : showText}
+          <Icon name={shown ? 'hide' : 'show'} />
         </button>
       </div>
     </Frame>

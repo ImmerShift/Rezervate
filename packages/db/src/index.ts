@@ -22,6 +22,7 @@ export {
   properties,
   type RoomTexts,
   ratePlans,
+  searchLogs,
   seasonRates,
   seasons,
   termsAcceptances,

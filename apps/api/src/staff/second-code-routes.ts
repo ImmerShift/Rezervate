@@ -177,7 +177,9 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
     if (method === 'email') {
       const problem = await withAccount(pool, user.accountId, (tx) => useEmailCode(tx, user, value));
       if (problem) return refuse(reply, 400, problem);
-      const first = user.email2faEnabledAt ? undefined : { email2faEnabledAt: now(), emailVerifiedAt: now() };
+      const first = user.email2faEnabledAt
+        ? undefined
+        : { email2faEnabledAt: now(), emailVerifiedAt: now(), totpSecretEnc: null };
       return finish(request, reply, user, first);
     }
 
@@ -201,13 +203,21 @@ export function secondCodeRoutes(server: FastifyInstance, { pool, redis, keys, s
     const user = request.stepOne as User;
     if (hasSecondCode(user)) return refuse(reply, 409, ERROR_CODES.stateNotAllowed);
     const secret = createTotpSecret();
-    await withAccount(pool, user.accountId, (tx) =>
-      tx
+    const saved = await withAccount(pool, user.accountId, async (tx) => {
+      // Re-check inside the update so a parallel /enable cannot have its active key overwritten.
+      const [updated] = await tx
         .update(users)
         .set({ totpSecretEnc: sealValue(keys, secret, secretPlace(user)) })
-        .where(eq(users.id, user.id)),
-    );
-    const label = encodeURIComponent(`Rezervate:${user.email ?? user.phone}`);
+        .where(and(eq(users.id, user.id), isNull(users.totpEnabledAt), isNull(users.email2faEnabledAt)))
+        .returning({ id: users.id });
+      if (!updated) return null;
+      const [business] = await tx.select({ name: accounts.name }).from(accounts);
+      return business?.name ?? 'Rezervate';
+    });
+    if (!saved) return refuse(reply, 409, ERROR_CODES.stateNotAllowed);
+    // Include the business name so the same email on 2 hotels gets 2 separate entries in the code app.
+    const account = user.email ?? user.phone;
+    const label = encodeURIComponent(`Rezervate:${saved} (${account})`);
     return reply.send({ otpauth_url: `otpauth://totp/${label}?secret=${secret}&issuer=Rezervate`, secret });
   });
 

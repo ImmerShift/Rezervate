@@ -411,3 +411,18 @@ export const unitPhotos = pgTable('unit_photos', {
   key400: varchar('key_400', { length: 80 }).notNull(),
   createdAt: time('created_at'),
 });
+
+export const searchLogs = pgTable('search_logs', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  unitId: bigint('unit_id', { mode: 'number' }),
+  checkIn: night('check_in').notNull(),
+  checkOut: night('check_out').notNull(),
+  nights: smallint('nights').notNull(),
+  adults: smallint('adults').notNull(),
+  children: smallint('children').notNull().default(0),
+  result: varchar('result', { length: 24 }).$type<'available' | 'none_available'>().notNull(),
+  locale: varchar('locale', { length: 8 }),
+  displayCurrency: char('display_currency', { length: 3 }),
+  createdAt: time('created_at'),
+});
