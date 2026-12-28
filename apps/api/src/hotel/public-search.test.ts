@@ -21,6 +21,11 @@ describe('public room search and offers (A02, A03)', () => {
     app = await startTestServer(() => NOW);
     hotel = app.a.propertyId;
     for (const table of [
+      'consents',
+      'payment_schedules',
+      'reservation_addons',
+      'reservation_items',
+      'reservations',
       'search_logs',
       'unit_photos',
       'unit_nights',

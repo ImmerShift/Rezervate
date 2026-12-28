@@ -302,10 +302,11 @@ describe('prices for dates', () => {
       block_type: 'maintenance',
     });
     assert.equal(block.statusCode, 201);
+    const [seededItem] = await app.sql('SELECT id FROM reservation_items LIMIT 1');
     await app.sql(
-      `INSERT INTO unit_nights (account_id, unit_id, night_date, kind, block_id, linked_unit_id)
-       VALUES ($1, $2, '2027-10-10', 'confirmed', NULL, $3), ($1, $2, '2027-10-10', 'block', $4, $5)`,
-      [app.a.accountId, rooms[0], rooms[2], block.json().id, rooms[1]],
+      `INSERT INTO unit_nights (account_id, unit_id, night_date, kind, block_id, linked_unit_id, reservation_item_id)
+       VALUES ($1, $2, '2027-10-10', 'confirmed', NULL, $3, $6), ($1, $2, '2027-10-10', 'block', $4, $5, NULL)`,
+      [app.a.accountId, rooms[0], rooms[2], block.json().id, rooms[1], Number(seededItem.id)],
     );
     assert.equal(nightOf(await grid('2027-10-10', 7), rooms[0] as number, '2027-10-10').used_by, 'booking');
     await app.sql(`DELETE FROM unit_nights WHERE unit_id = $1 AND night_date = '2027-10-10'`, [rooms[0]]);

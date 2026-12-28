@@ -11,6 +11,23 @@ export {
   type Role,
 } from './access.ts';
 export {
+  allocateRoomDiscounts,
+  BOOKING_STATUSES,
+  type BookingStatus,
+  type CancelWindow,
+  cancelSchedule,
+  canTransitionBooking,
+  formatBookingReference,
+  type GuestDetailsInput,
+  guestDetailsFaults,
+  HOLD_MINUTES,
+  MAX_ACTIVE_HOLDS_PER_EMAIL,
+  planRoomMove,
+  type RoomMove,
+  suggestEmail,
+  type UnitSpan,
+} from './booking.ts';
+export {
   BOOKING_MAX_DAYS_AHEAD,
   BOOKING_MAX_NIGHTS,
   BOOKING_MAX_ROOMS,

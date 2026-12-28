@@ -28,7 +28,7 @@ import {
   type TaxRules,
   todayIn,
 } from '@rezervate/domain';
-import { and, between, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, between, eq, gt, gte, inArray, lte, ne, or } from 'drizzle-orm';
 
 export interface CalendarRequest {
   propertyId: number;
@@ -175,7 +175,13 @@ export async function loadPublicCalendar(tx: Transaction, input: CalendarRequest
   const nightRows = await tx
     .select({ unitId: unitNights.unitId, date: unitNights.nightDate })
     .from(unitNights)
-    .where(and(inArray(unitNights.unitId, ids), between(unitNights.nightDate, first, last)));
+    .where(
+      and(
+        inArray(unitNights.unitId, ids),
+        between(unitNights.nightDate, first, last),
+        or(ne(unitNights.kind, 'hold'), gt(unitNights.holdExpiresAt, input.now)),
+      ),
+    );
 
   const plansByRoom = groupBy(planRows, (row) => row.unitId);
   const seasonsByRoom = groupBy(seasonRows, (row) => row.unitId);

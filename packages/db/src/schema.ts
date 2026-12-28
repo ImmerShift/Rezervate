@@ -14,6 +14,7 @@ import {
   smallint,
   text,
   timestamp,
+  uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
 
@@ -264,6 +265,9 @@ export const unitNights = pgTable('unit_nights', {
   kind: varchar('kind', { length: 16 }).$type<'hold' | 'confirmed' | 'block'>().notNull(),
   blockId: bigint('block_id', { mode: 'number' }),
   linkedUnitId: bigint('linked_unit_id', { mode: 'number' }),
+  holdKind: varchar('hold_kind', { length: 24 }).$type<'web' | 'whatsapp_link' | 'option'>(),
+  reservationItemId: bigint('reservation_item_id', { mode: 'number' }),
+  holdExpiresAt: moment('hold_expires_at'),
   createdAt: time('created_at'),
 });
 
@@ -424,5 +428,141 @@ export const searchLogs = pgTable('search_logs', {
   result: varchar('result', { length: 24 }).$type<'available' | 'none_available'>().notNull(),
   locale: varchar('locale', { length: 8 }),
   displayCurrency: char('display_currency', { length: 3 }),
+  createdAt: time('created_at'),
+});
+
+export const guests = pgTable('guests', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  fullName: varchar('full_name', { length: 160 }).notNull(),
+  email: varchar('email', { length: 190 }),
+  whatsappE164: varchar('whatsapp_e164', { length: 24 }),
+  countryCode: char('country_code', { length: 2 }),
+  preferredLocale: varchar('preferred_locale', { length: 8 }).notNull().default('en'),
+  marketingOptIn: boolean('marketing_opt_in').notNull().default(false),
+  status: varchar('status', { length: 24 }).$type<'none' | 'vip' | 'do_not_book'>().notNull().default('none'),
+  notes: text('notes'),
+  anonymizedAt: moment('anonymized_at'),
+  mergedIntoId: bigint('merged_into_id', { mode: 'number' }),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+});
+
+export const referenceNumbers = pgTable('reference_numbers', {
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  year: smallint('year').notNull(),
+  lastSequence: integer('last_sequence').notNull().default(0),
+});
+
+export const reservations = pgTable('reservations', {
+  id: id(),
+  ...hotelBusiness,
+  guestId: bigint('guest_id', { mode: 'number' }).notNull(),
+  promoCodeId: bigint('promo_code_id', { mode: 'number' }),
+  reference: varchar('reference', { length: 32 }).notNull(),
+  source: varchar('source', { length: 24 }).notNull().default('website'),
+  status: varchar('status', { length: 32 }).notNull(),
+  paymentStatus: varchar('payment_status', { length: 24 }).notNull().default('unpaid'),
+  holdKind: varchar('hold_kind', { length: 24 }).$type<'web' | 'whatsapp_link' | 'option'>(),
+  holdExpiresAt: moment('hold_expires_at'),
+  currency: char('currency', { length: 3 }).notNull().default('IDR'),
+  displayCurrency: char('display_currency', { length: 3 }).notNull().default('IDR'),
+  fxRateSnapshot: numeric('fx_rate_snapshot', { precision: 18, scale: 8 }),
+  subtotalIdr: rupiah('subtotal_idr').notNull().default(0),
+  discountIdr: rupiah('discount_idr').notNull().default(0),
+  addonsIdr: rupiah('addons_idr').notNull().default(0),
+  serviceChargeIdr: rupiah('service_charge_idr').notNull().default(0),
+  taxIdr: rupiah('tax_idr').notNull().default(0),
+  totalIdr: rupiah('total_idr').notNull().default(0),
+  amountDueNowIdr: rupiah('amount_due_now_idr').notNull().default(0),
+  priceSnapshot: jsonb('price_snapshot').$type<Record<string, unknown>>().notNull(),
+  policySnapshot: jsonb('policy_snapshot').$type<Record<string, unknown>>().notNull(),
+  originalRefundDeadlineAt: moment('original_refund_deadline_at'),
+  arrivalTime: varchar('arrival_time', { length: 16 }),
+  specialRequests: text('special_requests'),
+  stayPortalTokenHash: varchar('stay_portal_token_hash', { length: 128 }),
+  confirmedAt: moment('confirmed_at'),
+  cancelledAt: moment('cancelled_at'),
+  cancelReason: text('cancel_reason'),
+  createdBy: bigint('created_by', { mode: 'number' }),
+  linkVersion: smallint('link_version').notNull().default(1),
+  sourceTags: jsonb('source_tags').$type<Record<string, string>>().notNull().default({}),
+  rowVersion: integer('row_version').notNull().default(1),
+  visitId: uuid('visit_id'),
+  guestTextVersions: jsonb('guest_text_versions').$type<Record<string, string>>().notNull().default({}),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+});
+
+export const reservationItems = pgTable('reservation_items', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  reservationId: bigint('reservation_id', { mode: 'number' }).notNull(),
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  unitTypeId: bigint('unit_type_id', { mode: 'number' }),
+  roomAssignedAt: moment('room_assigned_at'),
+  ratePlanId: bigint('rate_plan_id', { mode: 'number' }),
+  status: varchar('status', { length: 16 }).$type<'active' | 'released'>().notNull().default('active'),
+  checkIn: night('check_in').notNull(),
+  checkOut: night('check_out').notNull(),
+  nights: smallint('nights').notNull(),
+  adults: smallint('adults').notNull(),
+  children: smallint('children').notNull().default(0),
+  childAges: smallint('child_ages').array().notNull().default([]),
+  accommodationIdr: rupiah('accommodation_idr').notNull().default(0),
+  extraGuestIdr: rupiah('extra_guest_idr').notNull().default(0),
+  cleaningIdr: rupiah('cleaning_idr').notNull().default(0),
+  discountIdr: rupiah('discount_idr').notNull().default(0),
+  nightlyBreakdown: jsonb('nightly_breakdown').$type<{ date: string; price_idr: number }[]>().notNull().default([]),
+});
+
+export const reservationAddons = pgTable('reservation_addons', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  reservationId: bigint('reservation_id', { mode: 'number' }).notNull(),
+  addonId: bigint('addon_id', { mode: 'number' }),
+  nameSnapshot: varchar('name_snapshot', { length: 160 }).notNull(),
+  pricingMode: varchar('pricing_mode', { length: 16 }).$type<'per_stay' | 'per_night' | 'per_guest'>().notNull(),
+  unitPriceIdr: rupiah('unit_price_idr').notNull(),
+  quantity: smallint('quantity').notNull(),
+  totalIdr: rupiah('total_idr').notNull(),
+});
+
+export const paymentSchedules = pgTable('payment_schedules', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  reservationId: bigint('reservation_id', { mode: 'number' }).notNull(),
+  sequence: smallint('sequence').notNull(),
+  label: varchar('label', { length: 80 }).notNull(),
+  amountIdr: rupiah('amount_idr').notNull(),
+  dueDate: night('due_date').notNull(),
+  status: varchar('status', { length: 24 })
+    .$type<'pending' | 'paid' | 'cancelled' | 'waived'>()
+    .notNull()
+    .default('pending'),
+  paidAt: moment('paid_at'),
+});
+
+export const idempotencyKeys = pgTable('idempotency_keys', {
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  endpoint: varchar('endpoint', { length: 32 }).notNull(),
+  key: varchar('key', { length: 80 }).notNull(),
+  requestHash: char('request_hash', { length: 64 }).notNull(),
+  responseStatus: smallint('response_status'),
+  responseBody: jsonb('response_body').$type<Record<string, unknown>>(),
+  createdAt: time('created_at'),
+});
+
+export const consents = pgTable('consents', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  guestId: bigint('guest_id', { mode: 'number' }).notNull(),
+  reservationId: bigint('reservation_id', { mode: 'number' }),
+  propertyId: bigint('property_id', { mode: 'number' }),
+  type: varchar('type', { length: 16 }).$type<'terms' | 'marketing' | 'house_rules' | 'whatsapp'>().notNull(),
+  textVersion: varchar('text_version', { length: 40 }).notNull(),
+  ipAddress: inet('ip_address'),
+  source: varchar('source', { length: 16 }),
+  recordedBy: bigint('recorded_by', { mode: 'number' }),
   createdAt: time('created_at'),
 });

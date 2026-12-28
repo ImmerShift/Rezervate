@@ -1,5 +1,5 @@
 import { assertSafeDatabaseUser, createPool, pingDatabase, readKeys } from '@rezervate/db';
-import { createLocalFileStore, createOutbox, type SendEmail } from '@rezervate/integrations';
+import { createLocalFileStore, createOutbox, createTurnstileVerifier, type SendEmail } from '@rezervate/integrations';
 import { databaseUrl, port, readSettings, redisUrl, SettingsError } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import * as z from 'zod';
@@ -25,6 +25,9 @@ function settings() {
       FILE_DIR: z.string().default('.data/files'),
       // shortcut: local-only flag to skip OTP while building other screens, remove in the final phase.
       DEV_SKIP_SECOND_CODE: z.enum(['true', 'false']).optional(),
+      TURNSTILE_SECRET_KEY: z.string().optional(),
+      TURNSTILE_SITE_KEY: z.string().optional(),
+      GOOGLE_CLIENT_ID: z.string().optional(),
     });
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
@@ -69,6 +72,9 @@ const server = buildServer({
     webUrl: config.WEB_URL,
     files: createLocalFileStore(config.FILE_DIR),
     skipSecondCode,
+    verifyTurnstile: createTurnstileVerifier(config.TURNSTILE_SECRET_KEY, config.BASE_DOMAIN === 'localhost'),
+    turnstileSiteKey: config.TURNSTILE_SITE_KEY ?? null,
+    googleClientId: config.GOOGLE_CLIENT_ID ?? null,
   },
 });
 

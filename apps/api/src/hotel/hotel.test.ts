@@ -39,7 +39,18 @@ describe('hotel setup', () => {
     ({ accountId: other, propertyId: otherHotel } = await database.addBusiness('hotel-b'));
     // The test business starts with 1 photo, rule, plan and version of the house rules. This test starts
     // before those setup steps are done.
-    for (const table of ['unit_photos', 'unit_rate_plans', 'rate_plans', 'policies', 'house_rules']) {
+    for (const table of [
+      'consents',
+      'payment_schedules',
+      'reservation_addons',
+      'reservation_items',
+      'reservations',
+      'unit_photos',
+      'unit_rate_plans',
+      'rate_plans',
+      'policies',
+      'house_rules',
+    ]) {
       await sql(`DELETE FROM ${table} WHERE account_id = $1`, [account]);
     }
     for (const role of ROLES) {

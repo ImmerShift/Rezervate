@@ -9,15 +9,23 @@ import {
   authTokens,
   blocks,
   brandLogos,
+  consents,
   dateOverrides,
   exchangeRates,
+  guests,
   guestTexts,
   houseRules,
+  idempotencyKeys,
   messageLogs,
+  paymentSchedules,
   policies,
   promoCodes,
   properties,
   ratePlans,
+  referenceNumbers,
+  reservationAddons,
+  reservationItems,
+  reservations,
   searchLogs,
   seasonRates,
   seasons,
@@ -191,13 +199,65 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
       `INSERT INTO search_logs (account_id, check_in, check_out, nights, adults, children, result)
        VALUES (${business}, '2030-01-01', '2030-01-03', 2, 2, 0, 'available')`,
   },
+  guests: {
+    change: "full_name = 'changed'",
+    add: (business) => `INSERT INTO guests (account_id, full_name) VALUES (${business}, 'X')`,
+  },
+  reference_numbers: {
+    change: 'last_sequence = last_sequence + 1',
+    add: (business) => `INSERT INTO reference_numbers (account_id, year, last_sequence) VALUES (${business}, 2031, 1)`,
+  },
+  reservations: {
+    change: "cancel_reason = 'changed'",
+    add: (business) =>
+      `INSERT INTO reservations (account_id, property_id, guest_id, reference, status, price_snapshot, policy_snapshot)
+       VALUES (${business}, 1, 1, 'X-2031-00001', 'confirmed', '{}'::jsonb, '{}'::jsonb)`,
+  },
+  reservation_items: {
+    change: 'adults = 2',
+    add: (business) =>
+      `INSERT INTO reservation_items (account_id, reservation_id, unit_id, check_in, check_out, nights, adults)
+       VALUES (${business}, 1, 1, '2031-01-01', '2031-01-02', 1, 1)`,
+  },
+  reservation_addons: {
+    change: "name_snapshot = 'changed'",
+    add: (business) =>
+      `INSERT INTO reservation_addons (account_id, reservation_id, name_snapshot, pricing_mode, unit_price_idr, quantity, total_idr)
+       VALUES (${business}, 1, 'X', 'per_stay', 1000, 1, 1000)`,
+  },
+  payment_schedules: {
+    change: "label = 'changed'",
+    add: (business) =>
+      `INSERT INTO payment_schedules (account_id, reservation_id, sequence, label, amount_idr, due_date)
+       VALUES (${business}, 1, 2, 'X', 1000, '2031-01-01')`,
+  },
+  idempotency_keys: {
+    change: 'response_status = 200',
+    add: (business) =>
+      `INSERT INTO idempotency_keys (account_id, endpoint, key, request_hash)
+       VALUES (${business}, 'A05', 'other-key', '0000000000000000000000000000000000000000000000000000000000000000')`,
+  },
+  consents: {
+    change: "text_version = 'changed'",
+    add: (business) =>
+      `INSERT INTO consents (account_id, guest_id, type, text_version) VALUES (${business}, 1, 'terms', 'v1')`,
+  },
 };
 
 // Other rows point to these rows, so a test delete removes those in the same statement. The row rules show
 // only the own rows of them: a delete that reached a row of a different hotel would still fail.
-const PLANS = ['unit_rate_plans', 'rate_plans'];
+const BOOKINGS = [
+  'unit_nights',
+  'consents',
+  'payment_schedules',
+  'reservation_addons',
+  'reservation_items',
+  'reservations',
+];
+const PLANS = ['reservation_items', 'unit_rate_plans', 'rate_plans'];
 const ROOMS = [
   'unit_nights',
+  'reservation_items',
   'blocks',
   'unit_links',
   'unit_rate_plans',
@@ -209,6 +269,7 @@ const ROOMS = [
 ];
 const POINTED_AT: Record<string, string[]> = {
   properties: [
+    ...BOOKINGS,
     'guest_texts',
     'units',
     'unit_types',
@@ -220,16 +281,21 @@ const POINTED_AT: Record<string, string[]> = {
     'promo_codes',
     ...ROOMS,
   ],
-  users: ['terms_acceptances'],
-  unit_types: ['units', ...ROOMS],
+  users: [...BOOKINGS, 'terms_acceptances'],
+  guests: BOOKINGS,
+  reservations: ['unit_nights', 'consents', 'payment_schedules', 'reservation_addons', 'reservation_items'],
+  reservation_items: ['unit_nights'],
+  addons: ['reservation_addons'],
+  promo_codes: BOOKINGS,
+  unit_types: ['reservation_items', 'units', ...ROOMS],
   units: ROOMS,
   blocks: ['unit_nights'],
   policies: PLANS,
-  rate_plans: ['unit_rate_plans'],
+  rate_plans: ['reservation_items', 'unit_rate_plans'],
   seasons: ['season_rates'],
 };
 const deleteFrom = (table: string) => {
-  const first = (POINTED_AT[table] ?? []).map((other) => `gone_${other} AS (DELETE FROM ${other})`);
+  const first = [...new Set(POINTED_AT[table] ?? [])].map((other) => `gone_${other} AS (DELETE FROM ${other})`);
   return `${first.length ? `WITH ${first.join(', ')} ` : ''}DELETE FROM ${table}`;
 };
 
@@ -487,6 +553,14 @@ describe('separation of hotels', () => {
       addons,
       promoCodes,
       searchLogs,
+      guests,
+      referenceNumbers,
+      reservations,
+      reservationItems,
+      reservationAddons,
+      paymentSchedules,
+      idempotencyKeys,
+      consents,
     ]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(

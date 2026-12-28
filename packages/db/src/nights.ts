@@ -5,7 +5,10 @@ import { and, asc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 import { properties, unitLinks, unitNights, units } from './schema.ts';
 import type { Transaction } from './tenant.ts';
 
-type Use = { kind: 'block'; blockId: number } | { kind: 'hold' | 'confirmed' };
+type Use =
+  | { kind: 'block'; blockId: number }
+  | { kind: 'hold'; holdKind: 'web' | 'whatsapp_link' | 'option'; reservationItemId: number; holdExpiresAt: Date }
+  | { kind: 'confirmed'; reservationItemId: number };
 
 interface Room {
   accountId: number;
@@ -71,6 +74,12 @@ export async function takeNights(
  */
 export const openNights = (tx: Transaction, blockId: number, today: string) =>
   tx.delete(unitNights).where(and(eq(unitNights.blockId, blockId), gte(unitNights.nightDate, today)));
+
+/** Frees all direct and linked night rows belonging to one or more reservation items (3.4.26, 3.4.27). */
+export const releaseItemNights = (tx: Transaction, reservationItemIds: readonly number[]) =>
+  reservationItemIds.length
+    ? tx.delete(unitNights).where(inArray(unitNights.reservationItemId, [...reservationItemIds]))
+    : Promise.resolve();
 
 /**
  * The first night from today that 1 of the rooms uses, also through a linked room. `bookingsOnly` leaves out
@@ -156,7 +165,7 @@ export async function setRoomsInside(
   await tx.delete(unitLinks).where(eq(unitLinks.wholeUnitId, wholeUnitId));
   if (!parts.length) return {};
   await tx.insert(unitLinks).values(parts.map((partUnitId) => ({ accountId, propertyId, wholeUnitId, partUnitId })));
-  const copies = direct.flatMap(({ unitId, nightDate, kind, blockId }) =>
+  const copies = direct.flatMap(({ unitId, nightDate, kind, blockId, holdKind, reservationItemId, holdExpiresAt }) =>
     (unitId === wholeUnitId ? parts : [wholeUnitId]).map((other) => ({
       accountId,
       unitId: other,
@@ -164,6 +173,9 @@ export async function setRoomsInside(
       nightDate,
       kind,
       blockId,
+      holdKind,
+      reservationItemId,
+      holdExpiresAt,
     })),
   );
   if (copies.length) await tx.insert(unitNights).values(copies);

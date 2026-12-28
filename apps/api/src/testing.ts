@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createTestDatabase, readKeys, withAccount } from '@rezervate/db';
 import { ROLES, type Role } from '@rezervate/domain';
-import { createLocalFileStore } from '@rezervate/integrations';
+import { createLocalFileStore, type Email } from '@rezervate/integrations';
 import { readSettings, redisUrl } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import { buildServer } from './server.ts';
@@ -53,6 +53,7 @@ export async function startTestServer(now: () => Date = () => new Date()) {
   }
 
   const folder = await mkdtemp(path.join(tmpdir(), 'rzv-api-'));
+  const sent: Email[] = [];
   const server = buildServer({
     version: 'test',
     checks: [],
@@ -62,7 +63,9 @@ export async function startTestServer(now: () => Date = () => new Date()) {
       baseDomain: 'rezervate.test',
       webUrl: 'https://rezervate.test',
       keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
-      send: async () => {},
+      send: async (message) => {
+        sent.push(message);
+      },
       files: createLocalFileStore(folder),
       now,
     },
@@ -71,6 +74,8 @@ export async function startTestServer(now: () => Date = () => new Date()) {
 
   return {
     database,
+    redis,
+    sent,
     a,
     b,
     sql,
@@ -80,6 +85,7 @@ export async function startTestServer(now: () => Date = () => new Date()) {
       url: string,
       body?: object,
       host = 'hotel-a',
+      extraHeaders?: Record<string, string>,
     ) {
       // A form with a file goes out as a browser sends it.
       const form = body instanceof FormData ? new Response(body) : null;
@@ -90,6 +96,7 @@ export async function startTestServer(now: () => Date = () => new Date()) {
           host: `${host}.rezervate.test`,
           ...(role ? { cookie: cookies[role] } : {}),
           ...(form ? { 'content-type': form.headers.get('content-type') as string } : {}),
+          ...extraHeaders,
         },
         ...(body ? { payload: form ? Buffer.from(await form.arrayBuffer()) : body } : {}),
       });

@@ -18,6 +18,7 @@ import {
   BOOKING_MAX_ROOMS,
   type Currency,
   guestAges,
+  guestDetailsFaults,
   keepTimes,
   shownRate,
   TEXT_KINDS,
@@ -25,12 +26,15 @@ import {
   takesBookings,
   todayIn,
 } from '@rezervate/domain';
-import { LANGUAGES, STANDARD_TEXT_VERSION, standardText, toLanguage } from '@rezervate/i18n';
-import type { FileStore } from '@rezervate/integrations';
+import { formatRupiah, LANGUAGES, STANDARD_TEXT_VERSION, standardText, toLanguage } from '@rezervate/i18n';
+import { createTurnstileVerifier, type FileStore, type SendEmail, type VerifyTurnstile } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq, exists, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { sendStaffEmail } from '../staff/staff-email.ts';
+import { createPublicBooking, quotePublicCart } from './public-booking.ts';
 import { loadPublicCalendar } from './public-calendar.ts';
 import { loadPublicOffer, runPublicSearch } from './public-search.ts';
 import { day, fieldsOf, sendInvalid } from './shared.ts';
@@ -112,6 +116,81 @@ const offerParams = z.object({
   offer_id: z.string().regex(/^(type|room):[1-9]\d*$/),
 });
 
+const cartRoomSchema = z.object({
+  offer_id: z.string().regex(/^(type|room):[1-9]\d*$/),
+  rate_plan_id: z.number().int().positive(),
+});
+
+const cartExtraSchema = z.object({
+  addon_id: z.number().int().positive(),
+  quantity: z.number().int().min(1).max(99),
+});
+
+const quoteBody = z.object({
+  hotel: z.string().max(120).optional(),
+  check_in: day,
+  check_out: day,
+  adults: z.number().int().min(1).max(30),
+  child_ages: z.array(z.number().int().min(0).max(17)).max(30).default([]),
+  rooms: z.array(cartRoomSchema).min(1).max(BOOKING_MAX_ROOMS),
+  extras: z.array(cartExtraSchema).max(50).default([]),
+  voucher_code: z.string().trim().max(40).optional(),
+  pay_full: z.boolean().default(false),
+  locale: z
+    .string()
+    .max(16)
+    .optional()
+    .transform((value) => toLanguage(value)),
+});
+
+const bookingBody = z.object({
+  hotel: z.string().max(120).optional(),
+  check_in: day,
+  check_out: day,
+  adults: z.number().int().min(1).max(30),
+  child_ages: z.array(z.number().int().min(0).max(17)).max(30).default([]),
+  rooms: z.array(cartRoomSchema).min(1).max(BOOKING_MAX_ROOMS),
+  extras: z.array(cartExtraSchema).max(50).default([]),
+  voucher_code: z.string().trim().max(40).optional(),
+  pay_full: z.boolean().default(false),
+  locale: z
+    .string()
+    .max(16)
+    .optional()
+    .transform((value) => toLanguage(value)),
+  display_currency: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{3}$/)
+    .default('IDR'),
+  full_name: z.string().default(''),
+  email: z.string().default(''),
+  phone: z.string().default(''),
+  country_code: z.string().optional(),
+  arrival_time: z.string().optional(),
+  special_requests: z.string().optional(),
+  marketing_opt_in: z.boolean().default(false),
+  whatsapp_opt_in: z.boolean().default(false),
+  accept_terms: z.boolean().default(false),
+  expected_total_idr: z.number().int().min(0),
+  source_tags: z.record(z.string().max(40), z.string().max(120)).default({}),
+  visit_id: z.string().uuid().optional(),
+  turnstile_token: z.string().default(''),
+});
+
+const ipAddress = z.union([z.ipv4(), z.ipv6()]).nullable().catch(null);
+
+const BOOKING_RATE_LIMIT = 10;
+const BOOKING_RATE_WINDOW_SEC = 60;
+
+async function takeBookingTurn(redis: Redis, ip: string): Promise<boolean> {
+  const key = `rl:a05:${ip}`;
+  const replies = await redis.multi().incr(key).expire(key, BOOKING_RATE_WINDOW_SEC, 'NX').exec();
+  const [error, count] = replies?.[0] ?? [new Error('No answer from Redis')];
+  if (error) throw error;
+  return (count as number) <= BOOKING_RATE_LIMIT;
+}
+
 const answer = z.object({
   hotel: z.object({
     name: z.string(),
@@ -154,6 +233,8 @@ const answer = z.object({
     infant_below_age: z.number(),
   }),
   privacy_notice: z.string(),
+  turnstile_site_key: z.string().nullable(),
+  google_client_id: z.string().nullable(),
 });
 
 const calendarAnswer = z.object({
@@ -235,12 +316,30 @@ const textAnswer = z.object({
 
 interface PublicDeps {
   pool: Pool;
+  redis: Redis;
   baseDomain: string;
   files: FileStore;
+  send: SendEmail;
   now: () => Date;
+  verifyTurnstile?: VerifyTurnstile;
+  turnstileSiteKey?: string | null;
+  googleClientId?: string | null;
 }
 
-export function publicRoutes(server: FastifyInstance, { pool, baseDomain, files, now }: PublicDeps) {
+export function publicRoutes(
+  server: FastifyInstance,
+  {
+    pool,
+    redis,
+    baseDomain,
+    files,
+    send,
+    now,
+    verifyTurnstile = createTurnstileVerifier(undefined, baseDomain === 'localhost' || baseDomain === 'rezervate.test'),
+    turnstileSiteKey = null,
+    googleClientId = null,
+  }: PublicDeps,
+) {
   // The logo is public: it is on each guest page.
   server.get('/public/logo', async (request, reply) => {
     const accountId = await findAccountByHost(pool, request.hostname, baseDomain);
@@ -380,6 +479,8 @@ export function publicRoutes(server: FastifyInstance, { pool, baseDomain, files,
         ...guestAges(business.settings),
       },
       privacy_notice: resolveText('privacy', locale, hotel, business.settings, privacy).body,
+      turnstile_site_key: turnstileSiteKey,
+      google_client_id: googleClientId,
     });
   });
 
@@ -465,5 +566,149 @@ export function publicRoutes(server: FastifyInstance, { pool, baseDomain, files,
     if (!outcome) return reply.code(404).send({ code: ERROR_CODES.notFound });
     if ('fault' in outcome) return reply.code(400).send({ code: outcome.fault });
     return reply.header('cache-control', 'no-store').send(outcome.detail);
+  });
+
+  // Request A04: calculates the exact price of a cart without reserving any room (3.3.1 to 3.3.7).
+  server.post('/public/quote', async (request, reply) => {
+    const parsed = quoteBody.safeParse(request.body);
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
+    const accountId = await findAccountByHost(pool, request.hostname, baseDomain);
+    if (accountId === null) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    const outcome = await withAccount(pool, accountId, async (tx) => {
+      const hotel = await hotelOf(tx, parsed.data.hotel);
+      if (!hotel) return null;
+      return quotePublicCart(tx, {
+        propertyId: hotel.id,
+        takesBookings: takesBookings({ openedAt: hotel.onboardingCompletedAt, settings: hotel.settings }),
+        checkIn: parsed.data.check_in,
+        checkOut: parsed.data.check_out,
+        adults: parsed.data.adults,
+        childAges: parsed.data.child_ages,
+        rooms: parsed.data.rooms,
+        extras: parsed.data.extras,
+        voucherCode: parsed.data.voucher_code,
+        payFull: parsed.data.pay_full,
+        locale: parsed.data.locale,
+        now: now(),
+      });
+    });
+    if (!outcome) return reply.code(404).send({ code: ERROR_CODES.notFound });
+    if ('fault' in outcome) {
+      const status = outcome.fault === ERROR_CODES.policyMismatch || outcome.fault === ERROR_CODES.noRooms ? 409 : 400;
+      return reply.code(status).send({ code: outcome.fault });
+    }
+    return reply.header('cache-control', 'no-store').send(outcome.answer);
+  });
+
+  // Request A05: creates a 45-minute room hold (or immediate confirmation when pay-at-hotel, 3.4.8 to 3.4.28).
+  server.post('/public/bookings', async (request, reply) => {
+    // 3.4.8: check request key, rate limit and bot check before reading or writing booking data.
+    const rawKey = request.headers['idempotency-key'];
+    const idempotencyKey = typeof rawKey === 'string' ? rawKey.trim() : '';
+    if (!idempotencyKey || idempotencyKey.length > 80) {
+      return sendInvalid(reply, ['idempotency-key']);
+    }
+
+    const clientIp = ipAddress.parse(request.ip);
+    if (!(await takeBookingTurn(redis, clientIp ?? 'unknown'))) {
+      return reply.code(429).send({ code: ERROR_CODES.rateLimited });
+    }
+
+    const rawBody = (request.body ?? {}) as Record<string, unknown>;
+    const token = typeof rawBody.turnstile_token === 'string' ? rawBody.turnstile_token : '';
+    if (!(await verifyTurnstile(token, clientIp))) {
+      return reply.code(400).send({ code: ERROR_CODES.botCheckFailed });
+    }
+
+    // 3.4.9: collect and return ALL field errors in one response before reading or writing booking data.
+    const parsed = bookingBody.safeParse(rawBody);
+    const schemaFields = parsed.success ? [] : fieldsOf(parsed.error);
+    const guestFields = guestDetailsFaults(
+      {
+        full_name: typeof rawBody.full_name === 'string' ? rawBody.full_name : '',
+        email: typeof rawBody.email === 'string' ? rawBody.email : '',
+        phone: typeof rawBody.phone === 'string' ? rawBody.phone : '',
+        country_code: typeof rawBody.country_code === 'string' ? rawBody.country_code : undefined,
+        arrival_time: typeof rawBody.arrival_time === 'string' ? rawBody.arrival_time : undefined,
+        special_requests: typeof rawBody.special_requests === 'string' ? rawBody.special_requests : undefined,
+        accept_terms: rawBody.accept_terms === true,
+      },
+      true,
+    );
+    const allBadFields = [...new Set([...schemaFields, ...guestFields])];
+    if (allBadFields.length > 0 || !parsed.success) {
+      return sendInvalid(reply, allBadFields.length ? allBadFields : ['body']);
+    }
+
+    const accountId = await findAccountByHost(pool, request.hostname, baseDomain);
+    if (accountId === null) return reply.code(404).send({ code: ERROR_CODES.notFound });
+
+    let outcome: Awaited<ReturnType<typeof createPublicBooking>> | null;
+    try {
+      outcome = await withAccount(pool, accountId, async (tx) => {
+        const hotel = await hotelOf(tx, parsed.data.hotel);
+        if (!hotel) return null;
+        return createPublicBooking(tx, {
+          accountId,
+          propertyId: hotel.id,
+          takesBookings: takesBookings({ openedAt: hotel.onboardingCompletedAt, settings: hotel.settings }),
+          idempotencyKey,
+          checkIn: parsed.data.check_in,
+          checkOut: parsed.data.check_out,
+          adults: parsed.data.adults,
+          childAges: parsed.data.child_ages,
+          rooms: parsed.data.rooms,
+          extras: parsed.data.extras,
+          voucherCode: parsed.data.voucher_code,
+          payFull: parsed.data.pay_full,
+          locale: parsed.data.locale,
+          displayCurrency: parsed.data.display_currency,
+          fullName: parsed.data.full_name,
+          email: parsed.data.email,
+          phone: parsed.data.phone,
+          countryCode: parsed.data.country_code,
+          arrivalTime: parsed.data.arrival_time,
+          specialRequests: parsed.data.special_requests,
+          marketingOptIn: parsed.data.marketing_opt_in,
+          whatsappOptIn: parsed.data.whatsapp_opt_in,
+          expectedTotalIdr: parsed.data.expected_total_idr,
+          sourceTags: parsed.data.source_tags,
+          visitId: parsed.data.visit_id,
+          ipAddress: clientIp,
+          now: now(),
+        });
+      });
+    } catch (error) {
+      const code =
+        (error as { code?: string; cause?: { code?: string } }).code ??
+        (error as { cause?: { code?: string } }).cause?.code;
+      if (code === 'RZV_ROOM_TAKEN' || code === '23505' || code === '23P01') {
+        return reply.code(409).send({ code: ERROR_CODES.roomTaken });
+      }
+      throw error;
+    }
+
+    if (!outcome) return reply.code(404).send({ code: ERROR_CODES.notFound });
+
+    // 3.4.12 (T-27): existing unpaid hold for same email, rooms and dates -> resend M02 outside transaction.
+    if ('holdExists' in outcome) {
+      const { reference, holdExpiresAt, amountDueNowIdr, guestEmail, guestName, locale } = outcome.holdExists;
+      const subject =
+        locale === 'id' ? `Tautan pembayaran untuk reservasi ${reference}` : `Payment link for booking ${reference}`;
+      const text =
+        locale === 'id'
+          ? `Halo ${guestName},\n\nKamar Anda untuk reservasi ${reference} masih ditahan sampai ${holdExpiresAt.toISOString()}.\nJumlah yang perlu dibayar: ${formatRupiah(amountDueNowIdr)}.`
+          : `Hi ${guestName},\n\nYour room hold for booking ${reference} is active until ${holdExpiresAt.toISOString()}.\nAmount due: ${formatRupiah(amountDueNowIdr)}.`;
+      await sendStaffEmail({ pool, send }, accountId, 'M02', { to: guestEmail, subject, text }).catch((err: Error) =>
+        request.log.error({ errorName: err.name }, 'M02 hold reminder email failed'),
+      );
+      return reply.code(409).header('cache-control', 'no-store').send({
+        code: ERROR_CODES.holdExists,
+        reference,
+        hold_expires_at: holdExpiresAt.toISOString(),
+      });
+    }
+
+    return reply.code(outcome.status).header('cache-control', 'no-store').send(outcome.body);
   });
 }

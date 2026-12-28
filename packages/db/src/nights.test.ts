@@ -125,11 +125,14 @@ describe('nights of rooms', () => {
 
   test('6.2.17 the database refuses a double use that the program did not check', async () => {
     await close(v1, march(10), march(11));
+    const itemResult = await inside((tx) => tx.execute<{ id: string }>(sql`select id from reservation_items limit 1`));
+    const itemId = Number(itemResult.rows[0]?.id);
     // A direct use of the villa beside the use that its room caused.
     await assert.rejects(
       inside((tx) =>
         tx.execute(
-          sql`insert into unit_nights (account_id, unit_id, night_date, kind) values (${accountId}, ${villa}, ${march(10)}, 'hold')`,
+          sql`insert into unit_nights (account_id, unit_id, night_date, kind, hold_kind, reservation_item_id, hold_expires_at)
+              values (${accountId}, ${villa}, ${march(10)}, 'hold', 'web', ${itemId}, NOW() + INTERVAL '45 minutes')`,
         ),
       ),
       (error: { cause?: { code?: string } }) => error.cause?.code === '23P01',

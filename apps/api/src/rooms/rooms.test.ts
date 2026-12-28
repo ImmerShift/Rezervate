@@ -41,12 +41,14 @@ describe('rooms and closed dates', () => {
   const close = async (code: string, from: string, to: string, role: Role = 'owner') =>
     t.ask(role, 'POST', '/admin/blocks', { room_id: (await roomOf(code)).id, from, to, block_type: 'closed' });
   /** A booking of a later build file takes nights like this. */
-  const book = async (code: string, night: string) =>
-    t.sql(`INSERT INTO unit_nights (account_id, unit_id, night_date, kind) VALUES ($1, $2, $3, 'confirmed')`, [
-      t.a.accountId,
-      (await roomOf(code)).id,
-      night,
-    ]);
+  const book = async (code: string, night: string) => {
+    const [seededItem] = await t.sql('SELECT id FROM reservation_items LIMIT 1');
+    return t.sql(
+      `INSERT INTO unit_nights (account_id, unit_id, night_date, kind, reservation_item_id)
+       VALUES ($1, $2, $3, 'confirmed', $4)`,
+      [t.a.accountId, (await roomOf(code)).id, night, Number(seededItem.id)],
+    );
+  };
 
   test('T-129 6.2.3 6.2.4 6.2.5 saves types and rooms, and refuses a used code and a second unique room', async () => {
     assert.equal((await addType({})).statusCode, 201);

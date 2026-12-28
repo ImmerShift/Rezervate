@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { hashPassword, type Keys, type Pool, users, verifyPassword, withAccount } from '@rezervate/db';
 import { needsSecondCode, normalizePhone, type Role } from '@rezervate/domain';
-import { createLocalFileStore, type FileStore, pointsTo, type SendEmail, scanWebsite } from '@rezervate/integrations';
+import {
+  createLocalFileStore,
+  type FileStore,
+  pointsTo,
+  type SendEmail,
+  scanWebsite,
+  type VerifyTurnstile,
+} from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -51,6 +58,9 @@ export interface StaffOptions {
   files?: FileStore;
   // shortcut: lets local development skip the second code, remove when OTP UX is finalized in the final phase.
   skipSecondCode?: boolean;
+  verifyTurnstile?: VerifyTurnstile;
+  turnstileSiteKey?: string | null;
+  googleClientId?: string | null;
 }
 
 const loginBody = z.object({

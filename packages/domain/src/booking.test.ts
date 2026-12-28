@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import {
+  allocateRoomDiscounts,
+  cancelSchedule,
+  canTransitionBooking,
+  formatBookingReference,
+  guestDetailsFaults,
+  planRoomMove,
+  suggestEmail,
+  type UnitSpan,
+} from './booking.ts';
+
+describe('booking domain rules (3.3, 3.4)', () => {
+  test('3.4.28 enforces Figure 17 booking status transitions', () => {
+    assert.equal(canTransitionBooking('hold', 'confirmed'), true);
+    assert.equal(canTransitionBooking('hold', 'expired'), true);
+    assert.equal(canTransitionBooking('hold', 'cancelled'), true);
+    assert.equal(canTransitionBooking('hold', 'checked_in'), false);
+    assert.equal(canTransitionBooking('expired', 'paid_needs_rebooking'), true);
+    assert.equal(canTransitionBooking('expired', 'confirmed'), false);
+    assert.equal(canTransitionBooking('cancelled', 'confirmed'), false);
+    assert.equal(canTransitionBooking('confirmed', 'checked_in'), true);
+    assert.equal(canTransitionBooking('checked_in', 'checked_out'), true);
+  });
+
+  test('T-20 3.3.13 suggests common email domain typos without nagging valid or custom domains', () => {
+    assert.equal(suggestEmail('ana@gmial.com'), 'ana@gmail.com');
+    assert.equal(suggestEmail('ANA@HOTMIAL.COM'), 'ana@hotmail.com');
+    assert.equal(suggestEmail('guest@yaho.com'), 'guest@yahoo.com');
+    assert.equal(suggestEmail('guest@gmail.com'), null);
+    assert.equal(suggestEmail('stay@examplevillas.co.id'), null);
+    assert.equal(suggestEmail('not-an-email'), null);
+  });
+
+  test('T-22 3.4.2 turns refund steps into calendar date ranges', () => {
+    assert.deepEqual(
+      cancelSchedule(
+        [
+          { days_before: 14, refund_percent: 100 },
+          { days_before: 7, refund_percent: 50 },
+        ],
+        '2027-03-12',
+        '2027-02-01',
+      ),
+      [
+        { from: null, until: '2027-02-26', refundPercent: 100 },
+        { from: '2027-02-27', until: '2027-03-05', refundPercent: 50 },
+        { from: '2027-03-06', until: null, refundPercent: 0 },
+      ],
+    );
+    // Non-refundable policy yields single 0% window.
+    assert.deepEqual(cancelSchedule([], '2027-03-12', '2027-02-01'), [{ from: null, until: null, refundPercent: 0 }]);
+    // Past full-refund window drops out.
+    assert.deepEqual(cancelSchedule([{ days_before: 14, refund_percent: 100 }], '2027-03-12', '2027-03-01'), [
+      { from: null, until: null, refundPercent: 0 },
+    ]);
+  });
+
+  test('T-35 3.4.27 defragments movable pooled bookings without moving blocks or fixed rooms', () => {
+    const units = [101, 102];
+    const spans: UnitSpan[] = [
+      { reservationItemId: 1, unitId: 101, checkIn: '2027-03-12', checkOut: '2027-03-14', movable: true },
+      { reservationItemId: 2, unitId: 102, checkIn: '2027-03-14', checkOut: '2027-03-16', movable: true },
+    ];
+    assert.deepEqual(planRoomMove(units, spans, '2027-03-12', '2027-03-16'), {
+      unitId: 101,
+      moves: [{ reservationItemId: 1, fromUnitId: 101, toUnitId: 102 }],
+    });
+
+    // If Ben's room (101) is fixed by staff, Ben stays put and Sari (102) moves to 101 instead.
+    const benFixed: UnitSpan[] = [
+      { reservationItemId: 1, unitId: 101, checkIn: '2027-03-12', checkOut: '2027-03-14', movable: false },
+      { reservationItemId: 2, unitId: 102, checkIn: '2027-03-14', checkOut: '2027-03-16', movable: true },
+    ];
+    assert.deepEqual(planRoomMove(units, benFixed, '2027-03-12', '2027-03-16'), {
+      unitId: 102,
+      moves: [{ reservationItemId: 2, fromUnitId: 102, toUnitId: 101 }],
+    });
+
+    // If both are blocks or fixed rooms, no move is permitted.
+    const bothFixed: UnitSpan[] = [
+      { reservationItemId: null, unitId: 101, checkIn: '2027-03-12', checkOut: '2027-03-14', movable: false },
+      { reservationItemId: 2, unitId: 102, checkIn: '2027-03-14', checkOut: '2027-03-16', movable: false },
+    ];
+    assert.equal(planRoomMove(units, bothFixed, '2027-03-12', '2027-03-16'), null);
+  });
+
+  test('3.4.9 3.4.19 validates guest fields in one pass, formats reference, and splits discounts exactly', () => {
+    assert.equal(formatBookingReference('EXV', 2027, 1), 'EXV-2027-00001');
+    assert.deepEqual(allocateRoomDiscounts([1_000_000, 1_000_000, 1_000_000], 100), [34, 33, 33]);
+    assert.deepEqual(guestDetailsFaults({ full_name: '123', email: 'bad', phone: '12', accept_terms: false }, true), [
+      'full_name',
+      'email',
+      'phone',
+      'accept_terms',
+    ]);
+    assert.deepEqual(
+      guestDetailsFaults(
+        {
+          full_name: 'Ana Dewi',
+          email: 'ana@example.com',
+          phone: '+6281234567890',
+          country_code: 'ID',
+          arrival_time: '15:30',
+          accept_terms: true,
+        },
+        true,
+      ),
+      [],
+    );
+  });
+});

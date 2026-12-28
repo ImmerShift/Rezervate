@@ -4,3 +4,4 @@ export { createLocalFileStore, type FileStore } from './file-store.ts';
 export { createOutbox, type Email, type SendEmail } from './mail.ts';
 export { UnsafeAddressError } from './safe-fetch.ts';
 export { type ScanFault, type SiteLook, SiteScanError, scanWebsite } from './site-scan.ts';
+export { createTurnstileVerifier, DEV_TURNSTILE_TOKEN, type VerifyTurnstile } from './turnstile.ts';

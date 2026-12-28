@@ -5,12 +5,14 @@ import { nightCount } from '@rezervate/domain';
 import { fill, type Language, messages } from '@rezervate/i18n';
 import { Button, buttonClass, Card, Failed, Loading, Note, StatusLabel } from '@rezervate/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CartBar } from './booking-parts.tsx';
 import { formatShortDate } from './date-selector.tsx';
 import { CurrencyEstimateNotice, GuestHeaderControls } from './guest-controls.tsx';
 import { formatGuestPrice, formatLongDate, mealsLabel, unavailableText } from './guest-format.ts';
 import type { GuestHotelData } from './load-hotel.ts';
 import { GuestPage } from './page-frame.tsx';
 import { toSearchQuery } from './search-state.ts';
+import { useGuestCart } from './use-guest-cart.ts';
 import { useGuestSearch } from './use-guest-search.ts';
 
 interface OfferPhoto {
@@ -23,6 +25,7 @@ interface OfferPhoto {
 
 interface OfferPlan {
   rate_plan_id: number;
+  policy_id: number;
   name: string;
   meals: string;
   total_idr: number;
@@ -84,12 +87,14 @@ export function GuestRoomDetail({ offerId, data, initialLanguage, params, slug }
   const hasDates = Boolean(state.checkIn && state.checkOut && nights > 0);
   const queryString = toSearchQuery(state, slug);
   const resultsHref = `/search?${queryString}`;
+  const cartHref = `/cart?${queryString}`;
   const searchHref = slug ? `/?hotel=${encodeURIComponent(slug)}` : '/';
+  const { cart, addRoom } = useGuestCart(slug, limits.max_rooms);
 
   const [detail, setDetail] = useState<OfferDetail | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'not_found'>('loading');
   const [photoIndex, setPhotoIndex] = useState(0);
-  const [addedPlanId, setAddedPlanId] = useState<number | null>(null);
+  const [cartNotice, setCartNotice] = useState<{ kind: 'added' | 'error'; text: string } | null>(null);
   const galleryRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -98,7 +103,7 @@ export function GuestRoomDetail({ offerId, data, initialLanguage, params, slug }
     const controller = new AbortController();
     abortRef.current = controller;
     setDetail(null);
-    setAddedPlanId(null);
+    setCartNotice(null);
     setPhotoIndex(0);
     setStatus('loading');
 
@@ -151,6 +156,25 @@ export function GuestRoomDetail({ offerId, data, initialLanguage, params, slug }
         ? fill(text.bedroomsMany, { count: detail.bedrooms })
         : null;
 
+  function onAddPlan(plan: OfferPlan) {
+    if (!detail) return;
+    const outcome = addRoom({
+      offer_id: detail.offer_id,
+      rate_plan_id: plan.rate_plan_id,
+      policy_id: plan.policy_id,
+      room_name: detail.name,
+      rate_name: plan.name,
+    });
+    if (outcome.ok) {
+      setCartNotice({ kind: 'added', text: text.addedToCart });
+      return;
+    }
+    setCartNotice({
+      kind: 'error',
+      text: outcome.reason === 'POLICY_MISMATCH' ? text.bookingErrors.POLICY_MISMATCH : text.cartMaxRooms,
+    });
+  }
+
   return (
     <GuestPage
       hotel={hotel}
@@ -168,11 +192,13 @@ export function GuestRoomDetail({ offerId, data, initialLanguage, params, slug }
       }
     >
       <div className="mx-auto flex max-w-4xl flex-col gap-4 py-2 sm:py-4">
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <a href={hasDates ? resultsHref : searchHref} className={buttonClass('second')}>
             {hasDates ? text.backToResults : text.backToSearch}
           </a>
         </div>
+
+        <CartBar roomCount={cart.rooms.length} cartHref={cartHref} language={state.language} />
 
         <CurrencyEstimateNotice language={state.language} currency={state.currency} />
 
@@ -344,13 +370,26 @@ export function GuestRoomDetail({ offerId, data, initialLanguage, params, slug }
                         <span className="text-small text-muted">
                           {fill(text.perNight, { price: priceOf(plan.per_night_idr) })}
                         </span>
-                        <Button kind="main" onClick={() => setAddedPlanId(plan.rate_plan_id)}>
+                        <Button kind="main" onClick={() => onAddPlan(plan)}>
                           {text.addRoom}
                         </Button>
                       </div>
                     </div>
                   ))}
-                  {addedPlanId !== null && <Note>{text.cartNextStep}</Note>}
+                  {cartNotice?.kind === 'added' && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-outline bg-info-soft p-3">
+                      <span className="font-semibold text-ink">{cartNotice.text}</span>
+                      <div className="flex flex-wrap gap-2">
+                        <a href={resultsHref} className={buttonClass('second')}>
+                          {text.addAnotherRoom}
+                        </a>
+                        <a href={cartHref} className={buttonClass('main')}>
+                          {text.goToCart}
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                  {cartNotice?.kind === 'error' && <Note>{cartNotice.text}</Note>}
                 </div>
               )}
             </Card>

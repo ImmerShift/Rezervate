@@ -167,6 +167,44 @@ export async function createTestDatabase() {
          VALUES ($1, '2030-01-01', '2030-01-03', 2, 2, 0, 'available', 'en', 'IDR')`,
         [accountId],
       );
+      const guest = await client.query<{ id: string }>(
+        `INSERT INTO guests (account_id, full_name, email, whatsapp_e164)
+         VALUES ($1, 'Example guest', $2, '+6281234567890') RETURNING id`,
+        [accountId, `guest@${slug}.example.test`],
+      );
+      await client.query(`INSERT INTO reference_numbers (account_id, year, last_sequence) VALUES ($1, 2030, 1)`, [
+        accountId,
+      ]);
+      const resv = await client.query<{ id: string }>(
+        `INSERT INTO reservations (account_id, property_id, guest_id, reference, status, price_snapshot, policy_snapshot)
+         VALUES ($1, $2, $3, $4, 'confirmed', '{}'::jsonb, '{}'::jsonb) RETURNING id`,
+        [accountId, hotel.rows[0]?.id, guest.rows[0]?.id, `EX-2030-00001`],
+      );
+      await client.query(
+        `INSERT INTO reservation_items (account_id, reservation_id, unit_id, unit_type_id, rate_plan_id, check_in, check_out, nights, adults)
+         VALUES ($1, $2, $3, $4, $5, '2030-02-01', '2030-02-03', 2, 2)`,
+        [accountId, resv.rows[0]?.id, whole, type.rows[0]?.id, plan.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO reservation_addons (account_id, reservation_id, name_snapshot, pricing_mode, unit_price_idr, quantity, total_idr)
+         VALUES ($1, $2, 'Example extra', 'per_stay', 100000, 1, 100000)`,
+        [accountId, resv.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO payment_schedules (account_id, reservation_id, sequence, label, amount_idr, due_date)
+         VALUES ($1, $2, 1, 'Full payment', 1000000, '2030-02-01')`,
+        [accountId, resv.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO idempotency_keys (account_id, endpoint, key, request_hash)
+         VALUES ($1, 'A05', 'example-key', '0000000000000000000000000000000000000000000000000000000000000000')`,
+        [accountId],
+      );
+      await client.query(
+        `INSERT INTO consents (account_id, guest_id, reservation_id, property_id, type, text_version)
+         VALUES ($1, $2, $3, $4, 'terms', 'std-1')`,
+        [accountId, guest.rows[0]?.id, resv.rows[0]?.id, hotel.rows[0]?.id],
+      );
       await client.query('COMMIT');
       return { accountId, propertyId: Number(hotel.rows[0]?.id) };
     } finally {

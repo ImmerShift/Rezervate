@@ -20,6 +20,11 @@ describe('public hotel and calendar', () => {
     hotel = app.a.propertyId;
     // Remove seeded example rooms/plans so this suite controls every room and price explicitly.
     for (const table of [
+      'consents',
+      'payment_schedules',
+      'reservation_addons',
+      'reservation_items',
+      'reservations',
       'unit_photos',
       'unit_nights',
       'blocks',

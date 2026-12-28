@@ -49,6 +49,8 @@ export interface GuestHotelData {
   currencies: GuestCurrency[];
   limits: GuestLimits;
   privacy_notice: string;
+  turnstile_site_key: string | null;
+  google_client_id: string | null;
 }
 
 /** Picks the guest language from the saved cookie first, then the browser Accept-Language header. */

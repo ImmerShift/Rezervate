@@ -5,12 +5,14 @@ import { nightCount } from '@rezervate/domain';
 import { fill, type Language, messages } from '@rezervate/i18n';
 import { buttonClass, Card, Failed, Loading, Note, StatusLabel } from '@rezervate/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CartBar } from './booking-parts.tsx';
 import { formatShortDate } from './date-selector.tsx';
 import { CurrencyEstimateNotice, GuestHeaderControls } from './guest-controls.tsx';
 import { formatGuestPrice, formatLongDate, unavailableText, whatsappHref } from './guest-format.ts';
 import type { GuestHotelData } from './load-hotel.ts';
 import { GuestPage } from './page-frame.tsx';
 import { toSearchQuery } from './search-state.ts';
+import { useGuestCart } from './use-guest-cart.ts';
 import { useGuestSearch } from './use-guest-search.ts';
 
 interface SearchPhoto {
@@ -77,6 +79,8 @@ export function GuestResultsShell({ data, initialLanguage, params, slug }: Props
 
   const hasDates = Boolean(state.checkIn && state.checkOut && nights > 0);
   const queryString = toSearchQuery(state, slug);
+  const cartHref = `/cart?${queryString}`;
+  const { cart } = useGuestCart(slug, limits.max_rooms);
 
   const load = useCallback(() => {
     abortRef.current?.abort();
@@ -163,6 +167,8 @@ export function GuestResultsShell({ data, initialLanguage, params, slug }: Props
       }
     >
       <div className="mx-auto flex max-w-4xl flex-col gap-4 py-2 sm:py-4">
+        <CartBar roomCount={cart.rooms.length} cartHref={cartHref} language={state.language} />
+
         <CurrencyEstimateNotice language={state.language} currency={state.currency} />
 
         <Card

@@ -34,7 +34,7 @@ import {
   todayIn,
 } from '@rezervate/domain';
 import type { Language } from '@rezervate/i18n';
-import { and, asc, between, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, between, eq, gt, gte, inArray, lte, ne, or } from 'drizzle-orm';
 
 export interface PublicPhoto {
   id: number;
@@ -46,6 +46,7 @@ export interface PublicPhoto {
 
 export interface PublicOfferPlan {
   rate_plan_id: number;
+  policy_id: number;
   name: string;
   meals: string;
   total_idr: number;
@@ -255,6 +256,7 @@ async function loadPricingContext(
     .select({
       unitId: unitRatePlans.unitId,
       id: ratePlans.id,
+      policyId: ratePlans.policyId,
       name: ratePlans.name,
       translations: ratePlans.translations,
       mealsIncluded: ratePlans.mealsIncluded,
@@ -313,7 +315,13 @@ async function loadPricingContext(
   const nightRows = await tx
     .select({ unitId: unitNights.unitId, date: unitNights.nightDate })
     .from(unitNights)
-    .where(and(inArray(unitNights.unitId, unitIds), between(unitNights.nightDate, input.from, input.to)));
+    .where(
+      and(
+        inArray(unitNights.unitId, unitIds),
+        between(unitNights.nightDate, input.from, input.to),
+        or(ne(unitNights.kind, 'hold'), gt(unitNights.holdExpiresAt, input.now)),
+      ),
+    );
   const photoRows = await tx
     .select({
       id: unitPhotos.id,
@@ -345,6 +353,7 @@ async function loadPricingContext(
     if (!planMeta.has(row.id)) {
       planMeta.set(row.id, {
         id: row.id,
+        policyId: row.policyId,
         name: pickText(input.locale, row.name, row.translations?.id?.name),
         meals: row.mealsIncluded,
         depositPercent: row.depositPercent,
@@ -522,6 +531,7 @@ interface OfferMeta {
 
 interface PlanMeta {
   id: number;
+  policyId: number;
   name: string;
   meals: string;
   depositPercent: number;
@@ -543,6 +553,7 @@ const mapPlans = (
     const meta = planMeta.get(plan.ratePlanId);
     return {
       rate_plan_id: plan.ratePlanId,
+      policy_id: meta?.policyId ?? 0,
       name: meta?.name ?? '',
       meals: meta?.meals ?? 'none',
       total_idr: plan.totalIdr,
