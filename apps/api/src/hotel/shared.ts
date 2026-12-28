@@ -1,8 +1,9 @@
 // Used by the requests of the hotel setup.
-import { activityLogs, properties, type Transaction } from '@rezervate/db';
+import { activityLogs, type Pool, properties, type Transaction, withAccount } from '@rezervate/db';
 import { canSeeHotel } from '@rezervate/domain';
+import { ERROR_CODES } from '@rezervate/shared';
 import { asc, eq } from 'drizzle-orm';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import * as z from 'zod';
 import type { Staff } from '../staff/require-staff.ts';
 
@@ -18,6 +19,25 @@ export const optionalText = (most: number) =>
 export const fieldsOf = (error: z.ZodError): string[] => [
   ...new Set(error.issues.map((issue) => String(issue.path[0]))),
 ];
+
+/** Sends 400 with the field names that failed validation. */
+export const sendInvalid = (reply: FastifyReply, fields: readonly unknown[]) =>
+  reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
+
+/** True when PostgreSQL refused an insert or update because a unique key already exists. */
+export const isDuplicate = (error: unknown): boolean =>
+  (error as { cause?: { code?: string } }).cause?.code === '23505';
+
+/** Reads a list for the staff member's current hotel, or null when they can see no hotel. */
+export const listForCurrentHotel = <T>(
+  pool: Pool,
+  request: { accountId?: number | null; staff?: Staff | null },
+  find: (tx: Transaction, propertyId: number) => Promise<T>,
+) =>
+  withAccount(pool, request.accountId as number, async (tx) => {
+    const current = await currentHotel(tx, request.staff as Staff);
+    return current ? { hotel: current, found: await find(tx, current.id) } : null;
+  });
 
 const hotelsOf = async (tx: Transaction, staff: Staff) => {
   const all = await tx.select().from(properties).where(eq(properties.isActive, true)).orderBy(asc(properties.id));

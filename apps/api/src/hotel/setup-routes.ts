@@ -10,6 +10,7 @@ import {
   unitPhotos,
   unitRatePlans,
   units,
+  unitTypes,
   users,
   withAccount,
 } from '@rezervate/db';
@@ -49,13 +50,14 @@ interface Deps {
 
 type Property = typeof properties.$inferSelect;
 
-/** At least 1 active room with a photo of its own or of its room type. */
+/** At least 1 active room in an active room type with a photo of its own or of its room type. */
 async function hasRoomWithPhoto(tx: Transaction, propertyId: number) {
   const [found] = await tx
     .select({ id: units.id })
     .from(units)
+    .innerJoin(unitTypes, eq(unitTypes.id, units.unitTypeId))
     .innerJoin(unitPhotos, or(eq(unitPhotos.unitId, units.id), eq(unitPhotos.unitTypeId, units.unitTypeId)))
-    .where(and(eq(units.propertyId, propertyId), eq(units.isActive, true)))
+    .where(and(eq(units.propertyId, propertyId), eq(units.isActive, true), eq(unitTypes.isActive, true)))
     .limit(1);
   return Boolean(found);
 }
@@ -92,7 +94,15 @@ async function allRoomsPriced(tx: Transaction, propertyId: number) {
   const online = await tx
     .select({ id: units.id })
     .from(units)
-    .where(and(eq(units.propertyId, propertyId), eq(units.isActive, true), eq(units.bookableOnline, true)));
+    .innerJoin(unitTypes, eq(unitTypes.id, units.unitTypeId))
+    .where(
+      and(
+        eq(units.propertyId, propertyId),
+        eq(units.isActive, true),
+        eq(unitTypes.isActive, true),
+        eq(units.bookableOnline, true),
+      ),
+    );
   const planned = await tx
     .select({ id: unitRatePlans.unitId })
     .from(unitRatePlans)

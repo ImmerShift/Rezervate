@@ -39,10 +39,12 @@ export function withTax(amount: number, rules: TaxRules): Total {
     const base = rules.taxOnService ? value + charge : value;
     return result(value, charge, divide(base * tax, WHOLE));
   }
-  // Takes the parts out of the price. The tax takes the rest, so the parts always add up to the price.
+  // Takes the parts out of the price. With tax > 0, tax takes the 1-rupiah rounding remainder.
+  if (tax === 0n && service === 0n) return result(value, 0n, 0n);
   const price = rules.taxOnService
     ? divide(value * WHOLE * WHOLE, (WHOLE + service) * (WHOLE + tax))
     : divide(value * WHOLE, WHOLE + service + tax);
+  if (tax === 0n) return result(price, value - price, 0n);
   const charge = divide(price * service, WHOLE);
   return result(price, charge, value - price - charge);
 }

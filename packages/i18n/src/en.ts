@@ -440,7 +440,7 @@ export const en = {
       priority: 'Priority',
       priorityHint: '0 to 1000. When 2 seasons share a night, the higher number wins.',
       prices: 'Night price of each room in rupiah',
-      priceHint: '0 means the room price.',
+      priceHint: 'Leave empty to skip a room. Type 0 to use its room price.',
       range: '{from} to {to}',
       summary: 'Priority {priority}. {prices}',
       roomPrice: '{room}: {price}',

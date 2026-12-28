@@ -121,6 +121,14 @@ describe('rooms and closed dates', () => {
     assert.deepEqual(hidden.json(), { code: 'TYPE_IN_USE', details: { date: march(12) } });
     assert.equal((await change('rooms', 'GV3', { is_active: false })).statusCode, 200);
     assert.equal((await change('rooms', 'GV3', { is_active: true })).statusCode, 200);
+
+    // Switching off a room type hides its rooms from closed dates even when the child room stays active.
+    assert.equal((await change('room-types', 'POOL', { is_active: false })).statusCode, 200);
+    const ps1 = await roomOf('PS1');
+    const blockRooms = (await t.ask('owner', 'GET', '/admin/blocks')).json().rooms;
+    assert.ok(!blockRooms.some((room: { id: number }) => room.id === ps1.id));
+    assert.equal((await close('PS1', march(20), march(21))).statusCode, 404);
+    assert.equal((await change('room-types', 'POOL', { is_active: true })).statusCode, 200);
   });
 
   test('T-151 T-152 6.2.13 to 6.2.18 a villa closes with its rooms', async () => {

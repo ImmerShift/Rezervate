@@ -138,8 +138,8 @@ function variableWeight(name: string): number {
   return /^--e-global-color-[0-9a-f]{7}$/.test(name) ? 20 : 0;
 }
 
-export function findColors(css: string, themeColor?: string): string[] {
-  const all = declarations(css);
+export function findColors(css: string | readonly Declaration[], themeColor?: string): string[] {
+  const all = typeof css === 'string' ? declarations(css) : css;
   const variables = new Map(all.filter((d) => d.name.startsWith('--')).map((d) => [d.name, d.value]));
   const resolve = (value: string) => {
     const name = /^var\(\s*(--[\w-]+)/.exec(value)?.[1];
@@ -209,14 +209,17 @@ const NEAREST: Record<string, GuestFont> = {
 
 const firstFamily = (value: string) => (value.split(',')[0] as string).replace(/["']/g, '').trim();
 
-export function findFonts(css: string, links: readonly string[]): { fonts: string[]; font: GuestFont | null } {
+export function findFonts(
+  css: string | readonly Declaration[],
+  links: readonly string[],
+): { fonts: string[]; font: GuestFont | null } {
   const score = new Map<string, { name: string; weight: number }>();
   const add = (name: string, weight: number) => {
     if (!name || name.length > 40 || NOT_A_FONT.test(name)) return;
     const key = name.toLowerCase();
     score.set(key, { name, weight: (score.get(key)?.weight ?? 0) + weight });
   };
-  for (const { selector, name, value } of declarations(css)) {
+  for (const { selector, name, value } of typeof css === 'string' ? declarations(css) : css) {
     const global = /^--e-global-typography-(primary|text|secondary)-font-family$/.exec(name)?.[1];
     if (global) add(firstFamily(value), { primary: 100, text: 80, secondary: 40 }[global as 'primary']);
     else if (name === 'font-family') {
@@ -309,15 +312,16 @@ export async function scanWebsite(typed: string, get: Get = safeGet): Promise<Si
   const css = [...inline, ...texts].join('\n').slice(0, MAX_ALL_CSS);
 
   const theme = tags(html, 'meta').find((meta) => meta.name?.toLowerCase() === 'theme-color')?.content;
-  const colors = findColors(css, theme);
+  const parsed = declarations(css);
+  const colors = findColors(parsed, theme);
   const fonts = findFonts(
-    css,
+    parsed,
     links.map((link) => link.href).filter((href): href is string => Boolean(href)),
   );
 
   let logo: Buffer | null = null;
   const pictures = tags(html, 'img')
-    .map((img) => ({ words: `${img.class} ${img.alt} ${img.src} ${img['data-src']}`, src: img['data-src'] ?? img.src }))
+    .map((img) => ({ words: `${img.class} ${img.alt} ${img.src} ${img['data-src']}`, src: img['data-src'] || img.src }))
     .filter(
       ({ words }) => /logo/i.test(words) && !/footer|preload|favicon|tripadvisor|partner|payment|award/i.test(words),
     );

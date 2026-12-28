@@ -77,11 +77,12 @@ export function TypeForm({
     const body = {
       ...Object.fromEntries([...texts, 'bed_setup'].map((name) => [name, value(name)])),
       ...Object.fromEntries(
-        ['bedrooms', 'bathrooms', 'guests_included', 'max_guests', 'base_rate_idr', 'size_sqm'].map((name) => [
+        ['bedrooms', 'guests_included', 'max_guests', 'base_rate_idr', 'size_sqm'].map((name) => [
           name,
           numberOf(data.get(name)),
         ]),
       ),
+      bathrooms: numberOf(data.get('bathrooms'), { decimal: true }),
       extra_guest_fee_idr: numberOf(data.get('extra_guest_fee_idr')) ?? 0,
       cleaning_fee_idr: numberOf(data.get('cleaning_fee_idr')) ?? 0,
       default_min_nights: numberOf(data.get('default_min_nights')) ?? 1,

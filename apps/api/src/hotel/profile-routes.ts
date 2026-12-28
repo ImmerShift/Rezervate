@@ -14,7 +14,7 @@ import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
 import { record } from '../staff/finish-sign-in.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
-import { currentHotel, namedHotel, optionalText, recordChange } from './shared.ts';
+import { currentHotel, fieldsOf, namedHotel, optionalText, recordChange, sendInvalid } from './shared.ts';
 
 const TYPES = ['villa', 'hotel', 'resort'] as const;
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -151,11 +151,9 @@ export function profileRoutes(server: FastifyInstance, { pool, hotel, now }: Dep
   });
 
   server.patch('/admin/hotel', { preHandler: change }, async (request, reply) => {
-    const invalid = (fields: unknown[]) =>
-      reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const parsed = changeBody.safeParse(request.body);
     // The form shows the message below each of these fields (7.2.7).
-    if (!parsed.success) return invalid([...new Set(parsed.error.issues.map((issue) => issue.path[0]))]);
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { property_id: propertyId, version, ...values } = parsed.data;
 
     const result = await withAccount(pool, request.accountId as number, async (tx) => {

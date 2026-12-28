@@ -19,7 +19,7 @@ export async function takeTry(redis: Redis, key: string): Promise<boolean> {
  * The count of wrong tries of 1 person. `name` is the email, or the phone number of a person with no email,
  * so the 2 ways to sign in share 1 count. Redis holds a hash and no address.
  */
-export const triesOf = (kind: 'signin' | 'me' | 'code', accountId: number, name: string) =>
+export const triesOf = (kind: 'signin' | 'me' | 'code' | 'email_verify', accountId: number, name: string) =>
   `${kind}:${accountId}:${hashLinkSecret(name)}`;
 
 /** The name of a person for the counts. The database makes sure that 1 of the 2 is there. */

@@ -23,7 +23,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
 import { requireStaff } from '../staff/require-staff.ts';
-import { recordChange } from './shared.ts';
+import { fieldsOf, recordChange, sendInvalid } from './shared.ts';
 
 /** 0 to 30 with at most 2 decimals, as text (7.3.1). */
 const percent = z
@@ -176,10 +176,8 @@ export function settingsRoutes(server: FastifyInstance, { pool, hotel, now, base
   // A logo of 1 MB is larger as base64 than the usual limit of a request.
   const large = { preHandler: owner, bodyLimit: 2 * LOGO_MAX_BYTES };
   server.patch('/admin/settings', large, async (request, reply) => {
-    const invalid = (fields: unknown[]) =>
-      reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const parsed = changeBody.safeParse(request.body);
-    if (!parsed.success) return invalid([...new Set(parsed.error.issues.map((issue) => issue.path[0]))]);
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { version, logo, ...values } = parsed.data;
     const image = logo ? Buffer.from(logo, 'base64') : null;
     if (image && image.length > LOGO_MAX_BYTES) {
@@ -190,7 +188,7 @@ export function settingsRoutes(server: FastifyInstance, { pool, hotel, now, base
 
     const domain = values.custom_domain;
     if (domain) {
-      if (!isCustomDomain(domain, baseDomain)) return invalid(['custom_domain']);
+      if (!isCustomDomain(domain, baseDomain)) return sendInvalid(reply, ['custom_domain']);
       const [business] = await withAccount(pool, request.accountId as number, (tx) =>
         tx.select({ slug: accounts.slug, current: accounts.customDomain }).from(accounts),
       );
@@ -258,7 +256,7 @@ export function settingsRoutes(server: FastifyInstance, { pool, hotel, now, base
       if (domainTaken(error)) return { status: 409, code: ERROR_CODES.domainInUse, fields: undefined };
       throw error;
     });
-    if (result?.status === 400) return invalid(result.fields ?? []);
+    if (result?.status === 400) return sendInvalid(reply, result.fields ?? []);
     if (result) return reply.code(409).send({ code: 'code' in result ? result.code : ERROR_CODES.versionConflict });
     return { saved: true, version: version + 1 };
   });

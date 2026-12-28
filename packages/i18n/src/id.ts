@@ -434,7 +434,7 @@ export const id: Translation = {
       priority: 'Prioritas',
       priorityHint: '0 sampai 1000. Bila 2 musim berbagi malam, angka lebih tinggi menang.',
       prices: 'Harga per malam tiap kamar dalam rupiah',
-      priceHint: '0 berarti harga kamar.',
+      priceHint: 'Biarkan kosong untuk melewati kamar. Tulis 0 untuk memakai harga kamar.',
       range: '{from} sampai {to}',
       summary: 'Prioritas {priority}. {prices}',
       roomPrice: '{room}: {price}',

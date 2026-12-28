@@ -1,11 +1,11 @@
 // Closed dates of a room (6.5): requests B63 and B64, and the list for the screen.
-import { blocks, lockHotel, openNights, type Pool, takeNights, units, withAccount } from '@rezervate/db';
+import { blocks, lockHotel, openNights, type Pool, takeNights, units, unitTypes, withAccount } from '@rezervate/db';
 import { nightCount } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq, gt, isNull } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
-import { currentHotel, fieldsOf, optionalText, recordChange } from '../hotel/shared.ts';
+import { currentHotel, fieldsOf, optionalText, recordChange, sendInvalid } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { todayOfBusiness, visible } from './room-routes.ts';
 
@@ -62,7 +62,8 @@ export function closedDateRoutes(server: FastifyInstance, { pool, hotel, now }: 
       const rooms = await tx
         .select({ id: units.id, name: units.name })
         .from(units)
-        .where(and(eq(units.propertyId, current.id), eq(units.isActive, true)))
+        .innerJoin(unitTypes, eq(unitTypes.id, units.unitTypeId))
+        .where(and(eq(units.propertyId, current.id), eq(units.isActive, true), eq(unitTypes.isActive, true)))
         .orderBy(asc(units.code));
       const items = await tx
         .select()
@@ -88,20 +89,26 @@ export function closedDateRoutes(server: FastifyInstance, { pool, hotel, now }: 
   });
 
   server.post('/admin/blocks', { preHandler: change }, async (request, reply) => {
-    const invalid = (fields: string[]) =>
-      reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const parsed = body.safeParse(request.body);
-    if (!parsed.success) return invalid(fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { room_id: roomId, from, to, block_type: blockType, note } = parsed.data;
     // 6.5.5
-    if (nightCount(from, to) < 1 || nightCount(from, to) > MOST_NIGHTS) return invalid(['to']);
+    if (nightCount(from, to) < 1 || nightCount(from, to) > MOST_NIGHTS) return sendInvalid(reply, ['to']);
 
     const accountId = request.accountId as number;
     try {
       const result = await withAccount(pool, accountId, async (tx) => {
-        const [row] = await tx.select().from(units).where(eq(units.id, roomId));
+        const [row] = await tx.select({ propertyId: units.propertyId }).from(units).where(eq(units.id, roomId));
         const room = await visible(tx, request.staff as Staff, row);
-        if (!room?.isActive) return 'no room' as const;
+        if (!room) return 'no room' as const;
+        // Lock the hotel before checking active flags so a room deactivation cannot race this block.
+        await lockHotel(tx, room.propertyId);
+        const [active] = await tx
+          .select({ id: units.id })
+          .from(units)
+          .innerJoin(unitTypes, eq(unitTypes.id, units.unitTypeId))
+          .where(and(eq(units.id, roomId), eq(units.isActive, true), eq(unitTypes.isActive, true)));
+        if (!active) return 'no room' as const;
         // 6.5.4
         if (from < (await todayOfBusiness(tx, now()))) return 'past' as const;
         const [made] = await tx
@@ -132,7 +139,7 @@ export function closedDateRoutes(server: FastifyInstance, { pool, hotel, now }: 
         return { id: blockId };
       });
       if (result === 'no room') return reply.code(404).send({ code: ERROR_CODES.notFound });
-      if (result === 'past') return invalid(['from']);
+      if (result === 'past') return sendInvalid(reply, ['from']);
       return reply.code(201).send(result);
     } catch (error) {
       if (!(error instanceof Taken)) throw error;

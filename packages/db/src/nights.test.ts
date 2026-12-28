@@ -162,4 +162,14 @@ describe('nights of rooms', () => {
     assert.deepEqual(await link([v1, v2]), { clash: march(15) });
     assert.deepEqual(await rows(), ['0:15', '1:10', '2:15']);
   });
+
+  test('changing linked rooms keeps past linked occupancy rows as history', async () => {
+    await close(v1, '2027-02-20', '2027-02-22');
+    await close(v1, march(10), march(11));
+    assert.deepEqual(await link([v2]), {});
+    const all = (await inside((tx) => tx.select().from(unitNights)))
+      .map((row) => `${[villa, v1, v2, other].indexOf(row.unitId)}:${row.nightDate}${row.linkedUnitId ? 'L' : ''}`)
+      .sort();
+    assert.deepEqual(all, ['0:2027-02-20L', '0:2027-02-21L', '1:2027-02-20', '1:2027-02-21', '1:2027-03-10']);
+  });
 });

@@ -4,13 +4,30 @@ import { canHelp, type Role } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
+import sharp from 'sharp';
 import * as z from 'zod';
 import { record } from './finish-sign-in.ts';
-import { isSmallJpeg } from './jpeg.ts';
 import { requireStaff, type Staff } from './require-staff.ts';
 
+const MAX_BYTES = 100_000;
+const MAX_SIDE = 512;
 const putBody = z.object({ image: z.base64().min(4).max(140_000) });
 const userId = z.object({ id: z.coerce.number().int().positive() });
+
+/** Checks a small JPEG and re-encodes it without camera metadata such as GPS location. */
+async function cleanStaffJpeg(bytes: Buffer): Promise<Buffer | null> {
+  if (bytes.length < 4 || bytes.length > MAX_BYTES) return null;
+  if (!bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return null;
+  try {
+    const picture = sharp(bytes, { limitInputPixels: MAX_SIDE * MAX_SIDE });
+    const { format, width = 0, height = 0 } = await picture.metadata();
+    if (format !== 'jpeg' || width <= 0 || width > MAX_SIDE || height <= 0 || height > MAX_SIDE) return null;
+    const cleaned = await picture.rotate().jpeg({ quality: 85 }).toBuffer();
+    return cleaned.length <= MAX_BYTES ? cleaned : null;
+  } catch {
+    return null;
+  }
+}
 
 /** For each person with a picture: a number that changes with the picture, so a screen loads the new one. */
 export async function photoVersions(tx: Transaction) {
@@ -48,8 +65,9 @@ export function photoRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       const accountId = request.accountId as number;
       const staff = request.staff as Staff;
       const id = person(request.params, staff);
-      const image = Buffer.from(putBody.parse(request.body).image, 'base64');
-      if (!isSmallJpeg(image)) return reply.code(400).send({ code: ERROR_CODES.validationFailed });
+      const raw = Buffer.from(putBody.parse(request.body).image, 'base64');
+      const image = await cleanStaffJpeg(raw);
+      if (!image) return reply.code(400).send({ code: ERROR_CODES.validationFailed });
       const saved = await withAccount(pool, accountId, async (tx) => {
         if (!(await target(tx, staff, id))) return false;
         const row = { image, updatedAt: now() };

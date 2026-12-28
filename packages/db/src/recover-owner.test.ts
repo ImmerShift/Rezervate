@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { hashLinkSecret } from './link-secret.ts';
 import { verifyPassword } from './password.ts';
 import { recoverOwner } from './recover-owner.ts';
 import { createTestDatabase } from './testing.ts';
@@ -28,13 +29,23 @@ before(async () => {
 });
 after(() => database.drop());
 
-test('the team gets an owner back in, and leaves a record with the proof', async () => {
-  const request = { business: 'hotel-a', owner: 'owner@hotel-a.example.test', proof: 'Video call', by: 'Team member' };
+test('the team gets an owner back in, trims the business name, clears lockouts and leaves proof', async () => {
+  const cleared: string[] = [];
+  const clearLockouts = async (keys: string[]) => {
+    cleared.push(...keys);
+  };
+  const request = {
+    business: ' HOTEL-A ',
+    owner: 'owner@hotel-a.example.test',
+    proof: 'Video call',
+    by: 'Team member',
+  };
   // An address of a different business changes nothing.
-  assert.equal(await recoverOwner(database.migrationUrl, { ...request, business: 'hotel-b' }), null);
-  await assert.rejects(recoverOwner(database.migrationUrl, { ...request, proof: ' ' }));
+  assert.equal(await recoverOwner(database.migrationUrl, { ...request, business: 'hotel-b' }, clearLockouts), null);
+  assert.deepEqual(cleared, []);
+  await assert.rejects(recoverOwner(database.migrationUrl, { ...request, proof: ' ' }, clearLockouts));
 
-  const password = await recoverOwner(database.migrationUrl, request);
+  const password = await recoverOwner(database.migrationUrl, request, clearLockouts);
   assert.ok(password);
   const [owner] = await rows('SELECT * FROM users');
   assert.equal(await verifyPassword(password, owner.password_hash), true);
@@ -44,4 +55,6 @@ test('the team gets an owner back in, and leaves a record with the proof', async
   const [record] = await rows(`SELECT * FROM activity_logs WHERE action = 'owner.recovered'`);
   assert.equal(record.actor_type, 'team');
   assert.deepEqual(record.metadata_redacted, { by: 'Team member', proof: 'Video call' });
+  const hashed = hashLinkSecret('owner@hotel-a.example.test');
+  assert.deepEqual(cleared, [`signin:${account}:${hashed}`, `code:${account}:${hashed}`]);
 });

@@ -13,9 +13,9 @@ import {
 import { todayIn } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq } from 'drizzle-orm';
-import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
+import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
-import { currentHotel, fieldsOf, namedHotel, optionalText, recordChange } from '../hotel/shared.ts';
+import { currentHotel, fieldsOf, namedHotel, optionalText, recordChange, sendInvalid } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { codeTaken, notFound, refuse, versionConflict } from './refusal.ts';
 
@@ -198,8 +198,6 @@ interface Deps {
 export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) {
   const read = [hotel, requireStaff(pool, 'readRooms', now)];
   const change = [hotel, requireStaff(pool, 'changeRooms', now)];
-  const invalid = (reply: FastifyReply, fields: string[]) =>
-    reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
 
   server.get('/admin/room-types', { preHandler: read }, async (request, reply) => {
     const found = await withAccount(pool, request.accountId as number, async (tx) => {
@@ -237,9 +235,9 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
 
   server.post('/admin/room-types', { preHandler: change }, async (request, reply) => {
     const parsed = newType.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { property_id: propertyId, ...values } = parsed.data;
-    if (values.guests_included > values.max_guests) return invalid(reply, ['guests_included']);
+    if (values.guests_included > values.max_guests) return sendInvalid(reply, ['guests_included']);
     const result = await withAccount(pool, request.accountId as number, async (tx) => {
       if (!(await namedHotel(tx, request.staff as Staff, propertyId))) return notFound();
       const [made] = await tx
@@ -261,7 +259,7 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
   server.patch('/admin/room-types/:id', { preHandler: change }, async (request, reply) => {
     const { id } = byId.parse(request.params);
     const parsed = typeChange.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { version: expected, ...values } = parsed.data;
     const result = await withAccount(pool, request.accountId as number, async (tx) => {
       const staff = request.staff as Staff;
@@ -304,10 +302,10 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
 
   server.post('/admin/rooms', { preHandler: change }, async (request, reply) => {
     const parsed = newRoom.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { room_type_id: typeId, ...values } = parsed.data;
     if ((values.ceiling_rate_idr ?? Number.MAX_SAFE_INTEGER) < (values.floor_rate_idr ?? 0)) {
-      return invalid(reply, ['ceiling_rate_idr']);
+      return sendInvalid(reply, ['ceiling_rate_idr']);
     }
     const result = await withAccount(pool, request.accountId as number, async (tx) => {
       // The lock stops 2 requests that each add the 1 room of a one of a kind type.
@@ -365,7 +363,7 @@ export function roomRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
   server.patch('/admin/rooms/:id', { preHandler: change }, async (request, reply) => {
     const { id } = byId.parse(request.params);
     const parsed = roomChange.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { version: expected, part_ids: parts, ...values } = parsed.data;
     const result = await withAccount(pool, request.accountId as number, async (tx) => {
       // The lock keeps the version until the end, so the links are not saved for an old form.

@@ -1,10 +1,10 @@
 // Extras and vouchers (6.7): requests B65, B66, B68 and B69.
-import { addons, type Pool, promoCodes, type Transaction, withAccount } from '@rezervate/db';
+import { addons, type Pool, promoCodes, withAccount } from '@rezervate/db';
 import { ERROR_CODES } from '@rezervate/shared';
 import { asc, eq } from 'drizzle-orm';
-import type { FastifyInstance, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
+import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
-import { currentHotel, day, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
+import { day, fieldsOf, listForCurrentHotel, namedHotel, recordChange, sendInvalid } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { hotelOfRooms } from './price-routes.ts';
 import { codeTaken, notFound, refuse, send } from './refusal.ts';
@@ -147,20 +147,9 @@ interface Deps {
 export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) {
   const read = [hotel, requireStaff(pool, 'readVouchers', now)];
   const change = [hotel, requireStaff(pool, 'changeVouchers', now)];
-  const invalid = (reply: FastifyReply, fields: string[]) =>
-    reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
-  /** The list of the current hotel. */
-  const listOf = <T>(
-    request: { accountId?: number | null; staff?: Staff | null },
-    find: (tx: Transaction, propertyId: number) => Promise<T>,
-  ) =>
-    withAccount(pool, request.accountId as number, async (tx) => {
-      const current = await currentHotel(tx, request.staff as Staff);
-      return current ? { hotel: current, found: await find(tx, current.id) } : null;
-    });
 
   server.get('/admin/extras', { preHandler: read }, async (request, reply) => {
-    const list = await listOf(request, (tx, propertyId) =>
+    const list = await listForCurrentHotel(pool, request, (tx, propertyId) =>
       tx.select().from(addons).where(eq(addons.propertyId, propertyId)).orderBy(asc(addons.id)),
     );
     if (!list) return send(reply, notFound());
@@ -172,9 +161,9 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
 
   server.post('/admin/extras', { preHandler: change }, async (request, reply) => {
     const parsed = extraBody.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { property_id: propertyId, id, version, ...values } = parsed.data;
-    if (id ? !version : !propertyId) return invalid(reply, [id ? 'version' : 'property_id']);
+    if (id ? !version : !propertyId) return sendInvalid(reply, [id ? 'version' : 'property_id']);
     const accountId = request.accountId as number;
     const result = await withAccount(pool, accountId, async (tx) => {
       const staff = request.staff as Staff;
@@ -206,7 +195,7 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
   });
 
   server.get('/admin/vouchers', { preHandler: read }, async (request, reply) => {
-    const list = await listOf(request, (tx, propertyId) =>
+    const list = await listForCurrentHotel(pool, request, (tx, propertyId) =>
       tx.select().from(promoCodes).where(eq(promoCodes.propertyId, propertyId)).orderBy(asc(promoCodes.id)),
     );
     if (!list) return send(reply, notFound());
@@ -223,9 +212,9 @@ export function offerRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
 
   server.post('/admin/vouchers', { preHandler: change }, async (request, reply) => {
     const parsed = voucherBody.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { property_id: propertyId, id, version, ...values } = parsed.data;
-    if (id ? !version : !propertyId) return invalid(reply, [id ? 'version' : 'property_id']);
+    if (id ? !version : !propertyId) return sendInvalid(reply, [id ? 'version' : 'property_id']);
     const accountId = request.accountId as number;
     const result = await withAccount(pool, accountId, async (tx) => {
       const staff = request.staff as Staff;

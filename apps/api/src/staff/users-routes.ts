@@ -19,6 +19,7 @@ import { and, asc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { isDuplicate } from '../hotel/shared.ts';
 import { changeEmail } from './change-email.ts';
 import { record } from './finish-sign-in.ts';
 import { endLinks, INVITE_LIFE_MS, newLink } from './password-links.ts';
@@ -318,6 +319,9 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
       if (!active && user.email) await endLinks(tx, user.email, time);
       for (const change of changes) await record(tx, request, actor, change, user.id);
       return { user, reset };
+    }).catch((error: unknown) => {
+      if (isDuplicate(error)) return ERROR_CODES.emailInUse;
+      throw error;
     });
 
     if (typeof result === 'string') {

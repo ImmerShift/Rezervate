@@ -40,7 +40,6 @@ Open only what your task needs.
 | `packages/domain` | Rules for money, availability and bookings. No network and no database code |
 | `packages/db` | Tables, migrations and tenant-safe database access |
 | `packages/integrations` | Outside services: payments, channel manager, messages |
-| `packages/ai` | AI calls, limits and tools |
 | `packages/i18n` | Translations, dates and currency format |
 | `packages/ui` | Shared design parts |
 | `packages/shared` | Types, checks and error codes |

@@ -1,4 +1,4 @@
-import { createPool } from '@rezervate/db';
+import { assertSafeDatabaseUser, createPool } from '@rezervate/db';
 import { databaseUrl, readSettings, redisUrl, SettingsError } from '@rezervate/shared';
 import { refreshRates } from './exchange-rates.ts';
 import { startSystemQueue } from './system-queue.ts';
@@ -15,6 +15,12 @@ function settings() {
 
 const { REDIS_URL, DATABASE_URL } = settings();
 const pool = createPool(DATABASE_URL);
+try {
+  await assertSafeDatabaseUser(pool);
+} catch (error) {
+  console.error(`The worker cannot start. ${(error as Error).message}`);
+  process.exit(1);
+}
 const system = startSystemQueue(REDIS_URL, undefined, { 'exchange-rates': () => refreshRates(pool) });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

@@ -46,12 +46,18 @@ export interface RoomList {
 }
 
 /**
- * A number as the server wants it. A rupiah amount can have separators, such as 1.100.000 or 1,100,000.
- * A text that is no number goes as it is, so the server names the field.
+ * A number as the server wants it. Integer fields accept plain digits or thousands separators (1.100.000,
+ * 1,100,000) and reject stray decimals like 10000.000 so a missing dot cannot cut a price by 1,000x.
+ * Set `decimal: true` only for fields that allow fractions, such as bathrooms.
  */
-export function numberOf(value: FormDataEntryValue | null): number | string | null {
+export function numberOf(value: FormDataEntryValue | null, { decimal = false } = {}): number | string | null {
   const text = String(value ?? '').trim();
   if (!text) return null;
-  const digits = /^-?\d{1,3}([.,]\d{3})+$/.test(text) ? text.replace(/[.,]/g, '') : text.replace(',', '.');
-  return Number.isFinite(Number(digits)) ? Number(digits) : text;
+  if (decimal) {
+    const normalized = text.replace(',', '.');
+    return /^-?\d+(\.\d+)?$/.test(normalized) ? Number(normalized) : text;
+  }
+  if (/^-?\d+$/.test(text)) return Number(text);
+  if (/^-?\d{1,3}([.,]\d{3})+$/.test(text)) return Number(text.replace(/[.,]/g, ''));
+  return text;
 }

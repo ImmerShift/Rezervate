@@ -71,6 +71,14 @@ test('a scan reads the page, its own style files and the logo, and no file of an
   assert.equal(look.font, 'Lora');
   assert.deepEqual(look.logo, PNG);
   assert.ok(!asked.some((address) => address.includes('other.example') || address.includes('favicon')));
+
+  // An empty data-src attribute must still fall back to src.
+  const emptyDataSrc = site({
+    'https://hotel.example/':
+      '<style>.btn{background:#b47e35}</style><img alt="Hotel logo" data-src="" src="/logo.png">',
+    'https://hotel.example/logo.png': PNG,
+  });
+  assert.deepEqual((await scanWebsite('hotel.example', emptyDataSrc.get)).logo, PNG);
 });
 
 test('a parked page, an empty page and a private address each say why', async () => {

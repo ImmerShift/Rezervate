@@ -27,6 +27,17 @@ test('7.3.2 with included prices the total stays the price, and the parts add up
       assert.equal(parts.total, amount);
     }
   }
+  // When tax is 0%, tax must never become -1 or +1 from rounding.
+  for (const amount of [0, 17_000, 100_000, 100_006, 1_250_000]) {
+    for (const serviceCharge of [0, 1000, 1100, 1500]) {
+      for (const taxOnService of [true, false]) {
+        const parts = withTax(amount, { serviceCharge, tax: 0, mode: 'included', taxOnService });
+        assert.equal(parts.tax, 0);
+        assert.equal(parts.total, amount);
+        assert.ok(parts.price >= 0 && parts.serviceCharge >= 0);
+      }
+    }
+  }
 });
 
 test('3.8.2 a half rupiah rounds up, and only whole rupiah go in', () => {

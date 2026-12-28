@@ -12,9 +12,9 @@ import {
 import { refundStepsFault } from '@rezervate/domain';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import type { FastifyInstance, FastifyReply, preHandlerAsyncHookHandler } from 'fastify';
+import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
-import { currentHotel, day, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
+import { day, fieldsOf, listForCurrentHotel, namedHotel, recordChange, sendInvalid } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { hotelOfRooms } from './price-routes.ts';
 import { codeTaken, notFound, refuse, send } from './refusal.ts';
@@ -195,22 +195,9 @@ interface Deps {
 export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) {
   const read = [hotel, requireStaff(pool, 'readRooms', now)];
   const change = [hotel, requireStaff(pool, 'changeRooms', now)];
-  const invalid = (reply: FastifyReply, fields: string[]) =>
-    reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
-
-  /** The list of the current hotel. */
-  async function listOf<T>(
-    request: { accountId?: number | null; staff?: Staff | null },
-    find: (tx: Transaction, propertyId: number) => Promise<T>,
-  ) {
-    return withAccount(pool, request.accountId as number, async (tx) => {
-      const current = await currentHotel(tx, request.staff as Staff);
-      return current ? { hotel: current, found: await find(tx, current.id) } : null;
-    });
-  }
 
   server.get('/admin/policies', { preHandler: read }, async (request, reply) => {
-    const list = await listOf(request, (tx, propertyId) =>
+    const list = await listForCurrentHotel(pool, request, (tx, propertyId) =>
       tx.select().from(policies).where(eq(policies.propertyId, propertyId)).orderBy(asc(policies.id)),
     );
     if (!list) return send(reply, notFound());
@@ -222,9 +209,9 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
 
   server.post('/admin/policies', { preHandler: change }, async (request, reply) => {
     const parsed = newRule.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { property_id: propertyId, ...values } = parsed.data;
-    if (refundStepsFault(values.windows)) return invalid(reply, ['windows']);
+    if (refundStepsFault(values.windows)) return sendInvalid(reply, ['windows']);
     const accountId = request.accountId as number;
     const result = await withAccount(pool, accountId, async (tx) => {
       if (!(await namedHotel(tx, request.staff as Staff, propertyId))) return notFound();
@@ -248,7 +235,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
   server.patch('/admin/policies/:id', { preHandler: change }, async (request, reply) => {
     const { id } = byId.parse(request.params);
     const parsed = ruleChange.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { version: expected, ...values } = parsed.data;
     const result = await withAccount(pool, request.accountId as number, async (tx) => {
       const [row] = await tx.select().from(policies).where(eq(policies.id, id)).for('no key update');
@@ -269,7 +256,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
   });
 
   server.get('/admin/rate-plans', { preHandler: read }, async (request, reply) => {
-    const list = await listOf(request, async (tx, propertyId) => ({
+    const list = await listForCurrentHotel(pool, request, async (tx, propertyId) => ({
       plans: await tx.select().from(ratePlans).where(eq(ratePlans.propertyId, propertyId)).orderBy(asc(ratePlans.id)),
       links: await tx.select().from(unitRatePlans).where(eq(unitRatePlans.propertyId, propertyId)),
     }));
@@ -302,7 +289,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
 
   server.post('/admin/rate-plans', { preHandler: change }, async (request, reply) => {
     const parsed = newPlan.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { room_ids: roomIds, ...given } = parsed.data;
     const values = {
       derivation_value: 0,
@@ -320,7 +307,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
       ...given,
     } as ReturnType<typeof planValues>;
     const faults = planFaults(values);
-    if (faults.length) return invalid(reply, faults);
+    if (faults.length) return sendInvalid(reply, faults);
     const accountId = request.accountId as number;
     const result = await withAccount(pool, accountId, async (tx) => {
       const found = await hotelOfPlan(tx, request.staff as Staff, roomIds as number[], values.policy_id);
@@ -341,7 +328,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
   server.patch('/admin/rate-plans/:id', { preHandler: change }, async (request, reply) => {
     const { id } = byId.parse(request.params);
     const parsed = planChange.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { version: expected, room_ids: roomIds, ...values } = parsed.data;
     const accountId = request.accountId as number;
     const result = await withAccount(pool, accountId, async (tx) => {
@@ -394,7 +381,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
     )[0];
 
   server.get('/admin/house-rules', { preHandler: read }, async (request, reply) => {
-    const list = await listOf(request, latestRules);
+    const list = await listForCurrentHotel(pool, request, latestRules);
     if (!list) return send(reply, notFound());
     return {
       hotel: { id: list.hotel.id, name: list.hotel.name },
@@ -406,7 +393,7 @@ export function planRoutes(server: FastifyInstance, { pool, hotel, now }: Deps) 
 
   server.put('/admin/house-rules', { preHandler: change }, async (request, reply) => {
     const parsed = rulesBody.safeParse(request.body);
-    if (!parsed.success) return invalid(reply, fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { property_id: propertyId, version: expected, content, content_id: contentId } = parsed.data;
     const accountId = request.accountId as number;
     const result = await withAccount(pool, accountId, async (tx) => {

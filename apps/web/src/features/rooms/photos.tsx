@@ -14,12 +14,13 @@ const MOST_BYTES = 10 * 1024 * 1024;
 
 interface Photo {
   id: number;
+  url_400: string;
   alt_text: string;
   is_cover: boolean;
 }
 
 export function Photos({ query, mayChange }: { query: string; mayChange: boolean }) {
-  const { user, active_hotel_id } = useMe();
+  const { user, active_hotel_id, reload } = useMe();
   const language = toLanguage(user.locale);
   const words = messages(language);
   const text = words.rooms.photos;
@@ -58,6 +59,11 @@ export function Photos({ query, mayChange }: { query: string; mayChange: boolean
         form.set('alt_text', descriptions[index] ?? '');
         form.set('file', file);
         const answer = await call('/admin/photos', form);
+        if (answer.status === 401) {
+          setBusy(false);
+          await reload();
+          return;
+        }
         if (answer.status !== 201) code = answer.body.code ?? 'other';
       }
       if (code) {
@@ -82,7 +88,7 @@ export function Photos({ query, mayChange }: { query: string; mayChange: boolean
           <li key={photo.id} className="flex flex-col gap-2 border-b border-outline pb-4">
             {/* biome-ignore lint/performance/noImgElement: the photo needs the staff cookie, which next/image does not send. */}
             <img
-              src={`/api/admin/photos/${photo.id}/400`}
+              src={photo.url_400}
               alt={photo.alt_text}
               width={400}
               height={300}
@@ -106,19 +112,27 @@ export function Photos({ query, mayChange }: { query: string; mayChange: boolean
                   <div className="min-w-40 flex-1">
                     <TextField label={text.description} name="alt_text" defaultValue={photo.alt_text} maxLength={160} />
                   </div>
-                  <Button type="submit">{text.saveText}</Button>
+                  <Button type="submit" busy={change.busy} busyText={words.rooms.saving}>
+                    {text.saveText}
+                  </Button>
                 </form>
                 <div className="flex flex-wrap gap-2">
                   {index > 0 && (
                     <>
-                      <Button onClick={() => update(photo.id, { is_cover: true })}>{text.makeCover}</Button>
-                      <Button onClick={() => update(photo.id, { sort_order: index - 1 })}>{text.earlier}</Button>
+                      <Button disabled={change.busy} onClick={() => update(photo.id, { is_cover: true })}>
+                        {text.makeCover}
+                      </Button>
+                      <Button disabled={change.busy} onClick={() => update(photo.id, { sort_order: index - 1 })}>
+                        {text.earlier}
+                      </Button>
                     </>
                   )}
                   {index < last && (
-                    <Button onClick={() => update(photo.id, { sort_order: index + 1 })}>{text.later}</Button>
+                    <Button disabled={change.busy} onClick={() => update(photo.id, { sort_order: index + 1 })}>
+                      {text.later}
+                    </Button>
                   )}
-                  <Button kind="danger" onClick={() => setRemoving(photo.id)}>
+                  <Button kind="danger" disabled={change.busy} onClick={() => setRemoving(photo.id)}>
                     {text.remove}
                   </Button>
                 </div>
@@ -180,7 +194,7 @@ export function Photos({ query, mayChange }: { query: string; mayChange: boolean
         <p>{text.removeText}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button onClick={() => setRemoving(null)}>{words.rooms.stay}</Button>
-          <Button kind="danger" onClick={() => removing !== null && update(removing, {}, 'DELETE')}>
+          <Button kind="danger" busy={change.busy} onClick={() => removing !== null && update(removing, {}, 'DELETE')}>
             {text.remove}
           </Button>
         </div>

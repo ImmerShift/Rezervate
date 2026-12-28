@@ -252,4 +252,68 @@ describe('prices for dates', () => {
     });
     assert.equal(copy.statusCode, 404);
   });
+
+  it('keeps negative-percent copied season rates editable, handles switched-off rooms and ranks villa bookings over blocks', async () => {
+    const low = await season({
+      name: 'Low',
+      start_date: '2029-06-01',
+      end_date: '2029-06-10',
+      rates: [
+        { room_id: rooms[0], price_idr: 15_000 },
+        { room_id: rooms[1], price_idr: 20_000 },
+      ],
+    });
+    assert.equal(low.statusCode, 201, low.body);
+    // Copying with -50% must floor at Rp 10,000 so copied rates stay editable and never become 0.
+    const copied = await app.ask('owner', 'POST', '/admin/seasons/copy', {
+      property_id: hotel,
+      from_year: 2029,
+      to_year: 2030,
+      price_change_percent: -50,
+    });
+    assert.equal(copied.statusCode, 200, copied.body);
+    const list = (await app.ask('owner', 'GET', '/admin/seasons')).json().items;
+    const nextLow = list.find(
+      (item: { name: string; start_date: string }) => item.name === 'Low' && item.start_date.startsWith('2030-'),
+    );
+    assert.equal(nextLow.rates.find((rate: { room_id: number }) => rate.room_id === rooms[0]).price_idr, 10_000);
+
+    // Editing a season still works when one of its rooms was switched off.
+    await app.sql('UPDATE units SET is_active = false WHERE id = $1', [rooms[1]]);
+    const edited = await season({
+      id: low.json().id,
+      version: 1,
+      name: 'Low edited',
+      start_date: '2029-06-01',
+      end_date: '2029-06-10',
+      rates: [
+        { room_id: rooms[0], price_idr: 16_000 },
+        { room_id: rooms[1], price_idr: 20_000 },
+      ],
+    });
+    assert.equal(edited.statusCode, 200, edited.body);
+    await app.sql('UPDATE units SET is_active = true WHERE id = $1', [rooms[1]]);
+
+    // A linked villa with both a confirmed booking and a maintenance block on 1 night shows 'booking'.
+    const block = await app.ask('owner', 'POST', '/admin/blocks', {
+      room_id: rooms[1],
+      from: '2027-10-10',
+      to: '2027-10-11',
+      block_type: 'maintenance',
+    });
+    assert.equal(block.statusCode, 201);
+    await app.sql(
+      `INSERT INTO unit_nights (account_id, unit_id, night_date, kind, block_id, linked_unit_id)
+       VALUES ($1, $2, '2027-10-10', 'confirmed', NULL, $3), ($1, $2, '2027-10-10', 'block', $4, $5)`,
+      [app.a.accountId, rooms[0], rooms[2], block.json().id, rooms[1]],
+    );
+    assert.equal(nightOf(await grid('2027-10-10', 7), rooms[0] as number, '2027-10-10').used_by, 'booking');
+    await app.sql(`DELETE FROM unit_nights WHERE unit_id = $1 AND night_date = '2027-10-10'`, [rooms[0]]);
+
+    // A room whose room type is switched off disappears from the rate grid.
+    const [type] = await app.sql('SELECT unit_type_id FROM units WHERE id = $1', [rooms[0]]);
+    await app.sql('UPDATE unit_types SET is_active = false WHERE id = $1', [type.unit_type_id]);
+    assert.ok(!(await grid('2027-10-10', 7)).rooms.some((room: { id: number }) => rooms.includes(room.id)));
+    await app.sql('UPDATE unit_types SET is_active = true WHERE id = $1', [type.unit_type_id]);
+  });
 });

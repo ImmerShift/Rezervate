@@ -17,6 +17,7 @@ import { and, asc, eq, ne } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { isDuplicate } from '../hotel/shared.ts';
 import { termsAccepted } from '../hotel/terms-routes.ts';
 import { changeEmail } from './change-email.ts';
 import { lockUnchanged, record } from './finish-sign-in.ts';
@@ -217,6 +218,9 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
         await record(tx, request, staff.userId, 'staff.second_factor_reset');
       }
       return { timeZone: business?.timezone };
+    }).catch((error: unknown) => {
+      if (isDuplicate(error)) return ERROR_CODES.emailInUse;
+      throw error;
     });
     if (typeof result === 'string') {
       const status = result === ERROR_CODES.forbidden ? 403 : result === ERROR_CODES.emailInUse ? 409 : 401;

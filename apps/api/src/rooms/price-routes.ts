@@ -7,6 +7,7 @@ import {
   seasons,
   type Transaction,
   units,
+  unitTypes,
   weekdayRules,
   withAccount,
 } from '@rezervate/db';
@@ -15,7 +16,7 @@ import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
-import { currentHotel, day, fieldsOf, namedHotel, recordChange } from '../hotel/shared.ts';
+import { currentHotel, day, fieldsOf, namedHotel, recordChange, sendInvalid } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { NO_CHANGE, pricedRooms, priceNights, priceStep } from './price-data.ts';
 import { todayOfBusiness } from './room-routes.ts';
@@ -156,11 +157,17 @@ const byId = z.object({ id: z.coerce.number().int().positive() });
 /** The hotel that holds each of these active rooms. Undefined when the person cannot see each of them. */
 export async function hotelOfRooms(tx: Transaction, staff: Staff, ids: readonly number[], kept: number[] = []) {
   const wanted = [...new Set(ids)];
-  // `kept` are rooms that the record already has. They can stay when they are switched off.
+  // `kept` are rooms that the record already has. They can stay when they or their room type are switched off.
   const found = await tx
     .select({ propertyId: units.propertyId })
     .from(units)
-    .where(and(inArray(units.id, wanted), or(eq(units.isActive, true), inArray(units.id, kept))));
+    .innerJoin(unitTypes, eq(unitTypes.id, units.unitTypeId))
+    .where(
+      and(
+        inArray(units.id, wanted),
+        or(and(eq(units.isActive, true), eq(unitTypes.isActive, true)), inArray(units.id, kept)),
+      ),
+    );
   const [first] = found;
   if (!first || found.length !== wanted.length || found.some((room) => room.propertyId !== first.propertyId)) {
     return undefined;
@@ -221,14 +228,12 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
   });
 
   server.put('/admin/rate-grid', { preHandler: change }, async (request, reply) => {
-    const invalid = (fields: string[]) =>
-      reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const parsed = gridChange.safeParse(request.body);
-    if (!parsed.success) return invalid(fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { room_ids: ids, from, to, weekdays = [], clear = [], loaded_at: loadedAt, ...set } = parsed.data;
     const nights = nightCount(from, to) + 1;
     // 6.4.16
-    if (nights < 1 || nights > MOST_NIGHTS) return invalid(['to']);
+    if (nights < 1 || nights > MOST_NIGHTS) return sendInvalid(reply, ['to']);
     // 6.4.6: only the fields that the person set or removed are written.
     const values: Partial<typeof dateOverrides.$inferInsert> = {
       nightlyRateIdr: set.price_idr,
@@ -247,15 +252,15 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       note: { note: null },
     };
     for (const field of clear) {
-      if (set[field] !== undefined) return invalid(['clear']);
+      if (set[field] !== undefined) return sendInvalid(reply, ['clear']);
       Object.assign(values, removed[field]);
     }
     const written = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
-    if (!Object.keys(written).length) return invalid(['nothing']);
+    if (!Object.keys(written).length) return sendInvalid(reply, ['nothing']);
     const dates = nightsBetween(from, addDays(to, 1)).filter(
       (night) => !weekdays.length || weekdays.includes(weekdayOf(night)),
     );
-    if (!dates.length) return invalid(['weekdays']);
+    if (!dates.length) return sendInvalid(reply, ['weekdays']);
 
     const accountId = request.accountId as number;
     const rooms = [...new Set(ids)];
@@ -281,11 +286,11 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
           .limit(1);
         if (changed) return { conflict: changed.night };
       }
-      const old = await tx
-        .select()
+      // Log a compact summary instead of dumping up to 73,200 rows into append-only activity_logs.
+      const [existing] = await tx
+        .select({ count: sql<number>`count(*)::int` })
         .from(dateOverrides)
-        .where(and(inArray(dateOverrides.unitId, rooms), inArray(dateOverrides.nightDate, dates)))
-        .orderBy(asc(dateOverrides.unitId), asc(dateOverrides.nightDate));
+        .where(and(inArray(dateOverrides.unitId, rooms), inArray(dateOverrides.nightDate, dates)));
       const updatedAt = sql`clock_timestamp()`;
       const rows = rooms.flatMap((unitId) =>
         dates.map((nightDate) => ({ ...written, accountId, unitId, nightDate, updatedAt })),
@@ -304,25 +309,13 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
         tx,
         request,
         { action: 'prices.changed', subject: 'property', id: found.id },
-        // The old values of each night that had a value of its own.
-        {
-          nights: old.map((night) => ({
-            room_id: night.unitId,
-            date: night.nightDate,
-            price_idr: night.nightlyRateIdr,
-            min_nights: night.minNights,
-            closed_to_arrival: night.closedToArrival,
-            closed_to_departure: night.closedToDeparture,
-            stop_sell: night.stopSell,
-            note: night.note,
-          })),
-        },
+        { overwritten_nights: existing?.count ?? 0 },
         { rooms, from, to, weekdays, ...set, removed: clear, nights: rows.length },
       );
       return { nights_changed: rows.length };
     });
     if (result === 'no room') return reply.code(404).send({ code: ERROR_CODES.notFound });
-    if (result === 'past') return invalid(['from']);
+    if (result === 'past') return sendInvalid(reply, ['from']);
     if ('conflict' in result) {
       return reply.code(409).send({ code: ERROR_CODES.versionConflict, details: { date: result.conflict } });
     }
@@ -360,56 +353,62 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
   });
 
   server.post('/admin/seasons', { preHandler: change }, async (request, reply) => {
-    const invalid = (fields: string[]) =>
-      reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const parsed = seasonBody.safeParse(request.body);
-    if (!parsed.success) return invalid(fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { id, version, name, start_date: startDate, end_date: endDate, priority, rates } = parsed.data;
-    if (id && !version) return invalid(['version']);
+    if (id && !version) return sendInvalid(reply, ['version']);
     // 6.4.19
-    if (endDate < startDate) return invalid(['end_date']);
-    if (new Set(rates.map((rate) => rate.room_id)).size !== rates.length) return invalid(['rates']);
+    if (endDate < startDate) return sendInvalid(reply, ['end_date']);
+    if (new Set(rates.map((rate) => rate.room_id)).size !== rates.length) return sendInvalid(reply, ['rates']);
     const accountId = request.accountId as number;
+    const submitted = rates.map((rate) => rate.room_id);
     const made = await withAccount(pool, accountId, async (tx) => {
-      const found = await hotelOfRooms(
-        tx,
-        request.staff as Staff,
-        rates.map((rate) => rate.room_id),
-      );
-      if (!found) return null;
-      const propertyId = found.id;
+      const staff = request.staff as Staff;
       const values = { name, startDate, endDate, priority };
       let seasonId = id;
+      let propertyId: number;
       let before = {};
       if (seasonId) {
-        const [old] = await tx
-          .select()
-          .from(seasons)
-          .where(and(eq(seasons.id, seasonId), eq(seasons.propertyId, propertyId)))
-          .for('no key update');
-        if (!old) return null;
+        const [old] = await tx.select().from(seasons).where(eq(seasons.id, seasonId)).for('no key update');
+        if (!old || !(await namedHotel(tx, staff, old.propertyId))) return null;
         if (old.rowVersion !== version) return 'changed' as const;
+        const previousRates = await ratesOf(tx, seasonId);
+        // Rooms already in this season may stay when switched off while the form is open.
+        const kept = previousRates.map((rate) => rate.room_id);
+        if ((await hotelOfRooms(tx, staff, submitted, kept))?.id !== old.propertyId) return null;
+        propertyId = old.propertyId;
         before = {
           name: old.name,
           startDate: old.startDate,
           endDate: old.endDate,
           priority: old.priority,
-          rates: await ratesOf(tx, seasonId),
+          rates: previousRates,
         };
         await tx
           .update(seasons)
           .set({ ...values, rowVersion: old.rowVersion + 1 })
           .where(eq(seasons.id, seasonId));
-        // A room that is switched off is not in the form, so it keeps its price.
-        await tx
-          .delete(seasonRates)
-          .where(
-            and(
-              eq(seasonRates.seasonId, seasonId),
-              inArray(seasonRates.unitId, tx.select({ id: units.id }).from(units).where(eq(units.isActive, true))),
+        // Untouched rooms that were switched off keep their saved price; active or submitted rooms are replaced.
+        await tx.delete(seasonRates).where(
+          and(
+            eq(seasonRates.seasonId, seasonId),
+            or(
+              inArray(seasonRates.unitId, submitted),
+              inArray(
+                seasonRates.unitId,
+                tx
+                  .select({ id: units.id })
+                  .from(units)
+                  .innerJoin(unitTypes, eq(unitTypes.id, units.unitTypeId))
+                  .where(and(eq(units.isActive, true), eq(unitTypes.isActive, true))),
+              ),
             ),
-          );
+          ),
+        );
       } else {
+        const found = await hotelOfRooms(tx, staff, submitted);
+        if (!found) return null;
+        propertyId = found.id;
         const [row] = await tx
           .insert(seasons)
           .values({ ...values, accountId, propertyId })
@@ -458,17 +457,15 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
   });
 
   server.post('/admin/seasons/copy', { preHandler: change }, async (request, reply) => {
-    const invalid = (fields: string[]) =>
-      reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const parsed = copyBody.safeParse(request.body);
-    if (!parsed.success) return invalid(fieldsOf(parsed.error));
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const {
       property_id: propertyId,
       from_year: fromYear,
       to_year: toYear,
       price_change_percent: percent,
     } = parsed.data;
-    if (toYear <= fromYear) return invalid(['to_year']);
+    if (toYear <= fromYear) return sendInvalid(reply, ['to_year']);
     const accountId = request.accountId as number;
     const result = await withAccount(pool, accountId, async (tx) => {
       if (!(await namedHotel(tx, request.staff as Staff, propertyId))) return 'no hotel' as const;
@@ -477,6 +474,8 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       const all = await tx.select().from(seasons).where(eq(seasons.propertyId, propertyId)).orderBy(asc(seasons.id));
       const startsIn = (year: number) => all.filter((season) => season.startDate.startsWith(`${year}-`));
       const sources = startsIn(fromYear);
+      const years = toYear - fromYear;
+      if (sources.some((season) => addYears(season.endDate, years) > '2100-12-31')) return 'range' as const;
       const taken = new Set(startsIn(toYear).map((season) => season.name));
       // 6.4.22
       if (sources.some((season) => taken.has(season.name))) return 'exists' as const;
@@ -493,10 +492,10 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
               seasons: [],
               weekday: NO_CHANGE,
               rate: { type: 'percent', value: percent },
-              floor: null,
+              // Keep copied prices above the Rp 10,000 minimum so they stay editable and never collapse to 0.
+              floor: 10_000,
               ceiling: 1_000_000_000,
             }).price;
-      const years = toYear - fromYear;
       // In the order in which they were made, so the later season still wins (6.4.11).
       for (const season of sources) {
         const [row] = await tx
@@ -526,6 +525,7 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
       return { seasons_created: sources.length };
     });
     if (result === 'no hotel') return reply.code(404).send({ code: ERROR_CODES.notFound });
+    if (result === 'range') return sendInvalid(reply, ['to_year']);
     if (result === 'exists') return reply.code(409).send({ code: ERROR_CODES.seasonExists });
     return result;
   });

@@ -6,6 +6,7 @@ import type { Role } from '@rezervate/domain';
 import type { Email } from '@rezervate/integrations';
 import { readSettings, redisUrl } from '@rezervate/shared';
 import { Redis } from 'ioredis';
+import sharp from 'sharp';
 import { buildServer } from '../server.ts';
 import { COOKIE, passwordSig, startSession } from './sessions.ts';
 
@@ -325,29 +326,32 @@ describe('staff accounts', () => {
     assert.equal((await me(cookie)).statusCode, 401);
   });
 
-  /** The smallest JPEG shape that the server reads: the start, the part with the size, and the end. */
-  const jpeg = (side: number) => {
-    const size = Buffer.alloc(4);
-    size.writeUInt16BE(side, 0);
-    size.writeUInt16BE(side, 2);
-    return Buffer.concat([Buffer.from('ffd8ffc0000b08', 'hex'), size, Buffer.from('01011100ffd9', 'hex')]).toString(
-      'base64',
-    );
-  };
+  /** A real JPEG with hidden EXIF metadata, so tests also verify metadata is stripped. */
+  const jpeg = async (side: number) =>
+    (
+      await sharp({ create: { width: side, height: side, channels: 3, background: '#336644' } })
+        .withExif({ IFD0: { Copyright: 'invented gps data' } })
+        .jpeg()
+        .toBuffer()
+    ).toString('base64');
 
-  test('a person sets and removes their own picture, and an owner sees it', async () => {
+  test('a person sets and removes their own picture without keeping EXIF data, and an owner sees it', async () => {
     // Earlier tests change this role. A manager can help the front desk only.
     await sql("UPDATE users SET role = 'reservations' WHERE id = $1", [ids.wayan]);
     const wayan = await sessionOf('wayan');
     const photoUrl = `/admin/users/${ids.wayan}/photo`;
     assert.equal((await me(wayan)).json().user.photo, null);
-    assert.equal((await request('PUT', '/admin/me/photo', wayan, { image: jpeg(256) })).statusCode, 200);
+    assert.equal((await request('PUT', '/admin/me/photo', wayan, { image: await jpeg(256) })).statusCode, 200);
     assert.equal(typeof (await me(wayan)).json().user.photo, 'number');
 
     const boss = await sessionOf('boss');
     const seen = await request('GET', photoUrl, boss);
     assert.equal(seen.headers['content-type'], 'image/jpeg');
-    assert.equal(seen.rawPayload.toString('base64'), jpeg(256));
+    const info = await sharp(seen.rawPayload).metadata();
+    assert.equal(info.format, 'jpeg');
+    assert.equal(info.width, 256);
+    assert.equal(info.exif, undefined);
+    assert.ok(!seen.rawPayload.includes('invented gps data'));
 
     const list = (await request('GET', '/admin/users', boss)).json().items;
     assert.equal(typeof list.find((item: { id: number }) => item.id === ids.wayan).photo, 'number');
@@ -356,12 +360,16 @@ describe('staff accounts', () => {
     answers(await request('GET', photoUrl, await sessionOf('putu')), 403, 'FORBIDDEN');
     const manager = await sessionOf('manager');
     assert.equal((await request('GET', photoUrl, manager)).statusCode, 200);
-    assert.equal((await request('PUT', photoUrl, manager, { image: jpeg(128) })).statusCode, 200);
+    assert.equal((await request('PUT', photoUrl, manager, { image: await jpeg(128) })).statusCode, 200);
     const ofBoss = `/admin/users/${ids.boss}/photo`;
-    answers(await request('PUT', ofBoss, manager, { image: jpeg(128) }), 403, 'FORBIDDEN');
+    answers(await request('PUT', ofBoss, manager, { image: await jpeg(128) }), 403, 'FORBIDDEN');
     answers(await request('DELETE', ofBoss, await sessionOf('wayan')), 403, 'FORBIDDEN');
     // A person of a different business is not found.
-    answers(await request('PUT', `/admin/users/${otherPerson}/photo`, boss, { image: jpeg(128) }), 403, 'FORBIDDEN');
+    answers(
+      await request('PUT', `/admin/users/${otherPerson}/photo`, boss, { image: await jpeg(128) }),
+      403,
+      'FORBIDDEN',
+    );
 
     assert.equal((await request('DELETE', '/admin/me/photo', wayan)).statusCode, 200);
     answers(await request('GET', photoUrl, boss), 404, 'NOT_FOUND');
@@ -376,7 +384,7 @@ describe('staff accounts', () => {
     const wayan = await sessionOf('wayan');
     const wrong = [
       Buffer.from('<svg onload="alert(1)"/>').toString('base64'),
-      jpeg(4000),
+      await jpeg(600),
       Buffer.alloc(100_001).toString('base64'),
       // Shorter than the first mark of a JPEG.
       'AA==',
@@ -427,14 +435,15 @@ describe('staff accounts', () => {
     assert.deepEqual(first.json(), { next: 'done', methods: [], has_email: false });
     const cookie = cookieOf(first);
     assert.equal((await me(cookie)).json().user.must_change_password, true);
-    answers(await request('PUT', '/admin/me/photo', cookie, { image: jpeg(64) }), 403, 'PASSWORD_CHANGE_REQUIRED');
+    const small = await jpeg(64);
+    answers(await request('PUT', '/admin/me/photo', cookie, { image: small }), 403, 'PASSWORD_CHANGE_REQUIRED');
     answers(await request('PATCH', '/admin/me', cookie, { name: 'Other' }), 403, 'PASSWORD_CHANGE_REQUIRED');
     const change = (body: object) => request('PATCH', '/admin/me', cookie, body);
     const current_password = made.temporary_password;
     answers(await change({ current_password, new_password: current_password }), 400, 'PASSWORD_UNCHANGED');
     assert.equal((await change({ current_password, new_password: NEW_PASSWORD })).statusCode, 200);
     assert.equal((await me(cookie)).json().user.must_change_password, false);
-    assert.equal((await request('PUT', '/admin/me/photo', cookie, { image: jpeg(64) })).statusCode, 200);
+    assert.equal((await request('PUT', '/admin/me/photo', cookie, { image: small })).statusCode, 200);
 
     // Without an email the owner can set a new temporary password, and the old session ends.
     const again = await request('POST', `/admin/users/${made.id}/temporary-password`, boss, {});
@@ -502,6 +511,52 @@ describe('staff accounts', () => {
     assert.equal((await me(cookie)).json().user.email, address);
     answers(await request('POST', '/admin/me/email/confirm', cookie, { email: address, code }), 400, 'CODE_EXPIRED');
     assert.equal((await signIn(address, own)).statusCode, 200);
+
+    // Clear the single failed-confirm count from the expired check above so the next test counts 5 tries cleanly.
+    const resetVerifyTries = async () => {
+      const keys = await redis.keys(`email_verify:${account}:*`);
+      if (keys.length) await redis.del(...keys);
+    };
+    await resetVerifyTries();
+
+    // 5 wrong guesses close the email code even if the person resets their password-check tries in between.
+    const nextAddress = email('ketut-next');
+    assert.equal(
+      (await request('POST', '/admin/me/email', cookie, { email: nextAddress, current_password: own })).statusCode,
+      200,
+    );
+    const nextCode = sent.at(-1)?.text.match(/\d{6}/)?.[0] as string;
+    const wrongCode = nextCode === '000000' ? '000001' : '000000';
+    for (let attempt = 0; attempt < 4; attempt++) {
+      answers(
+        await request('POST', '/admin/me/email/confirm', cookie, { email: nextAddress, code: wrongCode }),
+        400,
+        'CODE_WRONG',
+      );
+    }
+    // Calling /admin/me/email with an already-taken address must not reset email_verify tries.
+    answers(
+      await request('POST', '/admin/me/email', cookie, { email: email('putu'), current_password: own }),
+      409,
+      'EMAIL_IN_USE',
+    );
+    answers(
+      await request('POST', '/admin/me/email/confirm', cookie, { email: nextAddress, code: wrongCode }),
+      400,
+      'CODE_WRONG',
+    );
+    answers(
+      await request('POST', '/admin/me/email/confirm', cookie, { email: nextAddress, code: nextCode }),
+      429,
+      'TOO_MANY_ATTEMPTS',
+    );
+    await resetVerifyTries();
+    // Even after the Redis counter expires, the closed token cannot be reused.
+    answers(
+      await request('POST', '/admin/me/email/confirm', cookie, { email: nextAddress, code: nextCode }),
+      400,
+      'CODE_EXPIRED',
+    );
   });
 
   test('IT support helps a locked out owner by email only, and sees nothing else', async () => {

@@ -30,7 +30,7 @@ export const pricedRooms = (tx: Transaction, propertyId: number) =>
     })
     .from(units)
     .innerJoin(unitTypes, eq(unitTypes.id, units.unitTypeId))
-    .where(and(eq(units.propertyId, propertyId), eq(units.isActive, true)))
+    .where(and(eq(units.propertyId, propertyId), eq(units.isActive, true), eq(unitTypes.isActive, true)))
     .orderBy(asc(unitTypes.code), asc(units.code));
 
 export type PricedRoom = Awaited<ReturnType<typeof pricedRooms>>[number];
@@ -86,7 +86,14 @@ export async function priceNights(
   const key = (unitId: number, date: string | number) => `${unitId} ${date}`;
   const datedBy = new Map(dated.map((row) => [key(row.unitId, row.nightDate), row]));
   const weekdayBy = new Map(weekdays.map((row) => [key(row.unitId, row.weekday), row]));
-  const usedBy = new Map(used.map((row) => [key(row.unitId, row.date), row]));
+  // A linked villa can hold both a booking and a maintenance block on 1 night. Show booking first.
+  const rank = { block: 1, hold: 2, confirmed: 3 } as const;
+  const usedBy = new Map<string, (typeof used)[number]>();
+  for (const row of used) {
+    const at = key(row.unitId, row.date);
+    const prev = usedBy.get(at);
+    if (!prev || rank[row.kind] > rank[prev.kind]) usedBy.set(at, row);
+  }
 
   return rooms.map((room) => {
     const mine = rates.filter((rate) => rate.unitId === room.id);

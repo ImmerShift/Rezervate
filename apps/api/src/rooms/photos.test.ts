@@ -51,6 +51,7 @@ describe('photos', () => {
     assert.deepEqual((await upload(good, { alt_text: '' })).json().details.fields, ['alt_text']);
     const made = await upload(await jpeg(1200, 2000, 6));
     assert.equal(made.statusCode, 201, made.body);
+    assert.equal(made.json().url_400, `/api/admin/photos/${made.json().id}/400`);
     assert.equal(await setupDone(), true);
 
     for (const width of [400, 800, 1600]) {

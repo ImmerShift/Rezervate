@@ -1,6 +1,7 @@
 // A change that a route refuses inside its transaction. The route sends it after the transaction ends.
 import { ERROR_CODES } from '@rezervate/shared';
 import type { FastifyReply } from 'fastify';
+import { isDuplicate } from '../hotel/shared.ts';
 
 export interface Refusal {
   status: number;
@@ -17,7 +18,7 @@ export const versionConflict = () => refuse(409, ERROR_CODES.versionConflict);
 
 /** The only unique rule that a person can break with these forms is the code (6.2.5). */
 export const codeTaken = (error: unknown): Refusal => {
-  if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
+  if (!isDuplicate(error)) throw error;
   return refuse(409, ERROR_CODES.codeInUse, { fields: ['code'] });
 };
 

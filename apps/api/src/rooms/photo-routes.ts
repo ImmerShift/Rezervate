@@ -5,7 +5,7 @@ import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import * as z from 'zod';
-import { fieldsOf, recordChange } from '../hotel/shared.ts';
+import { fieldsOf, recordChange, sendInvalid } from '../hotel/shared.ts';
 import { requireStaff, type Staff } from '../staff/require-staff.ts';
 import { PHOTO_MAX_BYTES, photoCopies } from './photo-image.ts';
 import { visible } from './room-routes.ts';
@@ -101,21 +101,19 @@ export function unitPhotoRoutes(server: FastifyInstance, { pool, hotel, now, fil
   });
 
   async function receivePhoto(request: FastifyRequest, reply: FastifyReply) {
-    const invalid = (fields: string[]) =>
-      reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields } });
     const form = await new Response(request.body as Buffer<ArrayBuffer>, {
       headers: { 'content-type': request.headers['content-type'] ?? '' },
     })
       .formData()
       .catch(() => null);
-    if (!form) return invalid(['file']);
+    if (!form) return sendInvalid(reply, ['file']);
     const fields = Object.fromEntries([...form].filter(([, value]) => typeof value === 'string'));
     const of = owner.safeParse(fields);
-    if (!of.success) return invalid(fieldsOf(of.error));
+    if (!of.success) return sendInvalid(reply, fieldsOf(of.error));
     const text = upload.safeParse(fields);
-    if (!text.success) return invalid(fieldsOf(text.error));
+    if (!text.success) return sendInvalid(reply, fieldsOf(text.error));
     const file = form.get('file');
-    if (!(file instanceof Blob)) return invalid(['file']);
+    if (!(file instanceof Blob)) return sendInvalid(reply, ['file']);
 
     const accountId = request.accountId as number;
     const staff = request.staff as Staff;
@@ -161,7 +159,7 @@ export function unitPhotoRoutes(server: FastifyInstance, { pool, hotel, now, fil
           .returning({ id: unitPhotos.id });
         const id = (row as { id: number }).id;
         await recordChange(tx, request, { action: 'photo.added', subject: 'photo', id }, {}, of.data);
-        return { id, url_400: `/admin/photos/${id}/400` };
+        return { id, url_400: `/api/admin/photos/${id}/400` };
       });
     };
     // A failed write leaves no file behind.
@@ -178,9 +176,7 @@ export function unitPhotoRoutes(server: FastifyInstance, { pool, hotel, now, fil
 
   server.get('/admin/photos', { preHandler: read }, async (request, reply) => {
     const of = owner.safeParse(request.query);
-    if (!of.success) {
-      return reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields: fieldsOf(of.error) } });
-    }
+    if (!of.success) return sendInvalid(reply, fieldsOf(of.error));
     const photos = await withAccount(pool, request.accountId as number, async (tx) =>
       (await ownerOf(tx, request.staff as Staff, of.data)) ? photosOf(tx, of.data) : null,
     );
@@ -188,7 +184,7 @@ export function unitPhotoRoutes(server: FastifyInstance, { pool, hotel, now, fil
     return listAnswer.parse({
       items: photos.map((photo, index) => ({
         id: photo.id,
-        url_400: `/admin/photos/${photo.id}/400`,
+        url_400: `/api/admin/photos/${photo.id}/400`,
         alt_text: photo.altText,
         is_cover: index === 0,
         sort_order: index,
@@ -223,9 +219,7 @@ export function unitPhotoRoutes(server: FastifyInstance, { pool, hotel, now, fil
   server.patch('/admin/photos/:id', { preHandler: write }, async (request, reply) => {
     const { id } = byId.parse(request.params);
     const parsed = change.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ code: ERROR_CODES.validationFailed, details: { fields: fieldsOf(parsed.error) } });
-    }
+    if (!parsed.success) return sendInvalid(reply, fieldsOf(parsed.error));
     const { alt_text: alt, is_cover: cover, sort_order: order } = parsed.data;
     const saved = await withAccount(pool, request.accountId as number, async (tx) => {
       const staff = request.staff as Staff;

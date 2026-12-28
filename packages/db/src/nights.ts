@@ -141,12 +141,16 @@ export async function setRoomsInside(
   if (clash) return { clash: clash.nightDate };
 
   const before = links.filter((link) => link.wholeUnitId === wholeUnitId).map((link) => link.partUnitId);
+  // Keep past linked nights as history (6.5.3). Only rebuild links from today onward.
   await tx
     .delete(unitNights)
     .where(
-      or(
-        and(eq(unitNights.unitId, wholeUnitId), inArray(unitNights.linkedUnitId, before)),
-        and(inArray(unitNights.unitId, before), eq(unitNights.linkedUnitId, wholeUnitId)),
+      and(
+        gte(unitNights.nightDate, today),
+        or(
+          and(eq(unitNights.unitId, wholeUnitId), inArray(unitNights.linkedUnitId, before)),
+          and(inArray(unitNights.unitId, before), eq(unitNights.linkedUnitId, wholeUnitId)),
+        ),
       ),
     );
   await tx.delete(unitLinks).where(eq(unitLinks.wholeUnitId, wholeUnitId));

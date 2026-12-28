@@ -222,11 +222,11 @@ function SeasonForm({
       start_date: form.get('start_date'),
       end_date: form.get('end_date'),
       priority: numberOf(form.get('priority')) ?? 10,
-      rates: rooms.map((room) => ({
-        room_id: room.id,
-        price_idr: numberOf(form.get(`price-${room.id}`)),
-        min_nights: minNights,
-      })),
+      rates: rooms.flatMap((room) => {
+        const price = numberOf(form.get(`price-${room.id}`));
+        // Blank skips this room so any underlying season still applies. Explicit 0 uses room price (6.4.21).
+        return price === null ? [] : [{ room_id: room.id, price_idr: price, min_nights: minNights }];
+      }),
     };
     if (await save.send('/admin/seasons', body)) onSaved();
   }
@@ -273,7 +273,7 @@ function SeasonForm({
             label={room.name}
             name={`price-${room.id}`}
             inputMode="numeric"
-            defaultValue={season?.rates.find((rate) => rate.room_id === room.id)?.price_idr ?? 0}
+            defaultValue={season?.rates.find((rate) => rate.room_id === room.id)?.price_idr ?? ''}
             error={wrong.includes('rates') ? words.rooms.examine : undefined}
           />
         ))}
