@@ -10,6 +10,20 @@ export {
   ROLES,
   type Role,
 } from './access.ts';
+export {
+  BOOKING_MAX_DAYS_AHEAD,
+  BOOKING_MAX_NIGHTS,
+  BOOKING_MAX_ROOMS,
+  type CalendarDay,
+  type CalendarOverride,
+  type CalendarPlan,
+  type CalendarRoom,
+  calendarDays,
+  calendarRange,
+  canSelectDeparture,
+  MIN_NIGHT_PRICE_IDR,
+  searchDateFault,
+} from './calendar.ts';
 export { CURRENCIES, type Currency, RATE_LIFE_MS, shownRate } from './currency.ts';
 export { addDays, addYears, nightCount, nightsBetween, todayIn, weekdayOf } from './dates.ts';
 export { GUEST_FONTS, type GuestFont, isLogoPng, LOGO_MAX_BYTES } from './look.ts';

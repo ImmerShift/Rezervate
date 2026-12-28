@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatRupiah } from './money.ts';
+import { formatEstimate, formatNightCell, formatRupiah } from './money.ts';
 
 test('writes Rupiah with thousands marks and no decimals', () => {
   assert.equal(formatRupiah(0), 'Rp 0');
@@ -13,4 +13,12 @@ test('refuses an amount that is not a whole number', () => {
   for (const amount of [0.5, 1_000.01, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
     assert.throws(() => formatRupiah(amount), RangeError);
   }
+});
+
+test('3.1.11 3.1.13 formats display currency estimates and compact date-cell prices', () => {
+  assert.equal(formatEstimate(1_210_000, 'AUD', 10_500), '~AUD 115');
+  assert.equal(formatNightCell(1_210_000), '1,210k');
+  assert.equal(formatNightCell(1_210_500), '1,210,500');
+  assert.equal(formatNightCell(1_210_000, { code: 'AUD', idr_per_unit: 10_500 }), '~115');
+  assert.throws(() => formatEstimate(1_000_000, 'AUD', 0), RangeError);
 });

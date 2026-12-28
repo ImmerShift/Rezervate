@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createLocalFileStore } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import * as z from 'zod';
@@ -49,8 +52,13 @@ export function buildServer({
   });
 
   if (staff) {
-    server.register(staffRoutes, staff);
-    server.register(async (guests) => publicRoutes(guests, staff));
+    const shared = {
+      ...staff,
+      now: staff.now ?? (() => new Date()),
+      files: staff.files ?? createLocalFileStore(path.join(tmpdir(), 'rezervate-test-files')),
+    };
+    server.register(staffRoutes, shared);
+    server.register(async (guests) => publicRoutes(guests, shared));
   }
 
   // W01 GET /health. Anyone can call it, so it does not say which part is down.

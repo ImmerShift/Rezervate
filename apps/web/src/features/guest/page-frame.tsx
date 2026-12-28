@@ -1,21 +1,22 @@
-// The frame of each guest page: the look of the hotel, and links to its texts and contact (7.5.15).
+// The frame of each guest page: the look of the hotel, and links to its texts and contact (3.1.1, 3.1.2, 7.5.15).
 import { TEXT_KINDS } from '@rezervate/domain';
-import { fill, messages } from '@rezervate/i18n';
+import { fill, type Language, messages } from '@rezervate/i18n';
 import { GuestFrame } from '@rezervate/ui';
 import type { ReactNode } from 'react';
 import type { GuestHotel } from './load-hotel.ts';
 
 interface Props {
   hotel: GuestHotel;
-  language: 'en' | 'id';
+  language: Language;
   /** Set when the address of the page names the hotel. */
   slug?: string | undefined;
+  headerAction?: ReactNode;
   children: ReactNode;
 }
 
 const link = 'flex min-h-11 items-center font-semibold text-link';
 
-export function GuestPage({ hotel, language, slug, children }: Props) {
+export function GuestPage({ hotel, language, slug, headerAction, children }: Props) {
   const words = messages(language);
   const text = words.guest;
   const query = slug ? `?hotel=${encodeURIComponent(slug)}` : '';
@@ -28,6 +29,7 @@ export function GuestPage({ hotel, language, slug, children }: Props) {
         hotelName={hotel.name}
         hotelPlace={hotel.address}
         skipToContent={words.frame.skipToContent}
+        headerAction={headerAction}
         footer={
           <div className="flex w-full flex-col gap-2">
             <span>{fill(text.times, { arrival: hotel.check_in_time, departure: hotel.check_out_time })}</span>

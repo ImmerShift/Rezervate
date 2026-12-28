@@ -40,6 +40,10 @@ export const ERROR_CODES = {
   tooManyPhotos: 'TOO_MANY_PHOTOS',
   voucherUsed: 'VOUCHER_USED',
   linkClash: 'LINK_CLASH',
+  // Guest booking engine (3.11).
+  dateOutOfRange: 'DATE_OUT_OF_RANGE',
+  stayTooLong: 'STAY_TOO_LONG',
+  tooFewAdults: 'TOO_FEW_ADULTS',
   // The website scan, not yet in the SRS.
   siteUnreadable: 'SITE_UNREADABLE',
   siteParked: 'SITE_PARKED',
