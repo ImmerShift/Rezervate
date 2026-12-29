@@ -767,3 +767,53 @@ export const departmentIssues = pgTable('department_issues', {
   createdAt: time('created_at'),
   updatedAt: time('updated_at'),
 });
+
+export const iotIntegrations = pgTable('iot_integrations', {
+  id: id(),
+  ...hotelBusiness,
+  provider: varchar('provider', { length: 24 }).notNull(),
+  credentialsEnc: text('credentials_enc').notNull(),
+  keyHints: jsonb('key_hints').$type<Record<string, string>>().notNull().default({}),
+  webhookSecretEnc: text('webhook_secret_enc').notNull(),
+  webhookTokenHash: char('webhook_token_hash', { length: 64 }).notNull(),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  lastHeartbeatAt: moment('last_heartbeat_at'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+});
+
+export const iotUnitDevices = pgTable('iot_unit_devices', {
+  id: id(),
+  ...hotelBusiness,
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  integrationId: bigint('integration_id', { mode: 'number' }).notNull(),
+  deviceKind: varchar('device_kind', { length: 24 }).notNull(),
+  externalDeviceId: varchar('external_device_id', { length: 120 }).notNull(),
+  label: varchar('label', { length: 120 }).notNull(),
+  offlineFallbackPinEnc: text('offline_fallback_pin_enc'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+});
+
+export const iotCommands = pgTable('iot_commands', {
+  id: id(),
+  ...hotelBusiness,
+  reservationId: bigint('reservation_id', { mode: 'number' }),
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  deviceId: bigint('device_id', { mode: 'number' }).notNull(),
+  integrationId: bigint('integration_id', { mode: 'number' }).notNull(),
+  commandType: varchar('command_type', { length: 24 }).notNull(),
+  idempotencyKey: varchar('idempotency_key', { length: 120 }).notNull(),
+  payloadRedacted: jsonb('payload_redacted').$type<Record<string, unknown>>().notNull().default({}),
+  status: varchar('status', { length: 16 }).notNull().default('pending'),
+  attempts: smallint('attempts').notNull().default(0),
+  nextAttemptAt: time('next_attempt_at'),
+  externalRef: varchar('external_ref', { length: 160 }),
+  lastError: varchar('last_error', { length: 240 }),
+  createdBy: bigint('created_by', { mode: 'number' }),
+  createdAt: time('created_at'),
+  completedAt: moment('completed_at'),
+  updatedAt: time('updated_at'),
+});

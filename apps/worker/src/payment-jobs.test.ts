@@ -88,6 +88,11 @@ describe('worker payment jobs (T-46, T-48)', () => {
     unitTypeId = Number(u.unit_type_id);
     const [p] = await sql('SELECT id FROM promo_codes LIMIT 1');
     promoId = Number(p.id);
+    await sql(
+      `INSERT INTO users (account_id, name, email, role, password_hash, email_2fa_enabled_at)
+       VALUES ($1, 'Owner', 'owner-worker@example.test', 'owner', 'none', NOW())`,
+      [accountId],
+    );
   });
 
   after(() => db.drop());
@@ -192,5 +197,7 @@ describe('worker payment jobs (T-46, T-48)', () => {
     assert.equal(finalPoll.settled, 1);
     assert.equal(statusCalls.length, 3);
     assert.equal((await sql('SELECT status FROM reservations WHERE id = $1', [reservationId]))[0].status, 'confirmed');
+    assert.ok(sent.some((m) => m.to === 'sari@example.test' && m.subject.includes('Booking confirmed')));
+    assert.ok(sent.some((m) => m.to === 'owner-worker@example.test' && m.subject.includes('New booking')));
   });
 });

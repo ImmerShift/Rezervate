@@ -2,7 +2,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
 import { hashLinkSecret } from './link-secret.ts';
-import { accounts, paymentGatewayKeys } from './schema.ts';
+import { accounts, iotIntegrations, paymentGatewayKeys } from './schema.ts';
 import { inTransaction } from './transaction-scope.ts';
 
 export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
@@ -105,6 +105,35 @@ export async function findGatewayKeyByWebhookToken(
         .select()
         .from(paymentGatewayKeys)
         .where(and(eq(paymentGatewayKeys.gatewayCode, gatewayCode), eq(paymentGatewayKeys.webhookTokenHash, hash)))
+        .limit(1);
+      return row ?? null;
+    }),
+  );
+}
+
+/**
+ * Resolves the single business IoT integration row for an inbound sensor or FIAS Edge Bridge webhook token.
+ */
+export async function findIotIntegrationByWebhookToken(
+  pool: pg.Pool,
+  provider: string,
+  businessToken: string,
+): Promise<typeof iotIntegrations.$inferSelect | null> {
+  if (!provider || !businessToken || businessToken.length > 200) return null;
+  const hash = hashLinkSecret(businessToken);
+  return inTransaction(() =>
+    transactionOnOwnConnection(pool, async (tx) => {
+      await tx.execute(sql`select set_config('app.lookup_iot_webhook_hash', ${hash}, true)`);
+      const [row] = await tx
+        .select()
+        .from(iotIntegrations)
+        .where(
+          and(
+            eq(iotIntegrations.provider, provider),
+            eq(iotIntegrations.webhookTokenHash, hash),
+            eq(iotIntegrations.isActive, true),
+          ),
+        )
         .limit(1);
       return row ?? null;
     }),

@@ -65,6 +65,9 @@ describe('payment gateway settings, checkout links and webhooks (Build 08)', () 
 
     for (const table of [
       'unit_nights',
+      'iot_commands',
+      'iot_unit_devices',
+      'iot_integrations',
       'department_issues',
       'department_notification_rules',
       'staff_alerts',

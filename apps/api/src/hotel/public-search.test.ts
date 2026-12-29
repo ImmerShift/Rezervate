@@ -21,6 +21,9 @@ describe('public room search and offers (A02, A03)', () => {
     app = await startTestServer(() => NOW);
     hotel = app.a.propertyId;
     for (const table of [
+      'iot_commands',
+      'iot_unit_devices',
+      'iot_integrations',
       'department_issues',
       'department_notification_rules',
       'staff_alerts',

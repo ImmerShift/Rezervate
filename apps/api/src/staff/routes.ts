@@ -19,6 +19,7 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { iotRoutes } from '../hotel/iot-routes.ts';
 import { issueRoutes } from '../hotel/issue-routes.ts';
 import { paymentSettingsRoutes } from '../hotel/payment-settings-routes.ts';
 import { profileRoutes } from '../hotel/profile-routes.ts';
@@ -135,6 +136,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   offerRoutes(server, { pool, hotel, now });
   closedDateRoutes(server, { pool, hotel, now });
   issueRoutes(server, { pool, send, hotel, now });
+  iotRoutes(server, { pool, keys, webUrl, hotel, now });
 
   // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.

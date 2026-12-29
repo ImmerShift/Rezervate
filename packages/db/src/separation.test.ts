@@ -20,6 +20,9 @@ import {
   guestTexts,
   houseRules,
   idempotencyKeys,
+  iotCommands,
+  iotIntegrations,
+  iotUnitDevices,
   messageLogs,
   paymentGatewayKeys,
   paymentGateways,
@@ -309,12 +312,31 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
       `INSERT INTO department_issues (account_id, property_id, source, category, department, title, sla_due_at, notify_after_at)
        VALUES (${business}, 1, 'ai_concierge', 'general', 'front_desk', 'X', NOW(), NOW())`,
   },
+  iot_integrations: {
+    change: 'is_active = false',
+    add: (business) =>
+      `INSERT INTO iot_integrations (account_id, property_id, provider, credentials_enc, webhook_secret_enc, webhook_token_hash)
+       VALUES (${business}, 1, 'tuya', 'x', 'x', '${'b'.repeat(64)}')`,
+  },
+  iot_unit_devices: {
+    change: "label = 'changed'",
+    add: (business) =>
+      `INSERT INTO iot_unit_devices (account_id, property_id, unit_id, integration_id, device_kind, external_device_id, label)
+       VALUES (${business}, 1, 1, 1, 'thermostat_ac', 'ac-2', 'AC 2')`,
+  },
+  iot_commands: {
+    change: "status = 'succeeded'",
+    add: (business) =>
+      `INSERT INTO iot_commands (account_id, property_id, unit_id, device_id, integration_id, command_type, idempotency_key)
+       VALUES (${business}, 1, 1, 1, 1, 'set_energy_mode', 'other-iot-cmd')`,
+  },
 };
 
 // Other rows point to these rows, so a test delete removes those in the same statement. The row rules show
 // only the own rows of them: a delete that reached a row of a different hotel would still fail.
 const BOOKINGS = [
   'unit_nights',
+  'iot_commands',
   'department_issues',
   'staff_alerts',
   'folio_lines',
@@ -335,6 +357,8 @@ const PLANS = [
 ];
 const ROOMS = [
   'unit_nights',
+  'iot_commands',
+  'iot_unit_devices',
   'department_issues',
   'reservation_item_nights',
   'reservation_items',
@@ -351,6 +375,8 @@ const ROOMS = [
 const POINTED_AT: Record<string, string[]> = {
   properties: [
     ...BOOKINGS,
+    'iot_unit_devices',
+    'iot_integrations',
     'department_notification_rules',
     'charge_categories',
     'guest_texts',
@@ -369,6 +395,7 @@ const POINTED_AT: Record<string, string[]> = {
   guests: BOOKINGS,
   reservations: [
     'unit_nights',
+    'iot_commands',
     'department_issues',
     'staff_alerts',
     'folio_lines',
@@ -379,6 +406,8 @@ const POINTED_AT: Record<string, string[]> = {
     'reservation_item_nights',
     'reservation_items',
   ],
+  iot_integrations: ['iot_commands', 'iot_unit_devices'],
+  iot_unit_devices: ['iot_commands'],
   payment_schedules: ['folio_lines', 'payments'],
   payments: ['folio_lines'],
   charge_categories: ['folio_lines'],
@@ -670,6 +699,9 @@ describe('separation of hotels', () => {
       staffAlerts,
       departmentNotificationRules,
       departmentIssues,
+      iotIntegrations,
+      iotUnitDevices,
+      iotCommands,
     ]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(

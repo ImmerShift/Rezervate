@@ -44,6 +44,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { sendStaffEmail } from '../staff/staff-email.ts';
+import { publicIotWebhookRoutes } from './iot-routes.ts';
 import { publicIssueRoutes } from './issue-routes.ts';
 import { issuePaymentLinkForBooking } from './payment-flow.ts';
 import { paymentRoutes } from './payment-routes.ts';
@@ -364,6 +365,7 @@ export function publicRoutes(
 ) {
   paymentRoutes(server, { pool, keys, send, baseDomain, webUrl, now, paymentGateways });
   publicIssueRoutes(server, { pool, send, baseDomain, now });
+  publicIotWebhookRoutes(server, { pool, send, now });
   // The logo is public: it is on each guest page.
   server.get('/public/logo', async (request, reply) => {
     const accountId = await findAccountByHost(pool, request.hostname, baseDomain);

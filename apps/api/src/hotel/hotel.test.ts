@@ -40,6 +40,9 @@ describe('hotel setup', () => {
     // The test business starts with 1 photo, rule, plan and version of the house rules. This test starts
     // before those setup steps are done.
     for (const table of [
+      'iot_commands',
+      'iot_unit_devices',
+      'iot_integrations',
       'department_issues',
       'department_notification_rules',
       'staff_alerts',

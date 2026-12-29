@@ -40,6 +40,8 @@ export const ACTIONS = {
   seeSetup: MANAGERS,
   // Operational hotel staff see and work reported department issues (housekeeping is filtered to own department, no PII).
   workIssues: ['owner', 'manager', 'reservations', 'accountant', 'marketing', 'housekeeping'],
+  // Front desk and management dispatch room access and smart-room hardware commands (Section 37).
+  operateIot: DESK,
   importData: OWNER,
   helpOwner: ['it_support'],
 } as const satisfies Record<string, readonly Role[]>;

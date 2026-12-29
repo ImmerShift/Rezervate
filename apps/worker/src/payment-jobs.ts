@@ -152,12 +152,24 @@ export async function reconcilePendingPaymentsJob(
         ) {
           settled += 1;
         }
-        if (outcome.kind === 'confirmed' && outcome.guestEmail) {
-          await sendLoggedEmail(pool, send, accountId, 'M01', {
-            to: outcome.guestEmail,
-            subject: `Booking confirmed: ${outcome.reference}`,
-            text: `Hi ${outcome.guestName},\n\nYour booking ${outcome.reference} is confirmed (Receipt ${outcome.receiptNumber}).`,
-          });
+        if (outcome.kind === 'confirmed') {
+          if (outcome.guestEmail) {
+            await sendLoggedEmail(pool, send, accountId, 'M01', {
+              to: outcome.guestEmail,
+              subject: `Booking confirmed: ${outcome.reference}`,
+              text: `Hi ${outcome.guestName},\n\nYour booking ${outcome.reference} is confirmed (Receipt ${outcome.receiptNumber}).`,
+            });
+          }
+          const staffEmails = await withAccount(pool, accountId, (tx) =>
+            listActiveStaffEmailsInTx(tx, ['owner', 'manager', 'reservations']),
+          );
+          for (const to of staffEmails) {
+            await sendLoggedEmail(pool, send, accountId, 'M17', {
+              to,
+              subject: `New booking ${outcome.reference}`,
+              text: `${outcome.guestName} booked ${outcome.reference}. Paid: ${formatIdr(outcome.paidAmountIdr)} (Receipt ${outcome.receiptNumber}).`,
+            });
+          }
         } else if (outcome.kind === 'paid_needs_rebooking') {
           const staffEmails = await withAccount(pool, accountId, (tx) =>
             listActiveStaffEmailsInTx(tx, ['owner', 'manager']),

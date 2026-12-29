@@ -1,6 +1,6 @@
 # System requirements (SRS) for Rezervate Hotels
 
-Start with [the requirements specification](rezervate-hotels/README.md), Revision V (Revision U baseline in `srs.html` plus Revision V addenda for OPERA PMS Phase A, Department Issue Triggers, Section 35 Banquets and Section 36 Direct Marketing and Growth).
+Start with [the requirements specification](rezervate-hotels/README.md), Revision V (Revision U baseline in `srs.html` plus Revision V addenda for OPERA PMS Phase A, Department Issue Triggers, Section 35 Banquets, Section 36 Direct Marketing and Growth and Section 37 IoT and Smart Room Hub).
 
 The files below and `booking-engine/` are earlier drafts, written before Revision U and Revision V were authored. Where they differ from `rezervate-hotels/`, `rezervate-hotels/` applies.
 

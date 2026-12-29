@@ -5,8 +5,8 @@ import { ACTIONS, type Action, can, canHelp, canSeeHotel, needsSecondCode, ROLES
 
 // The row of the table in build file 02 for each action.
 // helpOwner and the IT role are not in the table yet. They have their own test below.
-// readVouchers (B65/B68) and workIssues (department issue triggers) have their own tests below.
-const ROWS: Record<Exclude<Action, 'helpOwner' | 'readVouchers' | 'workIssues'>, string> = {
+// readVouchers (B65/B68), workIssues (department issue triggers) and operateIot (Section 37) have their own tests below.
+const ROWS: Record<Exclude<Action, 'helpOwner' | 'readVouchers' | 'workIssues' | 'operateIot'>, string> = {
   changeOwnAccount: 'Change own name, language and password',
   manageStaff: 'Change hotel profile, settings, keys and staff accounts',
   seeAlerts: 'See and close alerts',
@@ -84,5 +84,12 @@ test('operational staff can work department issues, while IT support cannot', ()
   assert.deepEqual(
     ROLES.filter((role) => can(role, 'workIssues')),
     ['owner', 'manager', 'reservations', 'accountant', 'marketing', 'housekeeping'],
+  );
+});
+
+test('37.6.1 only owner, manager and front desk can dispatch IoT room access commands', () => {
+  assert.deepEqual(
+    ROLES.filter((role) => can(role, 'operateIot')),
+    ['owner', 'manager', 'reservations'],
   );
 });

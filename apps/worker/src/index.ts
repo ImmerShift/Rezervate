@@ -1,7 +1,8 @@
 import { assertSafeDatabaseUser, createPool, readKeys } from '@rezervate/db';
-import { createOutbox, defaultPaymentGateways, type SendEmail } from '@rezervate/integrations';
+import { createOutbox, defaultIotRegistry, defaultPaymentGateways, type SendEmail } from '@rezervate/integrations';
 import { databaseUrl, optionalText, readSettings, redisUrl, requiredText, SettingsError } from '@rezervate/shared';
 import { refreshRates } from './exchange-rates.ts';
+import { dispatchDueIotCommandsJob } from './iot-jobs.ts';
 import { dispatchDueIssueNotificationsJob, escalateOverdueIssuesJob } from './issue-jobs.ts';
 import { reconcilePendingPaymentsJob, releaseExpiredHoldsJob, sendPaymentRemindersJob } from './payment-jobs.ts';
 import { startSystemQueue } from './system-queue.ts';
@@ -29,6 +30,7 @@ const noEmail: SendEmail = async () => {
 };
 const send = config.MAIL_OUTBOX ? createOutbox(config.MAIL_OUTBOX) : noEmail;
 const paymentGateways = defaultPaymentGateways();
+const iotRegistry = defaultIotRegistry();
 
 try {
   await assertSafeDatabaseUser(pool);
@@ -44,6 +46,7 @@ const system = startSystemQueue(config.REDIS_URL, undefined, {
   'payment-status': () => reconcilePendingPaymentsJob(pool, encKeys, send, paymentGateways),
   'issue-notifications': () => dispatchDueIssueNotificationsJob(pool, send),
   'issue-escalations': () => escalateOverdueIssuesJob(pool, send),
+  'iot-commands': () => dispatchDueIotCommandsJob(pool, encKeys, send, iotRegistry),
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -61,4 +64,5 @@ await system.queue.upsertJobScheduler('payment-reminders', { every: 60_000 });
 await system.queue.upsertJobScheduler('payment-status', { every: 60_000 });
 await system.queue.upsertJobScheduler('issue-notifications', { every: 60_000 });
 await system.queue.upsertJobScheduler('issue-escalations', { every: 60_000 });
+await system.queue.upsertJobScheduler('iot-commands', { every: 60_000 });
 console.log('The worker started.');

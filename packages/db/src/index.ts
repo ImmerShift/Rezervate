@@ -1,5 +1,14 @@
 export { type Keys, openValue, readKeys, sealValue, UnreadableValueError } from './encryption.ts';
 export {
+  type DueIotCommandBundle,
+  type EnqueueIotCommandInput,
+  enqueueIotCommandInTx,
+  type IotCommandRow,
+  ingestIotSensorEventInTx,
+  listDueIotCommandsInTx,
+  recordIotCommandOutcomeInTx,
+} from './iot.ts';
+export {
   claimIssueEscalationInTx,
   type DepartmentIssueRow,
   type IssueDispatchBundle,
@@ -49,6 +58,9 @@ export {
   guestTexts,
   houseRules,
   idempotencyKeys,
+  iotCommands,
+  iotIntegrations,
+  iotUnitDevices,
   messageLogs,
   paymentGatewayKeys,
   paymentGateways,
@@ -85,6 +97,7 @@ export {
 export {
   findAccountByHost,
   findGatewayKeyByWebhookToken,
+  findIotIntegrationByWebhookToken,
   listActiveAccountIds,
   parseHost,
   type Transaction,

@@ -36,6 +36,9 @@ describe('public cart quote and room hold (A04, A05)', () => {
     hotel = app.a.propertyId;
     for (const table of [
       'unit_nights',
+      'iot_commands',
+      'iot_unit_devices',
+      'iot_integrations',
       'department_issues',
       'department_notification_rules',
       'staff_alerts',

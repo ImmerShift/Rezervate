@@ -1,25 +1,28 @@
 # Rezervate Hotels software requirements specification
 
-Revision V, 29 December 2026. Active specification. Release 1 code is implemented through Build 08 plus Revision V Phase A (`0020_opera_pms_foundation.sql`) and Department Issue Triggers (`0021_department_issue_triggers.sql`).
+Revision V, 29 December 2026. Active specification. Release 1 code is implemented through Build 08 plus Revision V Phase A (`0020_opera_pms_foundation.sql`), Department Issue Triggers (`0021_department_issue_triggers.sql`) and IoT Smart Room Hub Foundation (`0022_iot_smart_room_hub.sql`).
 
 ## Specification documents
 
 | File | Content | Status |
 | --- | --- | --- |
+| `srs-revision-v.html` | Complete shareable single-file Revision V HTML (Sections 1 to 37 and Appendix A, rebuilt via `node scripts/build-srs-html.mjs`). | Active Shareable |
 | `srs.html` | Sections 1 to 34 and Appendix A (Revision U baseline). Open it in a browser. | Baseline |
 | [revision-v-opera-foundation.md](revision-v-opera-foundation.md) | Revision V Phase A OPERA PMS foundation hooks (`IMP-1.2` to `IMP-5.11`) and Department Issue Notification Triggers (`IMP-6.5`). | Implemented (`0020`, `0021`) |
 | [revision-v-banquet-management.md](revision-v-banquet-management.md) | Revision V Section 35: Banquet and Event Management (`35.1` to `35.9`, tests `BNQ-01` to `BNQ-20`). | Proposed (`0014`) |
 | [revision-v-direct-marketing-and-growth.md](revision-v-direct-marketing-and-growth.md) | Revision V Section 36: Direct Marketing, Conversion, Metasearch, B2B/GDS and Indonesia Compliance (`36.1` to `36.11`, tests `DMG-01` to `DMG-24`). | Proposed (`0015`) |
+| [revision-v-iot-and-smart-room.md](revision-v-iot-and-smart-room.md) | Revision V Section 37: IoT, Smart Access, GRMS, Room Sensors and FIAS Edge Bridge (`37.1` to `37.7`, tests `IOT-01` to `IOT-16`). | Implemented Foundation (`0022`, `0016`) |
 
 Related architecture decisions that supersede earlier Revision U details when approved:
 - [0012-hospitality-rbac.md](../../decisions/0012-hospitality-rbac.md) - Multi-tier hospitality RBAC (`villa`, `hotel`, `resort` profiles and `approval_requests`).
 - [0013-multi-property-and-monthly-rentals.md](../../decisions/0013-multi-property-and-monthly-rentals.md) - Multi-property portfolios, monthly long-stay billing, refundable security deposits and utilities.
 - [0014-banquet-management-system.md](../../decisions/0014-banquet-management-system.md) - OPERA 26.5 Banquet Management exploration and schema blueprint.
 - [0015-direct-marketing-and-growth-suite.md](../../decisions/0015-direct-marketing-and-growth-suite.md) - Direct Marketing, Conversion, Metasearch, B2B/GDS and Indonesia Compliance blueprint.
+- [0016-iot-and-smart-room-hub.md](../../decisions/0016-iot-and-smart-room-hub.md) - Two-lane IoT and Smart Room Hub (Cloud APIs + FIAS Edge Bridge) architecture and foundation.
 
 ## Revision U baseline SQL reference files
 
-The SQL files below capture the Revision U schema draft (live production migrations live in `packages/db/migrations/0001` to `0021`).
+The SQL files below capture the Revision U schema draft (live production migrations live in `packages/db/migrations/0001` to `0022`).
 
 | Order | File | Content |
 | --- | --- | --- |
@@ -39,7 +42,7 @@ The SQL files below capture the Revision U schema draft (live production migrati
 
 Section 34 in `srs.html` marks each baseline requirement as Release 1, later or parked. The build files of Release 1 are in [`../../build/`](../../build/README.md).
 
-Table 2.4 in `srs.html` lists Sections 1 to 34. Sections 35 and 36 are maintained in the Revision V Markdown addenda linked above. Appendix A lists open decisions not yet approved.
+Table 2.4 in `srs.html` lists Sections 1 to 34. Sections 35, 36 and 37 are maintained in the Revision V Markdown addenda linked above. Appendix A lists open decisions not yet approved.
 
 ## How to change a section
 

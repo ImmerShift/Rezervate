@@ -1,6 +1,15 @@
 export { pointsTo } from './dns.ts';
 export { fetchIdrRates } from './exchange-rates.ts';
 export { createLocalFileStore, type FileStore } from './file-store.ts';
+export {
+  createCloudIotAdapter,
+  createFiasBridgeAdapter,
+  defaultIotRegistry,
+  type IotAdapterRegistry,
+  type IotExecuteInput,
+  type IotExecuteResult,
+  type IotProviderAdapter,
+} from './iot.ts';
 export { createOutbox, type Email, type SendEmail } from './mail.ts';
 export {
   type CreateLinkInput,

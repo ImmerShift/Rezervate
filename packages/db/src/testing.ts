@@ -244,6 +244,21 @@ export async function createTestDatabase() {
          VALUES ($1, $2, $3, $4, 'ai_concierge', 'towels_amenities', 'housekeeping', 'normal', 'Example issue', NOW(), NOW())`,
         [accountId, hotel.rows[0]?.id, resv.rows[0]?.id, whole],
       );
+      const iotInt = await client.query<{ id: string }>(
+        `INSERT INTO iot_integrations (account_id, property_id, provider, credentials_enc, webhook_secret_enc, webhook_token_hash)
+         VALUES ($1, $2, 'ttlock', 'v1:placeholder', 'v1:placeholder', $3) RETURNING id`,
+        [accountId, hotel.rows[0]?.id, `iot-${slug}`.padEnd(64, '0').slice(0, 64)],
+      );
+      const iotDev = await client.query<{ id: string }>(
+        `INSERT INTO iot_unit_devices (account_id, property_id, unit_id, integration_id, device_kind, external_device_id, label)
+         VALUES ($1, $2, $3, $4, 'smart_lock', 'lock-v1', 'Villa 1 Main Lock') RETURNING id`,
+        [accountId, hotel.rows[0]?.id, whole, iotInt.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO iot_commands (account_id, property_id, reservation_id, unit_id, device_id, integration_id, command_type, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, 'issue_access', 'example-iot-cmd-1')`,
+        [accountId, hotel.rows[0]?.id, resv.rows[0]?.id, whole, iotDev.rows[0]?.id, iotInt.rows[0]?.id],
+      );
       await client.query(
         `INSERT INTO idempotency_keys (account_id, endpoint, key, request_hash)
          VALUES ($1, 'A05', 'example-key', '0000000000000000000000000000000000000000000000000000000000000000')`,
