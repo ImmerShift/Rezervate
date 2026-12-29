@@ -40,12 +40,20 @@ describe('hotel setup', () => {
     // The test business starts with 1 photo, rule, plan and version of the house rules. This test starts
     // before those setup steps are done.
     for (const table of [
+      'department_issues',
+      'department_notification_rules',
+      'staff_alerts',
+      'folio_lines',
+      'charge_categories',
+      'payments',
       'consents',
       'payment_schedules',
       'reservation_addons',
+      'reservation_item_nights',
       'reservation_items',
       'reservations',
       'unit_photos',
+      'rate_plan_date_overrides',
       'unit_rate_plans',
       'rate_plans',
       'policies',

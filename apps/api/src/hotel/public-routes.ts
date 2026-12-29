@@ -4,8 +4,11 @@ import {
   brandLogos,
   exchangeRates,
   findAccountByHost,
+  idempotencyKeys,
+  type Keys,
   type Pool,
   properties,
+  reservations,
   type Transaction,
   unitPhotos,
   units,
@@ -27,13 +30,24 @@ import {
   todayIn,
 } from '@rezervate/domain';
 import { formatRupiah, LANGUAGES, STANDARD_TEXT_VERSION, standardText, toLanguage } from '@rezervate/i18n';
-import { createTurnstileVerifier, type FileStore, type SendEmail, type VerifyTurnstile } from '@rezervate/integrations';
+import {
+  createTurnstileVerifier,
+  defaultPaymentGateways,
+  type FileStore,
+  type PaymentGatewayRegistry,
+  type SendEmail,
+  type VerifyTurnstile,
+} from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, eq, exists, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { sendStaffEmail } from '../staff/staff-email.ts';
+import { publicIssueRoutes } from './issue-routes.ts';
+import { issuePaymentLinkForBooking } from './payment-flow.ts';
+import { paymentRoutes } from './payment-routes.ts';
+import { isPaymentTestMode } from './payment-settings-routes.ts';
 import { createPublicBooking, quotePublicCart } from './public-booking.ts';
 import { loadPublicCalendar } from './public-calendar.ts';
 import { loadPublicOffer, runPublicSearch } from './public-search.ts';
@@ -235,6 +249,8 @@ const answer = z.object({
   privacy_notice: z.string(),
   turnstile_site_key: z.string().nullable(),
   google_client_id: z.string().nullable(),
+  /** True while the hotel payment gateway uses sandbox/test keys (7.4.5, T-160). */
+  payment_test_mode: z.boolean(),
 });
 
 const calendarAnswer = z.object({
@@ -317,13 +333,16 @@ const textAnswer = z.object({
 interface PublicDeps {
   pool: Pool;
   redis: Redis;
+  keys: Keys;
   baseDomain: string;
+  webUrl: string;
   files: FileStore;
   send: SendEmail;
   now: () => Date;
   verifyTurnstile?: VerifyTurnstile;
   turnstileSiteKey?: string | null;
   googleClientId?: string | null;
+  paymentGateways?: PaymentGatewayRegistry;
 }
 
 export function publicRoutes(
@@ -331,15 +350,20 @@ export function publicRoutes(
   {
     pool,
     redis,
+    keys,
     baseDomain,
+    webUrl,
     files,
     send,
     now,
     verifyTurnstile = createTurnstileVerifier(undefined, baseDomain === 'localhost' || baseDomain === 'rezervate.test'),
     turnstileSiteKey = null,
     googleClientId = null,
+    paymentGateways = defaultPaymentGateways(),
   }: PublicDeps,
 ) {
+  paymentRoutes(server, { pool, keys, send, baseDomain, webUrl, now, paymentGateways });
+  publicIssueRoutes(server, { pool, send, baseDomain, now });
   // The logo is public: it is on each guest page.
   server.get('/public/logo', async (request, reply) => {
     const accountId = await findAccountByHost(pool, request.hostname, baseDomain);
@@ -426,10 +450,11 @@ export function publicRoutes(
               .limit(1);
             const rates = await tx.select().from(exchangeRates);
             const privacy = (await latestTexts(tx, hotel.id)).privacy;
-            return { hotel, business, logo, hero, rates, privacy };
+            const paymentTestMode = await isPaymentTestMode(tx);
+            return { hotel, business, logo, hero, rates, privacy, paymentTestMode };
           });
     if (!found) return reply.code(404).send({ code: ERROR_CODES.notFound });
-    const { hotel, business, logo, hero, rates, privacy } = found;
+    const { hotel, business, logo, hero, rates, privacy, paymentTestMode } = found;
     const enabled = (business.settings.currencies ?? []) as Currency[];
     const fixed = (business.settings.fixed_rates ?? {}) as Partial<Record<Currency, number>>;
     const fetched = new Map(rates.map((row) => [row.currency, row]));
@@ -481,6 +506,7 @@ export function publicRoutes(
       privacy_notice: resolveText('privacy', locale, hotel, business.settings, privacy).body,
       turnstile_site_key: turnstileSiteKey,
       google_client_id: googleClientId,
+      payment_test_mode: paymentTestMode,
     });
   });
 
@@ -707,6 +733,57 @@ export function publicRoutes(
         reference,
         hold_expires_at: holdExpiresAt.toISOString(),
       });
+    }
+
+    // 3.5.1, 3.5.2, 3.5.5 (T-37): after the hold transaction commits, ask the payment gateway for a link outside any DB transaction.
+    const createdBody = outcome.body as {
+      booking_token?: string;
+      reference?: string;
+      status?: string;
+      hold_expires_at?: string | null;
+      payment_url?: string | null;
+    };
+    if (
+      outcome.status === 201 &&
+      createdBody.status === 'hold' &&
+      createdBody.payment_url === null &&
+      createdBody.booking_token &&
+      createdBody.reference
+    ) {
+      const [resvRow] = await withAccount(pool, accountId, (tx) =>
+        tx
+          .select({ id: reservations.id })
+          .from(reservations)
+          .where(eq(reservations.reference, createdBody.reference as string))
+          .limit(1),
+      );
+      if (resvRow) {
+        const issued = await issuePaymentLinkForBooking(
+          { pool, keys, webUrl, baseDomain, paymentGateways, now },
+          { accountId, reservationId: resvRow.id, bookingToken: createdBody.booking_token },
+        );
+        if (issued.kind === 'ok') {
+          const updatedBody = { ...outcome.body, payment_url: issued.paymentUrl };
+          await withAccount(pool, accountId, (tx) =>
+            tx
+              .update(idempotencyKeys)
+              .set({ responseBody: updatedBody })
+              .where(and(eq(idempotencyKeys.endpoint, 'A05'), eq(idempotencyKeys.key, idempotencyKey))),
+          );
+          return reply.code(201).header('cache-control', 'no-store').send(updatedBody);
+        }
+        if (issued.kind === 'provider_down') {
+          return reply
+            .code(503)
+            .header('cache-control', 'no-store')
+            .send({
+              code: ERROR_CODES.paymentProviderDown,
+              booking_token: issued.bookingToken,
+              reference: issued.reference,
+              hold_expires_at: issued.holdExpiresAt ? issued.holdExpiresAt.toISOString() : null,
+            });
+        }
+      }
     }
 
     return reply.code(outcome.status).header('cache-control', 'no-store').send(outcome.body);

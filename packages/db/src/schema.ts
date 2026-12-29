@@ -38,6 +38,7 @@ export const accounts = pgTable('accounts', {
   roundingStepIdr: integer('rounding_step_idr').notNull().default(1000),
   roundingMode: varchar('rounding_mode', { length: 16 }).notNull().default('nearest'),
   settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  paymentProvider: varchar('payment_provider', { length: 24 }),
   rowVersion: integer('row_version').notNull().default(1),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: time('created_at'),
@@ -80,6 +81,7 @@ export const users = pgTable('users', {
   title: varchar('title', { length: 80 }),
   passwordHash: text('password_hash'),
   role: varchar('role', { length: 24 }).notNull(),
+  department: varchar('department', { length: 24 }),
   propertyScope: bigint('property_scope', { mode: 'number' }).array(),
   unitScope: bigint('unit_scope', { mode: 'number' }).array(),
   totpSecretEnc: text('totp_secret_enc'),
@@ -292,6 +294,7 @@ export const ratePlans = pgTable('rate_plans', {
   id: id(),
   ...hotelBusiness,
   policyId: bigint('policy_id', { mode: 'number' }).notNull(),
+  parentRatePlanId: bigint('parent_rate_plan_id', { mode: 'number' }),
   code: varchar('code', { length: 16 }).notNull(),
   name: varchar('name', { length: 120 }).notNull(),
   derivationType: varchar('derivation_type', { length: 16 }).notNull(),
@@ -343,6 +346,24 @@ export const dateOverrides = pgTable('date_overrides', {
   nightDate: night('night_date').notNull(),
   nightlyRateIdr: rupiah('nightly_rate_idr'),
   minNights: smallint('min_nights'),
+  minStayThrough: smallint('min_stay_through'),
+  maxNights: smallint('max_nights'),
+  closedToArrival: boolean('closed_to_arrival').notNull().default(false),
+  closedToDeparture: boolean('closed_to_departure').notNull().default(false),
+  stopSell: boolean('stop_sell').notNull().default(false),
+  note: varchar('note', { length: 200 }),
+  updatedAt: time('updated_at'),
+});
+
+export const ratePlanDateOverrides = pgTable('rate_plan_date_overrides', {
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  ratePlanId: bigint('rate_plan_id', { mode: 'number' }).notNull(),
+  nightDate: night('night_date').notNull(),
+  nightlyRateIdr: rupiah('nightly_rate_idr'),
+  minNights: smallint('min_nights'),
+  minStayThrough: smallint('min_stay_through'),
+  maxNights: smallint('max_nights'),
   closedToArrival: boolean('closed_to_arrival').notNull().default(false),
   closedToDeparture: boolean('closed_to_departure').notNull().default(false),
   stopSell: boolean('stop_sell').notNull().default(false),
@@ -490,6 +511,14 @@ export const reservations = pgTable('reservations', {
   rowVersion: integer('row_version').notNull().default(1),
   visitId: uuid('visit_id'),
   guestTextVersions: jsonb('guest_text_versions').$type<Record<string, string>>().notNull().default({}),
+  paymentReminderSentAt: moment('payment_reminder_sent_at'),
+  queuedAt: moment('queued_at'),
+  expectedCheckoutTime: varchar('expected_checkout_time', { length: 16 }),
+  folioState: varchar('folio_state', { length: 20 })
+    .$type<'open' | 'open_post_stay' | 'closed'>()
+    .notNull()
+    .default('open'),
+  allowPreStayCharges: boolean('allow_pre_stay_charges').notNull().default(false),
   createdAt: time('created_at'),
   updatedAt: time('updated_at'),
 });
@@ -501,6 +530,8 @@ export const reservationItems = pgTable('reservation_items', {
   unitId: bigint('unit_id', { mode: 'number' }).notNull(),
   unitTypeId: bigint('unit_type_id', { mode: 'number' }),
   roomAssignedAt: moment('room_assigned_at'),
+  roomLocked: boolean('room_locked').notNull().default(false),
+  roomLockReason: varchar('room_lock_reason', { length: 200 }),
   ratePlanId: bigint('rate_plan_id', { mode: 'number' }),
   status: varchar('status', { length: 16 }).$type<'active' | 'released'>().notNull().default('active'),
   checkIn: night('check_in').notNull(),
@@ -514,6 +545,21 @@ export const reservationItems = pgTable('reservation_items', {
   cleaningIdr: rupiah('cleaning_idr').notNull().default(0),
   discountIdr: rupiah('discount_idr').notNull().default(0),
   nightlyBreakdown: jsonb('nightly_breakdown').$type<{ date: string; price_idr: number }[]>().notNull().default([]),
+});
+
+export const reservationItemNights = pgTable('reservation_item_nights', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  reservationItemId: bigint('reservation_item_id', { mode: 'number' }).notNull(),
+  nightDate: night('night_date').notNull(),
+  unitId: bigint('unit_id', { mode: 'number' }).notNull(),
+  unitTypeId: bigint('unit_type_id', { mode: 'number' }),
+  ratePlanId: bigint('rate_plan_id', { mode: 'number' }),
+  adults: smallint('adults').notNull(),
+  children: smallint('children').notNull().default(0),
+  rateIdr: rupiah('rate_idr').notNull().default(0),
+  extraGuestIdr: rupiah('extra_guest_idr').notNull().default(0),
+  createdAt: time('created_at'),
 });
 
 export const reservationAddons = pgTable('reservation_addons', {
@@ -565,4 +611,159 @@ export const consents = pgTable('consents', {
   source: varchar('source', { length: 16 }),
   recordedBy: bigint('recorded_by', { mode: 'number' }),
   createdAt: time('created_at'),
+});
+
+export const paymentGateways = pgTable('payment_gateways', {
+  code: varchar('code', { length: 24 }).primaryKey(),
+  name: varchar('name', { length: 60 }).notNull(),
+  keyFields: text('key_fields').array().notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+});
+
+export const paymentGatewayKeys = pgTable('payment_gateway_keys', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  gatewayCode: varchar('gateway_code', { length: 24 }).notNull(),
+  environment: varchar('environment', { length: 16 }).$type<'sandbox' | 'production'>().notNull().default('sandbox'),
+  keysEnc: text('keys_enc').notNull(),
+  keyHints: jsonb('key_hints').$type<Record<string, string>>().notNull().default({}),
+  webhookSecretEnc: text('webhook_secret_enc').notNull(),
+  webhookTokenHash: char('webhook_token_hash', { length: 64 }).notNull(),
+  lastTestedAt: moment('last_tested_at'),
+  lastTestOk: boolean('last_test_ok'),
+  lastTestMessage: text('last_test_message'),
+  lastTestEnvironment: varchar('last_test_environment', { length: 16 }).$type<'sandbox' | 'production'>(),
+  updatedAt: time('updated_at'),
+});
+
+export const payments = pgTable('payments', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  reservationId: bigint('reservation_id', { mode: 'number' }).notNull(),
+  paymentScheduleId: bigint('payment_schedule_id', { mode: 'number' }),
+  invoiceNumber: varchar('invoice_number', { length: 64 }).notNull(),
+  provider: varchar('provider', { length: 24 }).notNull(),
+  method: varchar('method', { length: 32 }).notNull().default('online'),
+  amountIdr: rupiah('amount_idr').notNull(),
+  status: varchar('status', { length: 24 })
+    .$type<'pending' | 'paid' | 'expired' | 'failed' | 'superseded'>()
+    .notNull()
+    .default('pending'),
+  checkoutUrl: text('checkout_url'),
+  expiresAt: moment('expires_at'),
+  providerTxnId: varchar('provider_txn_id', { length: 128 }),
+  rawWebhookPayload: jsonb('raw_webhook_payload').$type<Record<string, unknown>>(),
+  paidAt: moment('paid_at'),
+  recordedBy: bigint('recorded_by', { mode: 'number' }),
+  statusChecksDone: smallint('status_checks_done').notNull().default(0),
+  createdAt: time('created_at'),
+});
+
+export const chargeCategories = pgTable('charge_categories', {
+  id: id(),
+  ...hotelBusiness,
+  code: varchar('code', { length: 24 }).notNull(),
+  name: varchar('name', { length: 120 }).notNull(),
+  taxProfile: varchar('tax_profile', { length: 24 })
+    .$type<'pbjt_service' | 'ppn_vat' | 'exempt'>()
+    .notNull()
+    .default('pbjt_service'),
+  defaultWindow: char('default_window', { length: 1 }).$type<'A' | 'B' | 'C'>().notNull().default('B'),
+  isPaidOut: boolean('is_paid_out').notNull().default(false),
+  allowedRoles: text('allowed_roles').array().notNull().default(['owner', 'manager', 'reservations', 'accountant']),
+  maxAmountIdr: rupiah('max_amount_idr'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+});
+
+export const folioLines = pgTable('folio_lines', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  reservationId: bigint('reservation_id', { mode: 'number' }).notNull(),
+  folioWindow: char('folio_window', { length: 1 }).$type<'A' | 'B' | 'C'>().notNull().default('A'),
+  businessDate: night('business_date').notNull(),
+  ledgerType: varchar('ledger_type', { length: 16 }).$type<'deposit' | 'guest' | 'ar'>().notNull().default('guest'),
+  earnedNightDate: night('earned_night_date'),
+  chargeCategoryId: bigint('charge_category_id', { mode: 'number' }),
+  lineType: varchar('line_type', { length: 24 })
+    .$type<'charge' | 'service_charge' | 'tax' | 'discount' | 'payment' | 'refund' | 'adjustment' | 'paid_out'>()
+    .notNull(),
+  category: varchar('category', { length: 40 }).notNull(),
+  description: varchar('description', { length: 255 }).notNull(),
+  amountIdr: rupiah('amount_idr').notNull(),
+  method: varchar('method', { length: 32 }),
+  paymentId: bigint('payment_id', { mode: 'number' }),
+  receiptNumber: varchar('receipt_number', { length: 32 }),
+  reversesFolioLineId: bigint('reverses_folio_line_id', { mode: 'number' }),
+  createdBy: bigint('created_by', { mode: 'number' }),
+  createdAt: time('created_at'),
+});
+
+export const receiptNumbers = pgTable('receipt_numbers', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  year: smallint('year').notNull(),
+  lastSequence: integer('last_sequence').notNull().default(0),
+});
+
+export const staffAlerts = pgTable('staff_alerts', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  propertyId: bigint('property_id', { mode: 'number' }),
+  reservationId: bigint('reservation_id', { mode: 'number' }),
+  alertType: varchar('alert_type', { length: 40 }).notNull(),
+  department: varchar('department', { length: 24 }),
+  severity: varchar('severity', { length: 16 })
+    .$type<'low' | 'medium' | 'high' | 'critical'>()
+    .notNull()
+    .default('high'),
+  title: varchar('title', { length: 160 }).notNull(),
+  details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+  status: varchar('status', { length: 16 }).$type<'open' | 'resolved'>().notNull().default('open'),
+  createdAt: time('created_at'),
+  resolvedAt: moment('resolved_at'),
+  resolvedBy: bigint('resolved_by', { mode: 'number' }),
+});
+
+export const departmentNotificationRules = pgTable('department_notification_rules', {
+  id: id(),
+  ...hotelBusiness,
+  department: varchar('department', { length: 24 }).notNull(),
+  notifyRoles: text('notify_roles').array().notNull().default([]),
+  extraEmails: text('extra_emails').array().notNull().default([]),
+  whatsappE164: varchar('whatsapp_e164', { length: 24 }),
+  quietHoursStart: clock('quiet_hours_start').notNull().default('22:00'),
+  quietHoursEnd: clock('quiet_hours_end').notNull().default('07:00'),
+  slaMinutesOverride: smallint('sla_minutes_override'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+});
+
+export const departmentIssues = pgTable('department_issues', {
+  id: id(),
+  ...hotelBusiness,
+  reservationId: bigint('reservation_id', { mode: 'number' }),
+  unitId: bigint('unit_id', { mode: 'number' }),
+  source: varchar('source', { length: 24 }).notNull(),
+  sourceRef: varchar('source_ref', { length: 120 }),
+  category: varchar('category', { length: 32 }).notNull(),
+  department: varchar('department', { length: 24 }).notNull(),
+  notifyDepartments: text('notify_departments').array().notNull().default([]),
+  severity: varchar('severity', { length: 16 }).notNull().default('normal'),
+  title: varchar('title', { length: 160 }).notNull(),
+  summary: text('summary').notNull().default(''),
+  status: varchar('status', { length: 20 }).notNull().default('open'),
+  slaDueAt: moment('sla_due_at').notNull(),
+  notifyAfterAt: moment('notify_after_at').notNull(),
+  notifiedAt: moment('notified_at'),
+  escalatedAt: moment('escalated_at'),
+  acknowledgedBy: bigint('acknowledged_by', { mode: 'number' }),
+  acknowledgedAt: moment('acknowledged_at'),
+  resolvedBy: bigint('resolved_by', { mode: 'number' }),
+  resolvedAt: moment('resolved_at'),
+  createdBy: bigint('created_by', { mode: 'number' }),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
 });

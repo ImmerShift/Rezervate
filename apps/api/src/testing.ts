@@ -5,13 +5,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createTestDatabase, readKeys, withAccount } from '@rezervate/db';
 import { ROLES, type Role } from '@rezervate/domain';
-import { createLocalFileStore, type Email } from '@rezervate/integrations';
+import { createLocalFileStore, type Email, type PaymentGatewayRegistry } from '@rezervate/integrations';
 import { readSettings, redisUrl } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import { buildServer } from './server.ts';
 import { COOKIE, startSession } from './staff/sessions.ts';
 
-export async function startTestServer(now: () => Date = () => new Date()) {
+export async function startTestServer(
+  now: () => Date = () => new Date(),
+  options: { paymentGateways?: PaymentGatewayRegistry; skipSecondCode?: boolean } = {},
+) {
   const redis = new Redis(readSettings({ REDIS_URL: redisUrl }).REDIS_URL, { maxRetriesPerRequest: 1 });
   const database = await createTestDatabase();
   const a = await database.addBusiness('hotel-a');
@@ -68,6 +71,8 @@ export async function startTestServer(now: () => Date = () => new Date()) {
       },
       files: createLocalFileStore(folder),
       now,
+      ...(options.paymentGateways ? { paymentGateways: options.paymentGateways } : {}),
+      ...(options.skipSecondCode !== undefined ? { skipSecondCode: options.skipSecondCode } : {}),
     },
   });
   await server.ready();

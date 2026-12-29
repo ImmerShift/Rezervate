@@ -64,6 +64,11 @@ export const ERROR_CODES = {
   botCheckFailed: 'BOT_CHECK_FAILED',
   idempotencyConflict: 'IDEMPOTENCY_CONFLICT',
   rateLimited: 'RATE_LIMITED',
+  // Payment gateway and payment flow (3.5, 7.4, 7.6).
+  gatewayUnknown: 'GATEWAY_UNKNOWN',
+  paymentProviderDown: 'PAYMENT_PROVIDER_DOWN',
+  holdEnded: 'HOLD_ENDED',
+  paymentNotDue: 'PAYMENT_NOT_DUE',
   // The website scan, not yet in the SRS.
   siteUnreadable: 'SITE_UNREADABLE',
   siteParked: 'SITE_PARKED',

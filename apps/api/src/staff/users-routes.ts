@@ -11,7 +11,7 @@ import {
   users,
   withAccount,
 } from '@rezervate/db';
-import { canHelp, helpsStaff, normalizePhone, ROLES, type Role } from '@rezervate/domain';
+import { canHelp, DEPARTMENTS, helpsStaff, normalizePhone, ROLES, type Role } from '@rezervate/domain';
 import { fill, messages, toLanguage } from '@rezervate/i18n';
 import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
@@ -34,6 +34,7 @@ const inviteBody = z.object({
   email: z.string().trim().toLowerCase().max(190).pipe(z.email()).optional(),
   phone: z.string().trim().max(30).optional(),
   role: z.enum(ROLES),
+  department: z.enum(DEPARTMENTS).nullable().optional(),
   title: z.string().trim().max(80).optional(),
   hotel_ids: z.array(z.int().positive()).max(500).optional(),
   // Rooms come with build file 4. Until then no room can be named.
@@ -43,6 +44,7 @@ const userId = z.object({ id: z.coerce.number().int().positive() });
 const changeBody = z.object({
   name: inviteBody.shape.name.optional(),
   role: inviteBody.shape.role.optional(),
+  department: z.enum(DEPARTMENTS).nullable().optional(),
   title: inviteBody.shape.title,
   // An empty text removes the number.
   phone: inviteBody.shape.phone,
@@ -65,6 +67,7 @@ const listAnswer = z.object({
       temporary: z.boolean(),
       title: z.string().nullable(),
       role: z.enum(ROLES),
+      department: z.enum(DEPARTMENTS).nullable(),
       hotel_ids: z.array(z.number()).nullable(),
       is_active: z.boolean(),
       invited: z.boolean(),
@@ -167,6 +170,7 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
           mustChangePassword: Boolean(first),
           title: body.title || null,
           role: body.role,
+          department: body.department ?? null,
           propertyScope: hotels.length ? hotels : null,
         })
         // The email or the phone number is in use.
@@ -232,6 +236,7 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
             temporary: user.mustChangePassword,
             title: user.title,
             role: user.role,
+            department: user.department,
             hotel_ids: user.propertyScope,
             is_active: user.isActive,
             invited: !user.passwordHash,
@@ -297,10 +302,14 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
       const name = body.name !== user.name ? body.name : undefined;
       const newScope = scope !== undefined && String(scope) !== String(user.propertyScope) ? scope : undefined;
       const title = body.title !== undefined && (body.title || null) !== user.title ? body.title || null : undefined;
+      const department =
+        body.department !== undefined && body.department !== user.department ? body.department : undefined;
       // A change of role, a switch off and a reset end each session of the person at once (26.5.3).
       const endSessions = changes.length > 0;
       const newPhone = phone !== undefined && phone !== user.phone ? phone : undefined;
-      if ([name, newScope, title, newPhone].some((value) => value !== undefined)) changes.push('staff.changed');
+      if ([name, newScope, title, department, newPhone].some((value) => value !== undefined)) {
+        changes.push('staff.changed');
+      }
       if (!changes.length) return { user, reset };
 
       await tx
@@ -308,6 +317,7 @@ export function usersRoutes(server: FastifyInstance, { pool, redis, send, web, h
         .set({
           name,
           title,
+          department,
           phone: newPhone,
           role,
           isActive: active,

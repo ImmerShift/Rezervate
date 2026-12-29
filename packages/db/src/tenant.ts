@@ -1,7 +1,8 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
-import { accounts } from './schema.ts';
+import { hashLinkSecret } from './link-secret.ts';
+import { accounts, paymentGatewayKeys } from './schema.ts';
 import { inTransaction } from './transaction-scope.ts';
 
 export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
@@ -82,6 +83,45 @@ export async function findAccountByHost(pool: pg.Pool, hostname: string, baseDom
         .from(accounts)
         .where(and(eq(column, value), eq(accounts.isActive, true)));
       return account?.id ?? null;
+    }),
+  );
+}
+
+/**
+ * Resolves the single business gateway key row for an inbound webhook token (7.4.7, H01).
+ * Uses transaction-local RLS lookup by SHA-256 hash so no other business row is visible.
+ */
+export async function findGatewayKeyByWebhookToken(
+  pool: pg.Pool,
+  gatewayCode: string,
+  businessToken: string,
+): Promise<typeof paymentGatewayKeys.$inferSelect | null> {
+  if (!gatewayCode || !businessToken || businessToken.length > 200) return null;
+  const hash = hashLinkSecret(businessToken);
+  return inTransaction(() =>
+    transactionOnOwnConnection(pool, async (tx) => {
+      await tx.execute(sql`select set_config('app.lookup_webhook_hash', ${hash}, true)`);
+      const [row] = await tx
+        .select()
+        .from(paymentGatewayKeys)
+        .where(and(eq(paymentGatewayKeys.gatewayCode, gatewayCode), eq(paymentGatewayKeys.webhookTokenHash, hash)))
+        .limit(1);
+      return row ?? null;
+    }),
+  );
+}
+
+/** Lists active account IDs for background maintenance jobs. Returns IDs only; each job runs in withAccount. */
+export async function listActiveAccountIds(pool: pg.Pool): Promise<number[]> {
+  return inTransaction(() =>
+    transactionOnOwnConnection(pool, async (tx) => {
+      await tx.execute(sql`select set_config('app.lookup_active_accounts', 'true', true)`);
+      const rows = await tx
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(eq(accounts.isActive, true))
+        .orderBy(asc(accounts.id));
+      return rows.map((row) => row.id);
     }),
   );
 }

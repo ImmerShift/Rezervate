@@ -73,6 +73,7 @@ export function GuestSearchPage({ data, initialLanguage, slug }: Props) {
       hotel={hotel}
       language={state.language}
       slug={slug}
+      paymentTestMode={data.payment_test_mode}
       headerAction={
         <GuestHeaderControls
           language={state.language}

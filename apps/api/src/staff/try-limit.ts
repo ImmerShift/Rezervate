@@ -19,7 +19,7 @@ export async function takeTry(redis: Redis, key: string): Promise<boolean> {
  * The count of wrong tries of 1 person. `name` is the email, or the phone number of a person with no email,
  * so the 2 ways to sign in share 1 count. Redis holds a hash and no address.
  */
-export const triesOf = (kind: 'signin' | 'me' | 'code' | 'email_verify', accountId: number, name: string) =>
+export const triesOf = (kind: 'signin' | 'me' | 'code' | 'email_verify' | 'paykeys', accountId: number, name: string) =>
   `${kind}:${accountId}:${hashLinkSecret(name)}`;
 
 /** The name of a person for the counts. The database makes sure that 1 of the 2 is there. */
@@ -32,7 +32,7 @@ export const clearTries = (redis: Redis, key: string) => redis.del(key);
  * 26.3.9: at most 1 code email, and at most 1 password email, to an address in 60 seconds. The 2 kinds wait
  * separately. With 1 shared wait, a stranger who asks for password links could stop the code of a person.
  */
-export const emailWait = (kind: 'code' | 'password', accountId: number, email: string) =>
+export const emailWait = (kind: 'code' | 'password' | 'paykeys', accountId: number, email: string) =>
   `mailwait:${kind}:${accountId}:${hashLinkSecret(email)}`;
 
 /** True when an email may go out now. The next one then waits 60 seconds. */

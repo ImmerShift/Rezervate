@@ -5,6 +5,7 @@ import {
   isWeakPassword,
   type Pool,
   properties,
+  staffAlerts,
   userSessions,
   users,
   verifyPassword,
@@ -13,10 +14,11 @@ import {
 import { type Action, can, canSeeHotel, normalizePhone } from '@rezervate/domain';
 import type { SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { isPaymentTestMode } from '../hotel/payment-settings-routes.ts';
 import { isDuplicate } from '../hotel/shared.ts';
 import { termsAccepted } from '../hotel/terms-routes.ts';
 import { changeEmail } from './change-email.ts';
@@ -59,6 +61,8 @@ const meAnswer = z.object({
   service_notice: z.string(),
   /** True for an owner who did not accept the data terms that apply now (24.1.6). */
   terms_due: z.boolean(),
+  /** True while the business payment gateway uses sandbox/test keys (7.4.5). */
+  payment_test_mode: z.boolean(),
 });
 
 const changeBody = z.object({
@@ -90,12 +94,22 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
 
   server.get('/admin/me', { preHandler: signedIn }, async (request) => {
     const staff = request.staff as Staff;
-    const { business, all, photos, termsDue } = await withAccount(pool, request.accountId as number, async (tx) => ({
-      photos: await photoVersions(tx),
-      termsDue: staff.role === 'owner' && !(await termsAccepted(tx)),
-      business: (await tx.select({ timezone: accounts.timezone }).from(accounts))[0],
-      all: await tx.select().from(properties).where(eq(properties.isActive, true)).orderBy(asc(properties.id)),
-    }));
+    const { business, all, photos, termsDue, paymentTestMode, openAlerts } = await withAccount(
+      pool,
+      request.accountId as number,
+      async (tx) => {
+        const photos = await photoVersions(tx);
+        const termsDue = staff.role === 'owner' && !(await termsAccepted(tx));
+        const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
+        const all = await tx.select().from(properties).where(eq(properties.isActive, true)).orderBy(asc(properties.id));
+        const paymentTestMode = await isPaymentTestMode(tx);
+        const [alertRow] = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(staffAlerts)
+          .where(eq(staffAlerts.status, 'open'));
+        return { photos, termsDue, business, all, paymentTestMode, openAlerts: alertRow?.count ?? 0 };
+      },
+    );
     const hotels = all
       .filter(({ id }) => canSeeHotel(staff.propertyScope, id))
       .map(({ id, name }) => ({ id, name, time_zone: business?.timezone }));
@@ -116,10 +130,10 @@ export function meRoutes(server: FastifyInstance, { pool, redis, send, hotel, no
       hotels,
       active_hotel_id: active?.id ?? null,
       permissions: Object.keys(PERMISSIONS).filter((id) => can(staff.role, PERMISSIONS[id] as Action)),
-      // The alert list comes with build file 12, the failure notice with section 25.
-      open_alerts: 0,
+      open_alerts: openAlerts,
       service_notice: '',
       terms_due: termsDue,
+      payment_test_mode: paymentTestMode,
     });
   });
 

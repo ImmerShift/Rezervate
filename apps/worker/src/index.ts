@@ -1,11 +1,19 @@
-import { assertSafeDatabaseUser, createPool } from '@rezervate/db';
-import { databaseUrl, readSettings, redisUrl, SettingsError } from '@rezervate/shared';
+import { assertSafeDatabaseUser, createPool, readKeys } from '@rezervate/db';
+import { createOutbox, defaultPaymentGateways, type SendEmail } from '@rezervate/integrations';
+import { databaseUrl, optionalText, readSettings, redisUrl, requiredText, SettingsError } from '@rezervate/shared';
 import { refreshRates } from './exchange-rates.ts';
+import { dispatchDueIssueNotificationsJob, escalateOverdueIssuesJob } from './issue-jobs.ts';
+import { reconcilePendingPaymentsJob, releaseExpiredHoldsJob, sendPaymentRemindersJob } from './payment-jobs.ts';
 import { startSystemQueue } from './system-queue.ts';
 
 function settings() {
   try {
-    return readSettings({ REDIS_URL: redisUrl, DATABASE_URL: databaseUrl });
+    return readSettings({
+      REDIS_URL: redisUrl,
+      DATABASE_URL: databaseUrl,
+      ENCRYPTION_KEYS: requiredText,
+      MAIL_OUTBOX: optionalText,
+    });
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
     console.error(error.message);
@@ -13,15 +21,30 @@ function settings() {
   }
 }
 
-const { REDIS_URL, DATABASE_URL } = settings();
-const pool = createPool(DATABASE_URL);
+const config = settings();
+const pool = createPool(config.DATABASE_URL);
+const encKeys = readKeys(config.ENCRYPTION_KEYS);
+const noEmail: SendEmail = async () => {
+  throw new Error('No email provider is set.');
+};
+const send = config.MAIL_OUTBOX ? createOutbox(config.MAIL_OUTBOX) : noEmail;
+const paymentGateways = defaultPaymentGateways();
+
 try {
   await assertSafeDatabaseUser(pool);
 } catch (error) {
   console.error(`The worker cannot start. ${(error as Error).message}`);
   process.exit(1);
 }
-const system = startSystemQueue(REDIS_URL, undefined, { 'exchange-rates': () => refreshRates(pool) });
+
+const system = startSystemQueue(config.REDIS_URL, undefined, {
+  'exchange-rates': () => refreshRates(pool),
+  'release-holds': () => releaseExpiredHoldsJob(pool),
+  'payment-reminders': () => sendPaymentRemindersJob(pool, send),
+  'payment-status': () => reconcilePendingPaymentsJob(pool, encKeys, send, paymentGateways),
+  'issue-notifications': () => dispatchDueIssueNotificationsJob(pool, send),
+  'issue-escalations': () => escalateOverdueIssuesJob(pool, send),
+});
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => void system.close().then(() => pool.end()));
@@ -32,4 +55,10 @@ await system.queue.add('ping', {});
 // 05:00 in Bali each day (7.3.9), and 1 time now, so a new server has rates at once.
 await system.queue.upsertJobScheduler('exchange-rates', { pattern: '0 5 * * *', tz: 'Asia/Makassar' });
 await system.queue.add('exchange-rates', {});
+// Every 60 seconds: release expired holds (3.5.18), send 3-minute M02 reminders (3.5.21), reconcile expired links (3.5.22).
+await system.queue.upsertJobScheduler('release-holds', { every: 60_000 });
+await system.queue.upsertJobScheduler('payment-reminders', { every: 60_000 });
+await system.queue.upsertJobScheduler('payment-status', { every: 60_000 });
+await system.queue.upsertJobScheduler('issue-notifications', { every: 60_000 });
+await system.queue.upsertJobScheduler('issue-escalations', { every: 60_000 });
 console.log('The worker started.');

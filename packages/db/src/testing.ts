@@ -130,6 +130,11 @@ export async function createTestDatabase() {
         whole,
       ]);
       await client.query(
+        `INSERT INTO rate_plan_date_overrides (account_id, unit_id, rate_plan_id, night_date)
+         VALUES ($1, $2, $3, '2030-01-01')`,
+        [accountId, whole, plan.rows[0]?.id],
+      );
+      await client.query(
         `INSERT INTO weekday_rules (account_id, unit_id, weekday, adjustment_type, adjustment_value, arrival_allowed)
          VALUES ($1, $2, 1, 'none', 0, true)`,
         [accountId, whole],
@@ -180,20 +185,64 @@ export async function createTestDatabase() {
          VALUES ($1, $2, $3, $4, 'confirmed', '{}'::jsonb, '{}'::jsonb) RETURNING id`,
         [accountId, hotel.rows[0]?.id, guest.rows[0]?.id, `EX-2030-00001`],
       );
-      await client.query(
+      const resvItem = await client.query<{ id: string }>(
         `INSERT INTO reservation_items (account_id, reservation_id, unit_id, unit_type_id, rate_plan_id, check_in, check_out, nights, adults)
-         VALUES ($1, $2, $3, $4, $5, '2030-02-01', '2030-02-03', 2, 2)`,
+         VALUES ($1, $2, $3, $4, $5, '2030-02-01', '2030-02-03', 2, 2) RETURNING id`,
         [accountId, resv.rows[0]?.id, whole, type.rows[0]?.id, plan.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO reservation_item_nights (account_id, reservation_item_id, night_date, unit_id, unit_type_id, rate_plan_id, adults, rate_idr)
+         VALUES ($1, $2, '2030-02-01', $3, $4, $5, 2, 500000)`,
+        [accountId, resvItem.rows[0]?.id, whole, type.rows[0]?.id, plan.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO charge_categories (account_id, property_id, code, name)
+         VALUES ($1, $2, 'MINIBAR', 'Minibar')`,
+        here,
       );
       await client.query(
         `INSERT INTO reservation_addons (account_id, reservation_id, name_snapshot, pricing_mode, unit_price_idr, quantity, total_idr)
          VALUES ($1, $2, 'Example extra', 'per_stay', 100000, 1, 100000)`,
         [accountId, resv.rows[0]?.id],
       );
-      await client.query(
+      const sched = await client.query<{ id: string }>(
         `INSERT INTO payment_schedules (account_id, reservation_id, sequence, label, amount_idr, due_date)
-         VALUES ($1, $2, 1, 'Full payment', 1000000, '2030-02-01')`,
+         VALUES ($1, $2, 1, 'Full payment', 1000000, '2030-02-01') RETURNING id`,
         [accountId, resv.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO payment_gateway_keys (account_id, gateway_code, environment, keys_enc, webhook_secret_enc, webhook_token_hash)
+         VALUES ($1, 'xendit', 'sandbox', 'v1:placeholder', 'v1:placeholder', $2)`,
+        [accountId, `hash-${slug}`.padEnd(64, '0').slice(0, 64)],
+      );
+      const pay = await client.query<{ id: string }>(
+        `INSERT INTO payments (account_id, reservation_id, payment_schedule_id, invoice_number, provider, amount_idr)
+         VALUES ($1, $2, $3, 'EX-2030-00001-P1', 'xendit', 1000000) RETURNING id`,
+        [accountId, resv.rows[0]?.id, sched.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO folio_lines (account_id, reservation_id, business_date, line_type, category, description, amount_idr, payment_id)
+         VALUES ($1, $2, '2030-02-01', 'payment', 'online_payment', 'Example payment', -1000000, $3)`,
+        [accountId, resv.rows[0]?.id, pay.rows[0]?.id],
+      );
+      await client.query(`INSERT INTO receipt_numbers (account_id, year, last_sequence) VALUES ($1, 2030, 1)`, [
+        accountId,
+      ]);
+      await client.query(
+        `INSERT INTO staff_alerts (account_id, property_id, reservation_id, alert_type, title)
+         VALUES ($1, $2, $3, 'example', 'Example alert')`,
+        [accountId, hotel.rows[0]?.id, resv.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO department_notification_rules (account_id, property_id, department, notify_roles)
+         VALUES ($1, $2, 'housekeeping', ARRAY['housekeeping', 'manager'])`,
+        [accountId, hotel.rows[0]?.id],
+      );
+      await client.query(
+        `INSERT INTO department_issues
+           (account_id, property_id, reservation_id, unit_id, source, category, department, severity, title, sla_due_at, notify_after_at)
+         VALUES ($1, $2, $3, $4, 'ai_concierge', 'towels_amenities', 'housekeeping', 'normal', 'Example issue', NOW(), NOW())`,
+        [accountId, hotel.rows[0]?.id, resv.rows[0]?.id, whole],
       );
       await client.query(
         `INSERT INTO idempotency_keys (account_id, endpoint, key, request_hash)

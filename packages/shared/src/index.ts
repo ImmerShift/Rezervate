@@ -1,2 +1,2 @@
 export { ERROR_CODES } from './error-codes.ts';
-export { databaseUrl, port, readSettings, redisUrl, SettingsError } from './settings.ts';
+export { databaseUrl, optionalText, port, readSettings, redisUrl, requiredText, SettingsError } from './settings.ts';

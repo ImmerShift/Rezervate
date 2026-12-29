@@ -3,6 +3,7 @@ import {
   accounts,
   houseRules,
   type Pool,
+  paymentGatewayKeys,
   policies,
   properties,
   ratePlans,
@@ -68,6 +69,26 @@ async function stepsOf(tx: Transaction, hotel: Property) {
     .select({ app: users.totpEnabledAt, email: users.email2faEnabledAt })
     .from(users)
     .where(and(eq(users.role, 'owner'), eq(users.isActive, true)));
+  const policyRows = await tx
+    .select({ depositPercent: policies.depositPercent })
+    .from(policies)
+    .where(eq(policies.propertyId, hotel.id));
+  const hasCancelRule = policyRows.length > 0;
+  const needsDepositGateway = policyRows.some((p) => p.depositPercent > 0);
+  let liveGatewayReady = false;
+  if (business?.paymentProvider) {
+    const [gwKey] = await tx
+      .select({
+        environment: paymentGatewayKeys.environment,
+        lastTestOk: paymentGatewayKeys.lastTestOk,
+        lastTestEnvironment: paymentGatewayKeys.lastTestEnvironment,
+      })
+      .from(paymentGatewayKeys)
+      .where(eq(paymentGatewayKeys.gatewayCode, business.paymentProvider))
+      .limit(1);
+    liveGatewayReady =
+      gwKey?.environment === 'production' && gwKey.lastTestOk === true && gwKey.lastTestEnvironment === 'production';
+  }
   const steps = setupSteps({
     hotel: {
       name: hotel.name,
@@ -80,10 +101,10 @@ async function stepsOf(tx: Transaction, hotel: Property) {
     taxSaved: Boolean(business?.settings.tax_saved_at),
     rooms: await hasRoomWithPhoto(tx, hotel.id),
     rates: await allRoomsPriced(tx, hotel.id),
-    cancelRule: Boolean((await tx.select().from(policies).where(eq(policies.propertyId, hotel.id)).limit(1))[0]),
+    cancelRule: hasCancelRule,
     houseRules: Boolean((await tx.select().from(houseRules).where(eq(houseRules.propertyId, hotel.id)).limit(1))[0]),
-    // Build file 08 adds the payment keys. Until then this step stays open.
-    paymentKeys: false,
+    // 7.1.2: done when a live gateway test passed, or when cancel rules exist and none asks for a deposit.
+    paymentKeys: liveGatewayReady || (hasCancelRule && !needsDepositGateway),
     owners: owners.map((owner) => Boolean(owner.app ?? owner.email)),
   });
   return { steps, business };

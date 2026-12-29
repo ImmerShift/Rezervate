@@ -15,10 +15,13 @@ import {
   promoCodes,
   properties,
   type RoomTexts,
+  ratePlanDateOverrides,
   ratePlans,
   referenceNumbers,
+  releaseExpiredHoldsInTx,
   releaseItemNights,
   reservationAddons,
+  reservationItemNights,
   reservationItems,
   reservations,
   seasonRates,
@@ -36,11 +39,9 @@ import {
   addDays,
   allocateRoomDiscounts,
   BOOKING_MAX_ROOMS,
-  type BookingStatus,
   type CalendarOverride,
   type Change,
   cancelSchedule,
-  canTransitionBooking,
   coveringSeason,
   formatBookingReference,
   freeCancelUntil,
@@ -48,6 +49,7 @@ import {
   HOLD_MINUTES,
   MAX_ACTIVE_HOLDS_PER_EMAIL,
   MIN_NIGHT_PRICE_IDR,
+  mergeDateOverride,
   type NightInput,
   nightCount,
   nightPrice,
@@ -59,6 +61,7 @@ import {
   planRoomMove,
   type RoomMove,
   saleFault,
+  scrubCardNumbers,
   searchDateFault,
   stayTotal,
   type TaxRules,
@@ -224,55 +227,11 @@ const PART_LABELS: Record<'at_hotel' | 'full' | 'deposit' | 'balance', string> =
 
 /**
  * Releases expired room holds for one hotel inside an open transaction under lockHotel (3.4.26, 3.4.28, T-34).
- * Frees night rows, marks items released, marks reservations expired, cancels pending schedules and restores voucher uses.
+ * Delegates to the shared DB helper so open payment links and voucher uses are closed consistently (3.5.19).
  */
 export async function releaseExpiredHolds(tx: Transaction, propertyId: number, now: Date): Promise<number> {
-  const expired = await tx
-    .select({ id: reservations.id, promoCodeId: reservations.promoCodeId, status: reservations.status })
-    .from(reservations)
-    .where(
-      and(
-        eq(reservations.propertyId, propertyId),
-        eq(reservations.status, 'hold'),
-        lte(reservations.holdExpiresAt, now),
-      ),
-    );
-  if (!expired.length) return 0;
-
-  const resIds = expired
-    .filter((row) => canTransitionBooking(row.status as BookingStatus, 'expired'))
-    .map((row) => row.id);
-  if (!resIds.length) return 0;
-
-  const items = await tx
-    .select({ id: reservationItems.id })
-    .from(reservationItems)
-    .where(and(inArray(reservationItems.reservationId, resIds), eq(reservationItems.status, 'active')));
-  const itemIds = items.map((item) => item.id);
-
-  await releaseItemNights(tx, itemIds);
-  if (itemIds.length) {
-    await tx.update(reservationItems).set({ status: 'released' }).where(inArray(reservationItems.id, itemIds));
-  }
-  await tx.update(reservations).set({ status: 'expired', updatedAt: now }).where(inArray(reservations.id, resIds));
-  await tx
-    .update(paymentSchedules)
-    .set({ status: 'cancelled' })
-    .where(and(inArray(paymentSchedules.reservationId, resIds), eq(paymentSchedules.status, 'pending')));
-
-  const promoCounts = new Map<number, number>();
-  for (const row of expired) {
-    if (row.promoCodeId !== null && resIds.includes(row.id)) {
-      promoCounts.set(row.promoCodeId, (promoCounts.get(row.promoCodeId) ?? 0) + 1);
-    }
-  }
-  for (const [promoId, count] of promoCounts) {
-    await tx
-      .update(promoCodes)
-      .set({ usesCount: sql`GREATEST(0, ${promoCodes.usesCount} - ${count})` })
-      .where(eq(promoCodes.id, promoId));
-  }
-  return resIds.length;
+  const { releasedIds } = await releaseExpiredHoldsInTx(tx, propertyId, now);
+  return releasedIds.length;
 }
 
 /** Evaluates a cart quote (A04) or prepares an atomic room allocation for booking creation (A05). */
@@ -442,6 +401,16 @@ async function evaluateCart(
       and(inArray(dateOverrides.unitId, unitIds), between(dateOverrides.nightDate, input.checkIn, input.checkOut)),
     );
 
+  const planOverrideRows = await tx
+    .select()
+    .from(ratePlanDateOverrides)
+    .where(
+      and(
+        inArray(ratePlanDateOverrides.unitId, unitIds),
+        between(ratePlanDateOverrides.nightDate, input.checkIn, input.checkOut),
+      ),
+    );
+
   const weekdayRows = await tx.select().from(weekdayRules).where(inArray(weekdayRules.unitId, unitIds));
 
   // Unexpired occupancy nights across the stay window (for direct availability check).
@@ -477,6 +446,7 @@ async function evaluateCart(
       unitId: reservationItems.unitId,
       unitTypeId: reservationItems.unitTypeId,
       roomAssignedAt: reservationItems.roomAssignedAt,
+      roomLocked: reservationItems.roomLocked,
       checkIn: reservationItems.checkIn,
       checkOut: reservationItems.checkOut,
       reservationStatus: reservations.status,
@@ -520,6 +490,24 @@ async function evaluateCart(
   const plansByUnit = groupBy(planRows, (row) => row.unitId);
   const seasonsByUnit = groupBy(seasonRows, (row) => row.unitId);
   const overridesByUnit = groupBy(overrideRows, (row) => row.unitId);
+  const planOverridesByUnitPlan = new Map<string, Map<string, CalendarOverride>>();
+  for (const row of planOverrideRows) {
+    const mapKey = `${row.unitId}:${row.ratePlanId}`;
+    let byDate = planOverridesByUnitPlan.get(mapKey);
+    if (!byDate) {
+      byDate = new Map();
+      planOverridesByUnitPlan.set(mapKey, byDate);
+    }
+    byDate.set(row.nightDate, {
+      nightlyRateIdr: row.nightlyRateIdr,
+      minNights: row.minNights,
+      minStayThrough: row.minStayThrough,
+      maxNights: row.maxNights,
+      closedToArrival: row.closedToArrival,
+      closedToDeparture: row.closedToDeparture,
+      stopSell: row.stopSell,
+    });
+  }
   const weekdaysByUnit = groupBy(weekdayRows, (row) => row.unitId);
 
   // Resolve each cart room offer + rate plan and verify single cancellation policy (3.3.4, T-17).
@@ -583,8 +571,8 @@ async function evaluateCart(
       unitId: item.unitId,
       checkIn: item.checkIn,
       checkOut: item.checkOut,
-      // Movable only if room is not fixed by staff and unit has no linked-room constraints (3.4.27).
-      movable: item.roomAssignedAt === null && !linkedUnitSet.has(item.unitId),
+      // Movable only if room is not fixed/locked by staff and unit has no linked-room constraints (3.4.27, IMP-3.6).
+      movable: item.roomAssignedAt === null && !item.roomLocked && !linkedUnitSet.has(item.unitId),
     });
   }
   // Add non-item nights (blocks & linked shadow nights) as immovable 1-night spans.
@@ -630,11 +618,15 @@ async function evaluateCart(
         overrides.set(row.nightDate, {
           nightlyRateIdr: row.nightlyRateIdr,
           minNights: row.minNights,
+          minStayThrough: row.minStayThrough,
+          maxNights: row.maxNights,
           closedToArrival: row.closedToArrival,
           closedToDeparture: row.closedToDeparture,
           stopSell: row.stopSell,
         });
       }
+      const planOverrides = planOverridesByUnitPlan.get(`${unit.unitId}:${plan.id}`);
+      const overrideAt = (date: string) => mergeDateOverride(overrides.get(date), planOverrides?.get(date));
       const weekdays = new Map<number, Change & { arrivalAllowed: boolean }>();
       for (const row of weekdaysByUnit.get(unit.unitId) ?? []) {
         weekdays.set(row.weekday, {
@@ -644,15 +636,21 @@ async function evaluateCart(
         });
       }
       const unitSeasons = seasonsByUnit.get(unit.unitId) ?? [];
-      const arrivalOverride = overrides.get(input.checkIn);
-      const departureOverride = overrides.get(input.checkOut);
+      const arrivalOverride = overrideAt(input.checkIn);
+      const departureOverride = overrideAt(input.checkOut);
       const arrivalWeekday = weekdays.get(weekdayOf(input.checkIn));
       const arrivalSeason = coveringSeason(unitSeasons, input.checkIn);
       const arrivalMinNights = arrivalOverride?.minNights ?? arrivalSeason?.minNights ?? unit.defaultMinNights;
       const nightDays = stayNights.map((date) => {
-        const own = overrides.get(date);
+        const own = overrideAt(date);
         return own
-          ? { stopSell: own.stopSell, closedToArrival: own.closedToArrival, closedToDeparture: own.closedToDeparture }
+          ? {
+              stopSell: own.stopSell,
+              closedToArrival: own.closedToArrival,
+              closedToDeparture: own.closedToDeparture,
+              minStayThrough: own.minStayThrough ?? null,
+              maxNights: own.maxNights ?? null,
+            }
           : EMPTY_DAY;
       });
       const departureDay = departureOverride
@@ -693,7 +691,7 @@ async function evaluateCart(
       const breakdown: { date: string; price_idr: number }[] = [];
       let belowMin = false;
       for (const date of stayNights) {
-        const own = overrides.get(date);
+        const own = overrideAt(date);
         const weekday = weekdays.get(weekdayOf(date));
         const weekdayChange: Change = weekday ? { type: weekday.type, value: weekday.value } : NO_CHANGE;
         const computed = nightPrice({
@@ -1166,6 +1164,10 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
         .update(reservationItems)
         .set({ unitId: move.toUnitId })
         .where(eq(reservationItems.id, move.reservationItemId));
+      await tx
+        .update(reservationItemNights)
+        .set({ unitId: move.toUnitId })
+        .where(eq(reservationItemNights.reservationItemId, move.reservationItemId));
       const use =
         info.status === 'hold' && info.holdExpiresAt
           ? {
@@ -1271,7 +1273,7 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
         ? new Date(`${quoted.originalRefundDeadline}T23:59:59Z`)
         : null,
       arrivalTime: input.arrivalTime?.trim() || null,
-      specialRequests: input.specialRequests?.trim() || null,
+      specialRequests: input.specialRequests?.trim() ? scrubCardNumbers(input.specialRequests.trim()) : null,
       stayPortalTokenHash: portal.hash,
       confirmedAt: isPayAtHotel ? input.now : null,
       sourceTags: input.sourceTags,
@@ -1308,6 +1310,26 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
       })
       .returning({ id: reservationItems.id });
     const itemId = item?.id as number;
+
+    // Persist per-night stay details for mid-stay rate/occupancy edits and scheduled room moves (IMP-3.1).
+    if (room.nightlyBreakdown.length > 0) {
+      const perNightExtra = quoted.answer.nights > 0 ? Math.trunc(room.extraGuestIdr / quoted.answer.nights) : 0;
+      const extraRemainder = room.extraGuestIdr - perNightExtra * room.nightlyBreakdown.length;
+      await tx.insert(reservationItemNights).values(
+        room.nightlyBreakdown.map((nightRow, index) => ({
+          accountId: input.accountId,
+          reservationItemId: itemId,
+          nightDate: nightRow.date,
+          unitId: room.unitId,
+          unitTypeId: room.unitTypeId,
+          ratePlanId: room.ratePlanId,
+          adults: room.adults,
+          children: room.children,
+          rateIdr: nightRow.price_idr,
+          extraGuestIdr: perNightExtra + (index === room.nightlyBreakdown.length - 1 ? extraRemainder : 0),
+        })),
+      );
+    }
 
     const use =
       !isPayAtHotel && holdExpiresAt

@@ -9,26 +9,37 @@ import {
   authTokens,
   blocks,
   brandLogos,
+  chargeCategories,
   consents,
   dateOverrides,
+  departmentIssues,
+  departmentNotificationRules,
   exchangeRates,
+  folioLines,
   guests,
   guestTexts,
   houseRules,
   idempotencyKeys,
   messageLogs,
+  paymentGatewayKeys,
+  paymentGateways,
   paymentSchedules,
+  payments,
   policies,
   promoCodes,
   properties,
+  ratePlanDateOverrides,
   ratePlans,
+  receiptNumbers,
   referenceNumbers,
   reservationAddons,
+  reservationItemNights,
   reservationItems,
   reservations,
   searchLogs,
   seasonRates,
   seasons,
+  staffAlerts,
   termsAcceptances,
   unitLinks,
   unitNights,
@@ -47,6 +58,7 @@ import { createTestDatabase } from './testing.ts';
 const NOT_HOTEL_DATA = new Map([
   ['schema_migrations', 'the record of database changes'],
   ['exchange_rates', 'public market rates, the same for each business'],
+  ['payment_gateways', 'catalog of supported payment gateways, shared across businesses'],
 ]);
 
 // For each table with hotel data: a change with a fixed value, and a new row for a given business.
@@ -140,6 +152,12 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     add: (business) =>
       `INSERT INTO date_overrides (account_id, unit_id, night_date) VALUES (${business}, 1, '2031-01-01')`,
   },
+  rate_plan_date_overrides: {
+    change: "note = 'changed'",
+    add: (business) =>
+      `INSERT INTO rate_plan_date_overrides (account_id, unit_id, rate_plan_id, night_date)
+       VALUES (${business}, 1, 1, '2031-01-01')`,
+  },
   weekday_rules: {
     change: 'arrival_allowed = false',
     add: (business) =>
@@ -219,6 +237,12 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
       `INSERT INTO reservation_items (account_id, reservation_id, unit_id, check_in, check_out, nights, adults)
        VALUES (${business}, 1, 1, '2031-01-01', '2031-01-02', 1, 1)`,
   },
+  reservation_item_nights: {
+    change: 'adults = 2',
+    add: (business) =>
+      `INSERT INTO reservation_item_nights (account_id, reservation_item_id, night_date, unit_id, adults)
+       VALUES (${business}, 1, '2031-01-01', 1, 1)`,
+  },
   reservation_addons: {
     change: "name_snapshot = 'changed'",
     add: (business) =>
@@ -242,24 +266,81 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
     add: (business) =>
       `INSERT INTO consents (account_id, guest_id, type, text_version) VALUES (${business}, 1, 'terms', 'v1')`,
   },
+  payment_gateway_keys: {
+    change: "environment = 'production'",
+    add: (business) =>
+      `INSERT INTO payment_gateway_keys (account_id, gateway_code, keys_enc, webhook_secret_enc, webhook_token_hash)
+       VALUES (${business}, 'midtrans', 'x', 'x', '${'a'.repeat(64)}')`,
+  },
+  payments: {
+    change: "status = 'expired'",
+    add: (business) =>
+      `INSERT INTO payments (account_id, reservation_id, invoice_number, provider, amount_idr)
+       VALUES (${business}, 1, 'X-INV-1', 'xendit', 10000)`,
+  },
+  charge_categories: {
+    change: "name = 'changed'",
+    add: (business) =>
+      `INSERT INTO charge_categories (account_id, property_id, code, name) VALUES (${business}, 1, 'SPA', 'Spa')`,
+  },
+  folio_lines: {
+    change: "description = 'changed'",
+    add: (business) =>
+      `INSERT INTO folio_lines (account_id, reservation_id, business_date, line_type, category, description, amount_idr)
+       VALUES (${business}, 1, '2031-01-01', 'charge', 'room', 'X', 10000)`,
+  },
+  receipt_numbers: {
+    change: 'last_sequence = last_sequence + 1',
+    add: (business) => `INSERT INTO receipt_numbers (account_id, year, last_sequence) VALUES (${business}, 2031, 1)`,
+  },
+  staff_alerts: {
+    change: "title = 'changed'",
+    add: (business) => `INSERT INTO staff_alerts (account_id, alert_type, title) VALUES (${business}, 'test', 'X')`,
+  },
+  department_notification_rules: {
+    change: 'is_active = false',
+    add: (business) =>
+      `INSERT INTO department_notification_rules (account_id, property_id, department)
+       VALUES (${business}, 1, 'maintenance')`,
+  },
+  department_issues: {
+    change: "title = 'changed'",
+    add: (business) =>
+      `INSERT INTO department_issues (account_id, property_id, source, category, department, title, sla_due_at, notify_after_at)
+       VALUES (${business}, 1, 'ai_concierge', 'general', 'front_desk', 'X', NOW(), NOW())`,
+  },
 };
 
 // Other rows point to these rows, so a test delete removes those in the same statement. The row rules show
 // only the own rows of them: a delete that reached a row of a different hotel would still fail.
 const BOOKINGS = [
   'unit_nights',
+  'department_issues',
+  'staff_alerts',
+  'folio_lines',
+  'payments',
   'consents',
   'payment_schedules',
   'reservation_addons',
+  'reservation_item_nights',
   'reservation_items',
   'reservations',
 ];
-const PLANS = ['reservation_items', 'unit_rate_plans', 'rate_plans'];
+const PLANS = [
+  'reservation_item_nights',
+  'reservation_items',
+  'rate_plan_date_overrides',
+  'unit_rate_plans',
+  'rate_plans',
+];
 const ROOMS = [
   'unit_nights',
+  'department_issues',
+  'reservation_item_nights',
   'reservation_items',
   'blocks',
   'unit_links',
+  'rate_plan_date_overrides',
   'unit_rate_plans',
   'season_rates',
   'date_overrides',
@@ -270,9 +351,12 @@ const ROOMS = [
 const POINTED_AT: Record<string, string[]> = {
   properties: [
     ...BOOKINGS,
+    'department_notification_rules',
+    'charge_categories',
     'guest_texts',
     'units',
     'unit_types',
+    'rate_plan_date_overrides',
     'rate_plans',
     'policies',
     'seasons',
@@ -283,15 +367,29 @@ const POINTED_AT: Record<string, string[]> = {
   ],
   users: [...BOOKINGS, 'terms_acceptances'],
   guests: BOOKINGS,
-  reservations: ['unit_nights', 'consents', 'payment_schedules', 'reservation_addons', 'reservation_items'],
-  reservation_items: ['unit_nights'],
+  reservations: [
+    'unit_nights',
+    'department_issues',
+    'staff_alerts',
+    'folio_lines',
+    'payments',
+    'consents',
+    'payment_schedules',
+    'reservation_addons',
+    'reservation_item_nights',
+    'reservation_items',
+  ],
+  payment_schedules: ['folio_lines', 'payments'],
+  payments: ['folio_lines'],
+  charge_categories: ['folio_lines'],
+  reservation_items: ['unit_nights', 'reservation_item_nights'],
   addons: ['reservation_addons'],
   promo_codes: BOOKINGS,
-  unit_types: ['reservation_items', 'units', ...ROOMS],
+  unit_types: ['reservation_item_nights', 'reservation_items', 'units', ...ROOMS],
   units: ROOMS,
   blocks: ['unit_nights'],
   policies: PLANS,
-  rate_plans: ['reservation_items', 'unit_rate_plans'],
+  rate_plans: ['reservation_item_nights', 'reservation_items', 'rate_plan_date_overrides', 'unit_rate_plans'],
   seasons: ['season_rates'],
 };
 const deleteFrom = (table: string) => {
@@ -548,6 +646,7 @@ describe('separation of hotels', () => {
       seasons,
       seasonRates,
       dateOverrides,
+      ratePlanDateOverrides,
       weekdayRules,
       houseRules,
       addons,
@@ -557,10 +656,20 @@ describe('separation of hotels', () => {
       referenceNumbers,
       reservations,
       reservationItems,
+      reservationItemNights,
       reservationAddons,
       paymentSchedules,
       idempotencyKeys,
       consents,
+      paymentGateways,
+      paymentGatewayKeys,
+      payments,
+      chargeCategories,
+      folioLines,
+      receiptNumbers,
+      staffAlerts,
+      departmentNotificationRules,
+      departmentIssues,
     ]) {
       const inCode = Object.values(getTableColumns(table)).map((column) => column.name);
       const { rows } = await database.migrator.query<{ name: string }>(

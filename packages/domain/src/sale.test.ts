@@ -51,3 +51,25 @@ test('T-57 3.8.8 the first failed test gives the reason', () => {
   const both = sale({ nights: [{ ...open, closedToArrival: true }, open], arrivalMinNights: 3 });
   assert.equal(saleFault(both), 'NO_ARRIVAL');
 });
+
+test('IMP-2.2 enforces minStayThrough and maxNights across any touched night of the stay', () => {
+  // Dec 31 has 4-night stay-through minimum: a 2-night stay arriving on Dec 30 must fail MIN_NIGHTS.
+  const stayThrough = sale({ nights: [open, { ...open, minStayThrough: 4 }] });
+  assert.equal(saleFault(stayThrough), 'MIN_NIGHTS');
+
+  // A 4-night stay touching the same night passes.
+  const longEnough = sale({
+    arrival: '2027-12-30',
+    departure: '2028-01-03',
+    nights: [open, { ...open, minStayThrough: 4 }, open, open],
+  });
+  assert.equal(saleFault(longEnough), null);
+
+  // Per-night maxNights caps stay length even when plan.maxNights is null.
+  const overMax = sale({
+    arrival: '2027-03-12',
+    departure: '2027-03-16',
+    nights: [open, { ...open, maxNights: 3 }, open, open],
+  });
+  assert.equal(saleFault(overMax), 'MAX_NIGHTS');
+});

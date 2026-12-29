@@ -94,6 +94,12 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [created, setCreated] = useState<BookingResult | null>(null);
+  const [providerDownHold, setProviderDownHold] = useState<{
+    booking_token: string;
+    reference: string;
+    hold_expires_at: string | null;
+  } | null>(null);
+  const [retryingPay, setRetryingPay] = useState(false);
 
   const submittingRef = useRef(false);
   const idempotencyKeyRef = useRef<string>(newRequestKey());
@@ -298,6 +304,17 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
         return;
       }
 
+      // 3.5.5 (T-37): payment gateway unreachable after room hold was created -> show hold expiry and retry via A07.
+      if (response.status === 503 && body?.code === 'PAYMENT_PROVIDER_DOWN' && body.booking_token && body.reference) {
+        setProviderDownHold({
+          booking_token: body.booking_token,
+          reference: body.reference,
+          hold_expires_at: body.hold_expires_at ?? null,
+        });
+        clearBookedItems();
+        return;
+      }
+
       // 3.4.14 (T-28): live total changed -> show new total, rotate key and require fresh acceptance.
       if (response.status === 409 && body?.code === 'PRICE_CHANGED' && body.quote) {
         setQuote(body.quote);
@@ -313,6 +330,30 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
+    }
+  }
+
+  async function onRetryGatewayLink() {
+    if (!providerDownHold || retryingPay) return;
+    setRetryingPay(true);
+    setSubmitError(null);
+    try {
+      const response = await fetch(`/api/public/bookings/${encodeURIComponent(providerDownHold.booking_token)}/pay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'idempotency-key': newRequestKey() },
+        cache: 'no-store',
+        body: JSON.stringify({ pay_all: false }),
+      });
+      const body = (await response.json().catch(() => null)) as { payment_url?: string; code?: string } | null;
+      if (response.ok && body?.payment_url) {
+        window.location.assign(body.payment_url);
+        return;
+      }
+      setSubmitError(bookingErrorMessage(body?.code, state.language));
+    } catch {
+      setSubmitError(text.loadError);
+    } finally {
+      setRetryingPay(false);
     }
   }
 
@@ -333,6 +374,7 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
       hotel={hotel}
       language={state.language}
       slug={slug}
+      paymentTestMode={data.payment_test_mode}
       headerAction={
         <GuestHeaderControls
           language={state.language}
@@ -349,7 +391,37 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
 
         <CurrencyEstimateNotice language={state.language} currency={state.currency} />
 
-        {created ? (
+        {providerDownHold ? (
+          <Card title={text.bookingHeldTitle}>
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <StatusLabel tone="waiting">{text.bookingHeldTitle}</StatusLabel>
+                <span className="text-section font-bold text-ink">
+                  {text.bookingReference}: {providerDownHold.reference}
+                </span>
+              </div>
+              <Note>
+                {fill(text.paymentDownNotice, {
+                  time: providerDownHold.hold_expires_at
+                    ? formatHotelTime(providerDownHold.hold_expires_at, hotel.time_zone, state.language)
+                    : '',
+                })}
+              </Note>
+              {submitError && <Note>{submitError}</Note>}
+              <div className="flex flex-wrap gap-3">
+                <Button kind="main" busy={retryingPay} onClick={onRetryGatewayLink}>
+                  {text.tryPaymentAgain}
+                </Button>
+                <a
+                  href={`/booking/result?token=${encodeURIComponent(providerDownHold.booking_token)}${slug ? `&hotel=${encodeURIComponent(slug)}` : ''}`}
+                  className={buttonClass('second')}
+                >
+                  {text.openMyBooking}
+                </a>
+              </div>
+            </div>
+          </Card>
+        ) : created ? (
           <Card title={created.status === 'confirmed' ? text.bookingConfirmedTitle : text.bookingHeldTitle}>
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-3">
@@ -385,8 +457,14 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
                 </div>
               </dl>
 
-              <div>
-                <a href={searchHref} className={buttonClass('main')}>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href={`/booking/result?token=${encodeURIComponent(created.booking_token)}${slug ? `&hotel=${encodeURIComponent(slug)}` : ''}`}
+                  className={buttonClass('main')}
+                >
+                  {text.openMyBooking}
+                </a>
+                <a href={searchHref} className={buttonClass('second')}>
                   {text.bookAnother}
                 </a>
               </div>

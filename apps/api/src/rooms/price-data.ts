@@ -120,6 +120,8 @@ export async function priceNights(
           source,
           season_name: season,
           min_nights: own?.minNights ?? coveringSeason(mine, date)?.minNights ?? room.minNights,
+          min_stay_through: own?.minStayThrough ?? null,
+          max_nights: own?.maxNights ?? null,
           closed_to_arrival: (own?.closedToArrival ?? false) || weekday?.arrivalAllowed === false,
           closed_to_departure: own?.closedToDeparture ?? false,
           stop_sell: own?.stopSell ?? false,

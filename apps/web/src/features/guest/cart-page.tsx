@@ -166,6 +166,7 @@ export function GuestCartPage({ data, initialLanguage, params, slug }: Props) {
       hotel={hotel}
       language={state.language}
       slug={slug}
+      paymentTestMode={data.payment_test_mode}
       headerAction={
         <GuestHeaderControls
           language={state.language}

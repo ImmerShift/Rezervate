@@ -15,7 +15,7 @@ const body = z.object({
   from: z.iso.date(),
   // The day on which the room opens again (6.5.6).
   to: z.iso.date(),
-  block_type: z.enum(['owner_stay', 'maintenance', 'closed', 'staff_use']),
+  block_type: z.enum(['owner_stay', 'maintenance', 'out_of_service', 'closed', 'staff_use']),
   note: optionalText(200).optional(),
 });
 const answer = z.object({

@@ -2,10 +2,13 @@
 import { messageLogs, type Pool, withAccount } from '@rezervate/db';
 import type { Email, SendEmail } from '@rezervate/integrations';
 
+export type EmailTemplate =
+  'M01' | 'M02' | 'M08' | 'M09' | 'M11' | 'M12' | 'M13' | 'M14' | 'M17' | 'M46' | 'M51' | 'M52' | 'M53';
+
 export async function sendStaffEmail(
   { pool, send }: { pool: Pool; send: SendEmail },
   accountId: number,
-  template: 'M02' | 'M11' | 'M12' | 'M14' | 'M46',
+  template: EmailTemplate,
   email: Email,
 ): Promise<void> {
   let failure: Error | undefined;

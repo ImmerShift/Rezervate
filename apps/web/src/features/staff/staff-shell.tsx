@@ -30,6 +30,8 @@ interface Me {
   open_alerts: number;
   /** An owner who did not accept the data terms that apply now. */
   terms_due: boolean;
+  /** True while the payment gateway uses test/sandbox keys (7.4.5). */
+  payment_test_mode?: boolean;
 }
 
 /** `reload` asks the server again, after a change or when a request says that the session ended. */
@@ -128,6 +130,14 @@ export function StaffShell({ children }: { children: ReactNode }) {
             <p role="alert" className="mb-4 rounded-md bg-error-soft p-3 font-semibold text-error">
               {words.staff.signOutFailed}
             </p>
+          )}
+          {me.payment_test_mode && (
+            <div
+              role="status"
+              className="mb-4 rounded-lg border border-outline bg-waiting-soft px-4 py-2 font-semibold text-ink"
+            >
+              {words.settings.paymentTestBanner}
+            </div>
           )}
           {/* The setup page has a card for the terms, so it needs no second notice. */}
           {me.terms_due && path !== '/admin/data-terms' && path !== '/admin/setup' && (

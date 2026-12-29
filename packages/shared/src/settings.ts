@@ -30,3 +30,5 @@ export function readSettings<S extends z.ZodRawShape>(
 export const databaseUrl = z.url({ protocol: /^postgres(ql)?$/ });
 export const redisUrl = z.url({ protocol: /^rediss?$/ });
 export const port = z.coerce.number().int().min(1).max(65535);
+export const requiredText = z.string().min(1);
+export const optionalText = z.string().optional();

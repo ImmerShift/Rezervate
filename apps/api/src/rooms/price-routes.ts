@@ -28,7 +28,16 @@ const roomIds = z.array(z.int().positive()).min(1).max(MOST_ROOMS);
 const price = z.int().min(10_000).max(1_000_000_000);
 const minNights = z.int().min(1).max(90);
 
-const CLEARABLE = ['price_idr', 'min_nights', 'closed_to_arrival', 'closed_to_departure', 'stop_sell', 'note'] as const;
+const CLEARABLE = [
+  'price_idr',
+  'min_nights',
+  'min_stay_through',
+  'max_nights',
+  'closed_to_arrival',
+  'closed_to_departure',
+  'stop_sell',
+  'note',
+] as const;
 const gridQuery = z.object({
   from: date.optional(),
   days: z.coerce.number().int().min(7).max(62).default(14),
@@ -41,6 +50,8 @@ const gridChange = z.object({
   weekdays: z.array(z.int().min(1).max(7)).max(7).optional(),
   price_idr: price.optional(),
   min_nights: minNights.optional(),
+  min_stay_through: minNights.optional(),
+  max_nights: minNights.optional(),
   closed_to_arrival: z.boolean().optional(),
   closed_to_departure: z.boolean().optional(),
   stop_sell: z.boolean().optional(),
@@ -67,6 +78,8 @@ const gridAnswer = z.object({
           source: z.enum(['date', 'season', 'base']),
           season_name: z.string().nullable(),
           min_nights: z.number(),
+          min_stay_through: z.number().nullable(),
+          max_nights: z.number().nullable(),
           closed_to_arrival: z.boolean(),
           closed_to_departure: z.boolean(),
           stop_sell: z.boolean(),
@@ -234,10 +247,18 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
     const nights = nightCount(from, to) + 1;
     // 6.4.16
     if (nights < 1 || nights > MOST_NIGHTS) return sendInvalid(reply, ['to']);
+    if (set.max_nights !== undefined && set.min_nights !== undefined && set.max_nights < set.min_nights) {
+      return sendInvalid(reply, ['max_nights']);
+    }
+    if (set.max_nights !== undefined && set.min_stay_through !== undefined && set.max_nights < set.min_stay_through) {
+      return sendInvalid(reply, ['max_nights']);
+    }
     // 6.4.6: only the fields that the person set or removed are written.
     const values: Partial<typeof dateOverrides.$inferInsert> = {
       nightlyRateIdr: set.price_idr,
       minNights: set.min_nights,
+      minStayThrough: set.min_stay_through,
+      maxNights: set.max_nights,
       closedToArrival: set.closed_to_arrival,
       closedToDeparture: set.closed_to_departure,
       stopSell: set.stop_sell,
@@ -246,6 +267,8 @@ export function priceRoutes(server: FastifyInstance, { pool, hotel, now }: Deps)
     const removed = {
       price_idr: { nightlyRateIdr: null },
       min_nights: { minNights: null },
+      min_stay_through: { minStayThrough: null },
+      max_nights: { maxNights: null },
       closed_to_arrival: { closedToArrival: false },
       closed_to_departure: { closedToDeparture: false },
       stop_sell: { stopSell: false },

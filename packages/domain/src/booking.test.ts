@@ -3,6 +3,8 @@ import { describe, test } from 'node:test';
 import {
   allocateRoomDiscounts,
   cancelSchedule,
+  canMoveAssignedRoom,
+  canRecoverBooking,
   canTransitionBooking,
   formatBookingReference,
   guestDetailsFaults,
@@ -109,5 +111,131 @@ describe('booking domain rules (3.3, 3.4)', () => {
       ),
       [],
     );
+  });
+
+  test('IMP-4.2 enforces guarded recovery transitions for undo check-in, check-out, no-show and reinstate', () => {
+    // Undo check-in: owner/manager only, same business date, zero post-check-in charges.
+    assert.deepEqual(
+      canRecoverBooking({
+        action: 'undo_check_in',
+        status: 'checked_in',
+        role: 'manager',
+        reason: 'Checked in wrong room',
+        currentBusinessDate: '2027-03-12',
+        eventBusinessDate: '2027-03-12',
+        postCheckInChargesCount: 0,
+      }),
+      { ok: true, nextStatus: 'confirmed' },
+    );
+    assert.deepEqual(
+      canRecoverBooking({
+        action: 'undo_check_in',
+        status: 'checked_in',
+        role: 'reservations',
+        reason: 'Wrong room',
+        currentBusinessDate: '2027-03-12',
+        eventBusinessDate: '2027-03-12',
+      }),
+      { ok: false, fault: 'FORBIDDEN' },
+    );
+    assert.deepEqual(
+      canRecoverBooking({
+        action: 'undo_check_in',
+        status: 'checked_in',
+        role: 'owner',
+        reason: 'Late mistake',
+        currentBusinessDate: '2027-03-13',
+        eventBusinessDate: '2027-03-12',
+      }),
+      { ok: false, fault: 'PAST_BUSINESS_DATE' },
+    );
+    assert.deepEqual(
+      canRecoverBooking({
+        action: 'undo_check_in',
+        status: 'checked_in',
+        role: 'owner',
+        reason: 'Guest changed mind',
+        currentBusinessDate: '2027-03-12',
+        eventBusinessDate: '2027-03-12',
+        postCheckInChargesCount: 1,
+      }),
+      { ok: false, fault: 'CHARGES_POSTED' },
+    );
+
+    // Undo check-out: same day and room still free.
+    assert.deepEqual(
+      canRecoverBooking({
+        action: 'undo_check_out',
+        status: 'checked_out',
+        role: 'owner',
+        reason: 'Guest extended stay',
+        currentBusinessDate: '2027-03-14',
+        eventBusinessDate: '2027-03-14',
+        nightsStillFree: true,
+      }),
+      { ok: true, nextStatus: 'checked_in' },
+    );
+    assert.deepEqual(
+      canRecoverBooking({
+        action: 'undo_check_out',
+        status: 'checked_out',
+        role: 'owner',
+        reason: 'Guest extended stay',
+        currentBusinessDate: '2027-03-14',
+        eventBusinessDate: '2027-03-14',
+        nightsStillFree: false,
+      }),
+      { ok: false, fault: 'ROOM_TAKEN' },
+    );
+
+    // Undo no-show and reinstate cancelled require free nights and a reason.
+    assert.deepEqual(
+      canRecoverBooking({
+        action: 'undo_no_show',
+        status: 'no_show',
+        role: 'manager',
+        reason: 'Flight delayed past midnight',
+        currentBusinessDate: '2027-03-13',
+        nightsStillFree: true,
+      }),
+      { ok: true, nextStatus: 'confirmed' },
+    );
+    assert.deepEqual(
+      canRecoverBooking({
+        action: 'reinstate_cancelled',
+        status: 'cancelled',
+        role: 'owner',
+        reason: 'Guest reconfirmed travel',
+        currentBusinessDate: '2027-03-10',
+        nightsStillFree: true,
+      }),
+      { ok: true, nextStatus: 'confirmed' },
+    );
+    assert.deepEqual(
+      canRecoverBooking({
+        action: 'reinstate_cancelled',
+        status: 'cancelled',
+        role: 'owner',
+        reason: 'no',
+        currentBusinessDate: '2027-03-10',
+        nightsStillFree: true,
+      }),
+      { ok: false, fault: 'REASON_REQUIRED' },
+    );
+  });
+
+  test('IMP-3.6 guards Do Not Move room lock for non-managers and requires reason on override', () => {
+    assert.deepEqual(canMoveAssignedRoom({ roomLocked: false, role: 'reservations' }), { ok: true });
+    assert.deepEqual(canMoveAssignedRoom({ roomLocked: true, role: 'reservations', reason: 'VIP move' }), {
+      ok: false,
+      fault: 'ROOM_LOCKED',
+    });
+    assert.deepEqual(canMoveAssignedRoom({ roomLocked: true, role: 'manager', reason: '' }), {
+      ok: false,
+      fault: 'REASON_REQUIRED',
+    });
+    assert.deepEqual(canMoveAssignedRoom({ roomLocked: true, role: 'manager', reason: 'AC repair in Villa 1' }), {
+      ok: true,
+    });
   });
 });

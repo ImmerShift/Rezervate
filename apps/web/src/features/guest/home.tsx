@@ -21,7 +21,7 @@ export async function GuestHome({ slug }: { slug?: string | undefined }) {
   const text = messages(language).guest;
   const phone = hotel.whatsapp?.replace('+', '');
   return (
-    <GuestPage hotel={hotel} language={language} slug={slug}>
+    <GuestPage hotel={hotel} language={language} slug={slug} paymentTestMode={data.payment_test_mode}>
       <div className="mx-auto flex max-w-xl flex-col gap-4 py-8">
         <h1 className="text-title font-bold">{text.closed}</h1>
         {(phone || hotel.email) && (

@@ -10,13 +10,15 @@ interface Props {
   language: Language;
   /** Set when the address of the page names the hotel. */
   slug?: string | undefined;
+  /** Shown on every guest page while payment keys are test/sandbox keys (7.4.5). */
+  paymentTestMode?: boolean | undefined;
   headerAction?: ReactNode;
   children: ReactNode;
 }
 
 const link = 'flex min-h-11 items-center font-semibold text-link';
 
-export function GuestPage({ hotel, language, slug, headerAction, children }: Props) {
+export function GuestPage({ hotel, language, slug, paymentTestMode, headerAction, children }: Props) {
   const words = messages(language);
   const text = words.guest;
   const query = slug ? `?hotel=${encodeURIComponent(slug)}` : '';
@@ -56,6 +58,14 @@ export function GuestPage({ hotel, language, slug, headerAction, children }: Pro
           </div>
         }
       >
+        {paymentTestMode && (
+          <div
+            role="status"
+            className="mx-auto mb-4 max-w-4xl rounded-lg border border-outline bg-waiting-soft px-4 py-2 text-small font-semibold text-ink"
+          >
+            {text.testBanner}
+          </div>
+        )}
         {children}
       </GuestFrame>
     </div>

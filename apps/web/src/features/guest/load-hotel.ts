@@ -51,6 +51,7 @@ export interface GuestHotelData {
   privacy_notice: string;
   turnstile_site_key: string | null;
   google_client_id: string | null;
+  payment_test_mode: boolean;
 }
 
 /** Picks the guest language from the saved cookie first, then the browser Accept-Language header. */

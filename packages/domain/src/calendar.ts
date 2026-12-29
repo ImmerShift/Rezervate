@@ -27,14 +27,47 @@ export interface CalendarPlan {
   bookingUntil: string | null;
   stayFrom: string | null;
   stayUntil: string | null;
+  /** Optional rate-plan-specific overrides keyed by YYYY-MM-DD (IMP-2.1). */
+  planOverrides?: ReadonlyMap<string, CalendarOverride>;
 }
 
 export interface CalendarOverride {
   nightlyRateIdr: number | null;
   minNights: number | null;
+  minStayThrough?: number | null;
+  maxNights?: number | null;
   closedToArrival: boolean;
   closedToDeparture: boolean;
   stopSell: boolean;
+}
+
+/**
+ * Merges a unit-level date override with an optional rate-plan-specific override (IMP-2.1).
+ * A rate-plan override can tighten restrictions or replace price, never bypass a room-wide stop-sell.
+ */
+export function mergeDateOverride(
+  unitOverride: CalendarOverride | undefined,
+  planOverride: CalendarOverride | undefined,
+): CalendarOverride | undefined {
+  if (!planOverride) return unitOverride;
+  if (!unitOverride) return planOverride;
+  const minStayThrough =
+    unitOverride.minStayThrough != null && planOverride.minStayThrough != null
+      ? Math.max(unitOverride.minStayThrough, planOverride.minStayThrough)
+      : (planOverride.minStayThrough ?? unitOverride.minStayThrough ?? null);
+  const maxNights =
+    unitOverride.maxNights != null && planOverride.maxNights != null
+      ? Math.min(unitOverride.maxNights, planOverride.maxNights)
+      : (planOverride.maxNights ?? unitOverride.maxNights ?? null);
+  return {
+    nightlyRateIdr: planOverride.nightlyRateIdr ?? unitOverride.nightlyRateIdr,
+    minNights: planOverride.minNights ?? unitOverride.minNights,
+    minStayThrough,
+    maxNights,
+    closedToArrival: unitOverride.closedToArrival || planOverride.closedToArrival,
+    closedToDeparture: unitOverride.closedToDeparture || planOverride.closedToDeparture,
+    stopSell: unitOverride.stopSell || planOverride.stopSell,
+  };
 }
 
 export interface CalendarRoom {
@@ -124,11 +157,11 @@ export function calendarDays({
 
       const weekday = room.weekdays.get(weekdayOf(date));
       const season = coveringSeason(room.seasons, date);
-      const dateMin = own?.minNights ?? season?.minNights ?? room.defaultMinNights;
-      const roomCanArrive = !own?.closedToArrival && (weekday?.arrivalAllowed ?? true);
       const weekdayChange: Change = weekday ? { type: weekday.type, value: weekday.value } : NO_CHANGE;
 
       for (const plan of room.plans) {
+        const effective = mergeDateOverride(own, plan.planOverrides?.get(date));
+        if (effective?.stopSell) continue;
         if (plan.maxNights !== null && plan.maxNights < plan.minNights) continue;
         if ((plan.bookingFrom ?? today) > today || today > (plan.bookingUntil ?? today)) continue;
         if ((plan.stayFrom ?? date) > date || date > (plan.stayUntil ?? date)) continue;
@@ -138,7 +171,7 @@ export function calendarDays({
           ...rounding,
           date,
           base: room.base,
-          datePrice: own?.nightlyRateIdr ?? null,
+          datePrice: effective?.nightlyRateIdr ?? null,
           seasons: room.seasons,
           weekday: weekdayChange,
           rate: plan.rate,
@@ -149,8 +182,14 @@ export function calendarDays({
         const total = withTax(night + room.cleaningFee, tax).total;
         free = true;
         lowest = lowest === null ? total : Math.min(lowest, total);
-        const need = Math.max(plan.minNights, dateMin);
-        if (roomCanArrive && (plan.maxNights === null || need <= plan.maxNights)) {
+        const dateMin = effective?.minNights ?? season?.minNights ?? room.defaultMinNights;
+        const need = Math.max(plan.minNights, dateMin, effective?.minStayThrough ?? 1);
+        const cap =
+          plan.maxNights !== null && effective?.maxNights != null
+            ? Math.min(plan.maxNights, effective.maxNights)
+            : (effective?.maxNights ?? plan.maxNights);
+        const planCanArrive = !effective?.closedToArrival && (weekday?.arrivalAllowed ?? true);
+        if (planCanArrive && (cap === null || need <= cap)) {
           canArrive = true;
           minNights = minNights === null ? need : Math.min(minNights, need);
         }

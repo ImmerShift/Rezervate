@@ -5,6 +5,7 @@ import {
   type CalendarOverride,
   type CalendarPlan,
   MIN_NIGHT_PRICE_IDR,
+  mergeDateOverride,
   searchDateFault,
 } from './calendar.ts';
 import { addDays, nightCount, nightsBetween, weekdayOf } from './dates.ts';
@@ -197,26 +198,33 @@ function evaluateForDates(
 
     for (const unit of offer.units) {
       const roomFree = !stayNights.some((date) => unit.takenDates.has(date));
-      const arrivalOverride = unit.overrides.get(checkIn);
-      const departureOverride = unit.overrides.get(checkOut);
       const arrivalWeekday = unit.weekdays.get(weekdayOf(checkIn));
       const arrivalSeason = coveringSeason(unit.seasons, checkIn);
-      const arrivalMinNights = arrivalOverride?.minNights ?? arrivalSeason?.minNights ?? offer.defaultMinNights;
-      const nightDays = stayNights.map((date) => {
-        const own = unit.overrides.get(date);
-        return own
-          ? { stopSell: own.stopSell, closedToArrival: own.closedToArrival, closedToDeparture: own.closedToDeparture }
-          : EMPTY_DAY;
-      });
-      const departureDay = departureOverride
-        ? {
-            stopSell: departureOverride.stopSell,
-            closedToArrival: departureOverride.closedToArrival,
-            closedToDeparture: departureOverride.closedToDeparture,
-          }
-        : EMPTY_DAY;
 
       for (const plan of unit.plans) {
+        const arrivalOverride = mergeDateOverride(unit.overrides.get(checkIn), plan.planOverrides?.get(checkIn));
+        const departureOverride = mergeDateOverride(unit.overrides.get(checkOut), plan.planOverrides?.get(checkOut));
+        const arrivalMinNights = arrivalOverride?.minNights ?? arrivalSeason?.minNights ?? offer.defaultMinNights;
+        const nightDays = stayNights.map((date) => {
+          const own = mergeDateOverride(unit.overrides.get(date), plan.planOverrides?.get(date));
+          return own
+            ? {
+                stopSell: own.stopSell,
+                closedToArrival: own.closedToArrival,
+                closedToDeparture: own.closedToDeparture,
+                minStayThrough: own.minStayThrough ?? null,
+                maxNights: own.maxNights ?? null,
+              }
+            : EMPTY_DAY;
+        });
+        const departureDay = departureOverride
+          ? {
+              stopSell: departureOverride.stopSell,
+              closedToArrival: departureOverride.closedToArrival,
+              closedToDeparture: departureOverride.closedToDeparture,
+            }
+          : EMPTY_DAY;
+
         const fault = saleFault({
           today,
           arrival: checkIn,
@@ -246,7 +254,7 @@ function evaluateForDates(
         const nightPrices: number[] = [];
         let belowMin = false;
         for (const date of stayNights) {
-          const own = unit.overrides.get(date);
+          const own = mergeDateOverride(unit.overrides.get(date), plan.planOverrides?.get(date));
           const weekday = unit.weekdays.get(weekdayOf(date));
           const weekdayChange: Change = weekday ? { type: weekday.type, value: weekday.value } : NO_CHANGE;
           const computed = nightPrice({

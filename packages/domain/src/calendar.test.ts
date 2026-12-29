@@ -8,6 +8,7 @@ import {
   calendarRange,
   canSelectDeparture,
   isIsoDate,
+  mergeDateOverride,
   searchDateFault,
 } from './calendar.ts';
 import { addDays } from './dates.ts';
@@ -309,4 +310,91 @@ test('does not allow arrival when date minimum stay exceeds the rate plan maximu
   });
   assert.equal(day?.can_arrive, false);
   assert.equal(day?.min_nights, null);
+});
+
+test('IMP-2.1 IMP-2.2 merges rate-plan overrides without bypassing room stop-sell and enforces stay-through minimums', () => {
+  const unitOv = {
+    nightlyRateIdr: 1_200_000,
+    minNights: 2,
+    minStayThrough: 3,
+    maxNights: 7,
+    closedToArrival: false,
+    closedToDeparture: false,
+    stopSell: false,
+  };
+  const planOv = {
+    nightlyRateIdr: 1_500_000,
+    minNights: null,
+    minStayThrough: 4,
+    maxNights: 5,
+    closedToArrival: true,
+    closedToDeparture: false,
+    stopSell: false,
+  };
+  assert.deepEqual(mergeDateOverride(unitOv, planOv), {
+    nightlyRateIdr: 1_500_000,
+    minNights: 2,
+    minStayThrough: 4,
+    maxNights: 5,
+    closedToArrival: true,
+    closedToDeparture: false,
+    stopSell: false,
+  });
+  // Plan override cannot clear a room-wide stop-sell.
+  assert.equal(mergeDateOverride({ ...unitOv, stopSell: true }, planOv)?.stopSell, true);
+
+  // One plan stopped on a date leaves the other plan open on the calendar.
+  const room = baseRoom({
+    plans: [
+      {
+        rate: { type: 'none', value: 0 },
+        minNights: 1,
+        maxNights: null,
+        advanceDays: null,
+        bookingFrom: null,
+        bookingUntil: null,
+        stayFrom: null,
+        stayUntil: null,
+        planOverrides: new Map([
+          [
+            '2027-03-12',
+            { nightlyRateIdr: null, minNights: null, closedToArrival: false, closedToDeparture: false, stopSell: true },
+          ],
+        ]),
+      },
+      {
+        rate: { type: 'fixed_idr', value: 200_000 },
+        minNights: 1,
+        maxNights: null,
+        advanceDays: null,
+        bookingFrom: null,
+        bookingUntil: null,
+        stayFrom: null,
+        stayUntil: null,
+        planOverrides: new Map([
+          [
+            '2027-03-12',
+            {
+              nightlyRateIdr: null,
+              minNights: null,
+              minStayThrough: 4,
+              closedToArrival: false,
+              closedToDeparture: false,
+              stopSell: false,
+            },
+          ],
+        ]),
+      },
+    ],
+  });
+  const [day] = calendarDays({
+    today: TODAY,
+    dates: ['2027-03-12'],
+    rounding: ROUNDING,
+    tax: { serviceCharge: 0, tax: 0, mode: 'added', taxOnService: false },
+    rooms: [room],
+  });
+  assert.equal(day?.sold_out, false);
+  assert.equal(day?.lowest_price_idr, 1_200_000);
+  assert.equal(day?.min_nights, 4);
 });

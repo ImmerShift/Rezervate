@@ -27,6 +27,7 @@ const SCREENS: Record<string, string> = {
   rates: '/admin/rate-plans',
   cancel_rule: '/admin/rate-plans?tab=rules',
   house_rules: '/admin/rate-plans?tab=house',
+  payment_keys: '/admin/settings?tab=payment',
   second_factor: '/admin/account',
 };
 

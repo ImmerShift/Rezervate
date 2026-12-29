@@ -1,4 +1,5 @@
 // Booking status rules, email typo check, cancel schedule, room reallocation and guest validation (3.3, 3.4).
+import type { Role } from './access.ts';
 import { addDays } from './dates.ts';
 import { normalizePhone } from './phone.ts';
 import type { RefundStep } from './price.ts';
@@ -34,6 +35,77 @@ const TRANSITIONS: Record<BookingStatus, readonly BookingStatus[]> = {
 };
 
 export const canTransitionBooking = (from: BookingStatus, to: BookingStatus): boolean => TRANSITIONS[from].includes(to);
+
+export type BookingRecoveryAction = 'undo_check_in' | 'undo_check_out' | 'undo_no_show' | 'reinstate_cancelled';
+
+export type BookingRecoveryFault =
+  'FORBIDDEN' | 'REASON_REQUIRED' | 'STATE_NOT_ALLOWED' | 'PAST_BUSINESS_DATE' | 'CHARGES_POSTED' | 'ROOM_TAKEN';
+
+export interface BookingRecoveryInput {
+  action: BookingRecoveryAction;
+  status: BookingStatus;
+  role: Role;
+  reason: string;
+  currentBusinessDate: string;
+  /** Business date on which check-in or check-out occurred (required for undo_check_in / undo_check_out). */
+  eventBusinessDate?: string | null;
+  /** Count of folio charges or transfers posted after check-in (must be 0 for undo_check_in). */
+  postCheckInChargesCount?: number;
+  /** True when the room/nights remain unallocated for the reinstated stay. */
+  nightsStillFree?: boolean;
+}
+
+/**
+ * Guarded manager/owner recovery transitions outside normal Figure 17 flow (10.3.13, 10.4.11, 10.5.5, IMP-4.2).
+ * Enforces same-business-date, zero-charge and room-availability checks before reversing a state.
+ */
+export function canRecoverBooking(
+  input: BookingRecoveryInput,
+): { ok: true; nextStatus: BookingStatus } | { ok: false; fault: BookingRecoveryFault } {
+  if (input.role !== 'owner' && input.role !== 'manager') return { ok: false, fault: 'FORBIDDEN' };
+  const reason = input.reason.trim();
+  if (reason.length < 3 || reason.length > 500) return { ok: false, fault: 'REASON_REQUIRED' };
+
+  switch (input.action) {
+    case 'undo_check_in':
+      if (input.status !== 'checked_in') return { ok: false, fault: 'STATE_NOT_ALLOWED' };
+      if (!input.eventBusinessDate || input.eventBusinessDate !== input.currentBusinessDate) {
+        return { ok: false, fault: 'PAST_BUSINESS_DATE' };
+      }
+      if ((input.postCheckInChargesCount ?? 0) > 0) return { ok: false, fault: 'CHARGES_POSTED' };
+      return { ok: true, nextStatus: 'confirmed' };
+    case 'undo_check_out':
+      if (input.status !== 'checked_out') return { ok: false, fault: 'STATE_NOT_ALLOWED' };
+      if (!input.eventBusinessDate || input.eventBusinessDate !== input.currentBusinessDate) {
+        return { ok: false, fault: 'PAST_BUSINESS_DATE' };
+      }
+      if (!input.nightsStillFree) return { ok: false, fault: 'ROOM_TAKEN' };
+      return { ok: true, nextStatus: 'checked_in' };
+    case 'undo_no_show':
+      if (input.status !== 'no_show') return { ok: false, fault: 'STATE_NOT_ALLOWED' };
+      if (!input.nightsStillFree) return { ok: false, fault: 'ROOM_TAKEN' };
+      return { ok: true, nextStatus: 'confirmed' };
+    case 'reinstate_cancelled':
+      if (input.status !== 'cancelled') return { ok: false, fault: 'STATE_NOT_ALLOWED' };
+      if (!input.nightsStillFree) return { ok: false, fault: 'ROOM_TAKEN' };
+      return { ok: true, nextStatus: 'confirmed' };
+  }
+}
+
+/**
+ * Checks whether a staff member can reassign a reservation item's room when Do Not Move is set (IMP-3.6).
+ */
+export function canMoveAssignedRoom(input: {
+  roomLocked: boolean;
+  role: Role;
+  reason?: string | null;
+}): { ok: true } | { ok: false; fault: 'ROOM_LOCKED' | 'REASON_REQUIRED' } {
+  if (!input.roomLocked) return { ok: true };
+  if (input.role !== 'owner' && input.role !== 'manager') return { ok: false, fault: 'ROOM_LOCKED' };
+  const reason = input.reason?.trim() ?? '';
+  if (reason.length < 3 || reason.length > 500) return { ok: false, fault: 'REASON_REQUIRED' };
+  return { ok: true };
+}
 
 /** Formats booking reference as PREFIX-YYYY-00001 (3.4.19). */
 export function formatBookingReference(prefix: string, year: number, sequence: number): string {

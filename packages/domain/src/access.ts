@@ -38,6 +38,8 @@ export const ACTIONS = {
   // Front desk and marketing see only some reports. The report screens limit them.
   seeReports: OFFICE,
   seeSetup: MANAGERS,
+  // Operational hotel staff see and work reported department issues (housekeeping is filtered to own department, no PII).
+  workIssues: ['owner', 'manager', 'reservations', 'accountant', 'marketing', 'housekeeping'],
   importData: OWNER,
   helpOwner: ['it_support'],
 } as const satisfies Record<string, readonly Role[]>;

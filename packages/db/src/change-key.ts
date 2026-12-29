@@ -8,6 +8,8 @@ import { type Keys, keyNumberOf, openValue, sealValue } from './encryption.ts';
  */
 export const ENCRYPTED_COLUMNS: readonly { table: string; column: string }[] = [
   { table: 'users', column: 'totp_secret_enc' },
+  { table: 'payment_gateway_keys', column: 'keys_enc' },
+  { table: 'payment_gateway_keys', column: 'webhook_secret_enc' },
 ];
 
 export interface ChangeKeyResult {

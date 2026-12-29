@@ -8,6 +8,7 @@ import { DataTab } from './data-tab.tsx';
 import { HotelTab } from './hotel-tab.tsx';
 import { LookTab } from './look-tab.tsx';
 import { MoneyTab } from './money-tab.tsx';
+import { PaymentTab } from './payment-tab.tsx';
 import { useMe } from './staff-shell.tsx';
 import { WebTab } from './web-tab.tsx';
 
@@ -28,6 +29,7 @@ export function Settings({ start }: { start?: string | undefined }) {
   if (can(user.role, 'manageStaff')) {
     tabs.push(
       { key: 'money', title: words.settings.money, content: <MoneyTab /> },
+      { key: 'payment', title: words.settings.payment, content: <PaymentTab /> },
       { key: 'look', title: words.settings.look, content: <LookTab /> },
       { key: 'web', title: words.settings.web, content: <WebTab /> },
       { key: 'data', title: words.settings.data, content: <DataTab /> },

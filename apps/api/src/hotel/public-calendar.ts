@@ -195,6 +195,8 @@ export async function loadPublicCalendar(tx: Transaction, input: CalendarRequest
       overrides.set(row.nightDate, {
         nightlyRateIdr: row.nightlyRateIdr,
         minNights: row.minNights,
+        minStayThrough: row.minStayThrough,
+        maxNights: row.maxNights,
         closedToArrival: row.closedToArrival,
         closedToDeparture: row.closedToDeparture,
         stopSell: row.stopSell,

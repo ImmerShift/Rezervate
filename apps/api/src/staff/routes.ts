@@ -6,7 +6,9 @@ import { hashPassword, type Keys, type Pool, users, verifyPassword, withAccount 
 import { needsSecondCode, normalizePhone, type Role } from '@rezervate/domain';
 import {
   createLocalFileStore,
+  defaultPaymentGateways,
   type FileStore,
+  type PaymentGatewayRegistry,
   pointsTo,
   type SendEmail,
   scanWebsite,
@@ -17,6 +19,8 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { issueRoutes } from '../hotel/issue-routes.ts';
+import { paymentSettingsRoutes } from '../hotel/payment-settings-routes.ts';
 import { profileRoutes } from '../hotel/profile-routes.ts';
 import { scanRoutes } from '../hotel/scan-routes.ts';
 import { settingsRoutes } from '../hotel/settings-routes.ts';
@@ -61,6 +65,8 @@ export interface StaffOptions {
   verifyTurnstile?: VerifyTurnstile;
   turnstileSiteKey?: string | null;
   googleClientId?: string | null;
+  /** A test passes a mock gateway registry so no external payment API is called. */
+  paymentGateways?: PaymentGatewayRegistry;
 }
 
 const loginBody = z.object({
@@ -91,6 +97,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
     // A test that keeps no file needs no folder of its own. The program always gives one.
     files = createLocalFileStore(path.join(tmpdir(), 'rezervate-test-files')),
     skipSecondCode = false,
+    paymentGateways = defaultPaymentGateways(),
   },
 ) => {
   // A wrong email checks this value, so it takes the same time as a wrong password (26.3.2).
@@ -117,6 +124,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   setupRoutes(server, { pool, web, hotel, now });
   profileRoutes(server, { pool, hotel, now });
   settingsRoutes(server, { pool, hotel, now, baseDomain, points });
+  paymentSettingsRoutes(server, { pool, redis, keys, send, web, hotel, now, skipSecondCode, paymentGateways });
   scanRoutes(server, { pool, redis, hotel, now, scan });
   textRoutes(server, { pool, hotel, now });
   termsRoutes(server, { pool, hotel, now });
@@ -126,6 +134,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   planRoutes(server, { pool, hotel, now });
   offerRoutes(server, { pool, hotel, now });
   closedDateRoutes(server, { pool, hotel, now });
+  issueRoutes(server, { pool, send, hotel, now });
 
   // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.

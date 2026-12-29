@@ -8,6 +8,10 @@ interface Day {
   stopSell: boolean;
   closedToArrival: boolean;
   closedToDeparture: boolean;
+  /** Minimum stay enforced for any booking touching this night (IMP-2.2). */
+  minStayThrough?: number | null;
+  /** Maximum stay enforced for any booking touching this night (IMP-2.2). */
+  maxNights?: number | null;
 }
 
 export interface SaleInput {
@@ -42,6 +46,11 @@ export function saleFault(sale: SaleInput): string | null {
   const ahead = nightCount(today, arrival);
   const nights = nightCount(arrival, departure);
   const lastNight = addDays(departure, -1);
+  const stayThroughMin = sale.nights.reduce((max, night) => Math.max(max, night.minStayThrough ?? 1), 1);
+  const nightMaxCap = sale.nights.reduce<number | null>((cap, night) => {
+    if (night.maxNights == null) return cap;
+    return cap === null ? night.maxNights : Math.min(cap, night.maxNights);
+  }, plan.maxNights);
   const tests: [string, () => boolean][] = [
     ['DATE_OUT_OF_RANGE', () => ahead >= 0 && ahead <= MOST_DAYS_AHEAD],
     ['STAY_TOO_LONG', () => nights >= 1 && nights <= MOST_NIGHTS],
@@ -53,8 +62,8 @@ export function saleFault(sale: SaleInput): string | null {
     ['CLOSED_DATES', () => !sale.nights.some((night) => night.stopSell)],
     ['NO_ARRIVAL', () => !sale.nights[0]?.closedToArrival && sale.weekdayArrivalAllowed],
     ['NO_DEPARTURE', () => !sale.departureDay.closedToDeparture],
-    ['MIN_NIGHTS', () => nights >= Math.max(plan.minNights, sale.arrivalMinNights)],
-    ['MAX_NIGHTS', () => nights <= (plan.maxNights ?? nights)],
+    ['MIN_NIGHTS', () => nights >= Math.max(plan.minNights, sale.arrivalMinNights, stayThroughMin)],
+    ['MAX_NIGHTS', () => nights <= (nightMaxCap ?? nights)],
     ['NO_ROOMS', () => sale.roomFree],
   ];
   return tests.find(([, passes]) => !passes())?.[0] ?? null;

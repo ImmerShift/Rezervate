@@ -405,6 +405,8 @@ async function loadPricingContext(
       overrides.set(item.nightDate, {
         nightlyRateIdr: item.nightlyRateIdr,
         minNights: item.minNights,
+        minStayThrough: item.minStayThrough,
+        maxNights: item.maxNights,
         closedToArrival: item.closedToArrival,
         closedToDeparture: item.closedToDeparture,
         stopSell: item.stopSell,

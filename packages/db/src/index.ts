@@ -1,8 +1,34 @@
 export { type Keys, openValue, readKeys, sealValue, UnreadableValueError } from './encryption.ts';
+export {
+  claimIssueEscalationInTx,
+  type DepartmentIssueRow,
+  type IssueDispatchBundle,
+  listDueIssueNotificationsInTx,
+  listOverdueIssuesForEscalationInTx,
+  loadIssueDispatchBundleInTx,
+  markIssueNotifiedInTx,
+  type ReportDepartmentIssueInput,
+  type ReportDepartmentIssueResult,
+  reportDepartmentIssueInTx,
+  updateIssueStatusInTx,
+} from './issues.ts';
 export { createLinkSecret, hashLinkSecret, matchesLinkSecret } from './link-secret.ts';
 export { migrate } from './migrate.ts';
 export { firstNightInUse, lockHotel, openNights, releaseItemNights, setRoomsInside, takeNights } from './nights.ts';
 export { hashPassword, isWeakPassword, temporaryPassword, verifyPassword } from './password.ts';
+export {
+  incrementPaymentStatusChecksInTx,
+  listActiveStaffEmailsInTx,
+  listDuePaymentRemindersInTx,
+  listPaymentsDueForStatusCheckInTx,
+  logEmailMessageInTx,
+  markPaymentReminderSentInTx,
+  releaseExpiredHoldsInTx,
+  releaseUnpaidHoldInTx,
+  type SettlePaymentInput,
+  type SettlePaymentOutcome,
+  settleGatewayPaymentInTx,
+} from './payments.ts';
 export { assertSafeDatabaseUser, createPool, type Pool, pingDatabase } from './pool.ts';
 export { type Recovery, recoverOwner } from './recover-owner.ts';
 export {
@@ -12,27 +38,38 @@ export {
   authTokens,
   blocks,
   brandLogos,
+  chargeCategories,
   consents,
   dateOverrides,
+  departmentIssues,
+  departmentNotificationRules,
   exchangeRates,
+  folioLines,
   guests,
   guestTexts,
   houseRules,
   idempotencyKeys,
   messageLogs,
+  paymentGatewayKeys,
+  paymentGateways,
   paymentSchedules,
+  payments,
   policies,
   promoCodes,
   properties,
   type RoomTexts,
+  ratePlanDateOverrides,
   ratePlans,
+  receiptNumbers,
   referenceNumbers,
   reservationAddons,
+  reservationItemNights,
   reservationItems,
   reservations,
   searchLogs,
   seasonRates,
   seasons,
+  staffAlerts,
   termsAcceptances,
   unitLinks,
   unitNights,
@@ -45,7 +82,14 @@ export {
   users,
   weekdayRules,
 } from './schema.ts';
-export { findAccountByHost, parseHost, type Transaction, withAccount } from './tenant.ts';
+export {
+  findAccountByHost,
+  findGatewayKeyByWebhookToken,
+  listActiveAccountIds,
+  parseHost,
+  type Transaction,
+  withAccount,
+} from './tenant.ts';
 export { createTestDatabase } from './testing.ts';
 export { createTotpSecret, matchTotp, totpCode, totpCounter } from './totp.ts';
 export { assertNoOpenTransaction } from './transaction-scope.ts';
