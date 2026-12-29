@@ -1,7 +1,13 @@
-# Revision V addendum: OPERA PMS foundation hooks
+# Revision V addendum: OPERA PMS foundation and department issue triggers
 
-This addendum lists the Phase A structural PMS rules added after Revision U.
-Migration [0020_opera_pms_foundation.sql](../../../packages/db/migrations/0020_opera_pms_foundation.sql) adds the tables and columns below without breaking Release 1 behavior.
+Revision V, 29 December 2026.
+This addendum lists the Phase A structural PMS rules (`0020`) and department-routed issue notification triggers (`0021`) implemented in code after Revision U.
+Companion Revision V specification sections:
+- [Section 35: Banquet and Event Management](revision-v-banquet-management.md) (from [0014-banquet-management-system.md](../../decisions/0014-banquet-management-system.md))
+- [Section 36: Direct Marketing, Conversion, Metasearch, B2B/GDS and Indonesia Compliance](revision-v-direct-marketing-and-growth.md) (from [0015-direct-marketing-and-growth-suite.md](../../decisions/0015-direct-marketing-and-growth-suite.md))
+- Multi-tier RBAC and Multi-Property/Monthly Rentals decisions: [0012-hospitality-rbac.md](../../decisions/0012-hospitality-rbac.md) and [0013-multi-property-and-monthly-rentals.md](../../decisions/0013-multi-property-and-monthly-rentals.md).
+
+Migrations [0020_opera_pms_foundation.sql](../../../packages/db/migrations/0020_opera_pms_foundation.sql) and [0021_department_issue_triggers.sql](../../../packages/db/migrations/0021_department_issue_triggers.sql) add the tables and columns below without breaking Release 1 behavior.
 
 ## Phase A rules applied in code and schema
 

@@ -1,12 +1,25 @@
 # Rezervate Hotels software requirements specification
 
-Revision U, 26 December 2026. Draft. Not approved. No code exists.
+Revision V, 29 December 2026. Active specification. Release 1 code is implemented through Build 08 plus Revision V Phase A (`0020_opera_pms_foundation.sql`) and Department Issue Triggers (`0021_department_issue_triggers.sql`).
 
-| File | Content |
-| --- | --- |
-| `srs.html` | Sections 1 to 34 and Appendix A. Open it in a browser. |
+## Specification documents
 
-The SQL files run after the base schema (document 02 of the founder), in this order.
+| File | Content | Status |
+| --- | --- | --- |
+| `srs.html` | Sections 1 to 34 and Appendix A (Revision U baseline). Open it in a browser. | Baseline |
+| [revision-v-opera-foundation.md](revision-v-opera-foundation.md) | Revision V Phase A OPERA PMS foundation hooks (`IMP-1.2` to `IMP-5.11`) and Department Issue Notification Triggers (`IMP-6.5`). | Implemented (`0020`, `0021`) |
+| [revision-v-banquet-management.md](revision-v-banquet-management.md) | Revision V Section 35: Banquet and Event Management (`35.1` to `35.9`, tests `BNQ-01` to `BNQ-20`). | Proposed (`0014`) |
+| [revision-v-direct-marketing-and-growth.md](revision-v-direct-marketing-and-growth.md) | Revision V Section 36: Direct Marketing, Conversion, Metasearch, B2B/GDS and Indonesia Compliance (`36.1` to `36.11`, tests `DMG-01` to `DMG-24`). | Proposed (`0015`) |
+
+Related architecture decisions that supersede earlier Revision U details when approved:
+- [0012-hospitality-rbac.md](../../decisions/0012-hospitality-rbac.md) - Multi-tier hospitality RBAC (`villa`, `hotel`, `resort` profiles and `approval_requests`).
+- [0013-multi-property-and-monthly-rentals.md](../../decisions/0013-multi-property-and-monthly-rentals.md) - Multi-property portfolios, monthly long-stay billing, refundable security deposits and utilities.
+- [0014-banquet-management-system.md](../../decisions/0014-banquet-management-system.md) - OPERA 26.5 Banquet Management exploration and schema blueprint.
+- [0015-direct-marketing-and-growth-suite.md](../../decisions/0015-direct-marketing-and-growth-suite.md) - Direct Marketing, Conversion, Metasearch, B2B/GDS and Indonesia Compliance blueprint.
+
+## Revision U baseline SQL reference files
+
+The SQL files below capture the Revision U schema draft (live production migrations live in `packages/db/migrations/0001` to `0021`).
 
 | Order | File | Content |
 | --- | --- | --- |
@@ -24,11 +37,9 @@ The SQL files run after the base schema (document 02 of the founder), in this or
 | 12 | `revision-r-new-tables.sql` | Linked rooms, fault records, budgets, assistant tests and the front desk discount limit. |
 | 13 | `revision-s-new-tables.sql` | The payment gateway that each hotel chooses, guest texts and support tickets. It removes the fields of the earlier 2 fixed gateways. |
 
-All 13 files were applied without error on PostgreSQL 16. The test database did not have the `vector` extension, so the table `ai_knowledge_chunks` of the base schema was not made.
+Section 34 in `srs.html` marks each baseline requirement as Release 1, later or parked. The build files of Release 1 are in [`../../build/`](../../build/README.md).
 
-Section 34 marks each requirement as Release 1, later or parked. The build files of Release 1 are in [`../../build/`](../../build/README.md). They come from the same source as `srs.html`, so change the two together.
-
-Table 2.4 in the document lists all sections. Appendix A lists the decisions that are not approved.
+Table 2.4 in `srs.html` lists Sections 1 to 34. Sections 35 and 36 are maintained in the Revision V Markdown addenda linked above. Appendix A lists open decisions not yet approved.
 
 ## How to change a section
 
