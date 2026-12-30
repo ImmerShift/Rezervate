@@ -35,7 +35,9 @@ describe('hotel setup', () => {
 
   before(async () => {
     database = await createTestDatabase();
-    ({ accountId: account, propertyId: hotel } = await database.addBusiness('hotel-a'));
+    ({ accountId: account, propertyId: hotel } = await database.addBusiness('hotel-a', null, {
+      withSampleBooking: false,
+    }));
     ({ accountId: other, propertyId: otherHotel } = await database.addBusiness('hotel-b'));
     // The test business starts with 1 photo, rule, plan and version of the house rules. This test starts
     // before those setup steps are done.

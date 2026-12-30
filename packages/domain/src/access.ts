@@ -35,6 +35,8 @@ export const ACTIONS = {
   changeVouchers: ['owner', 'manager', 'marketing'],
   seeBookingSites: DESK,
   approveRefunds: ['owner', 'manager', 'accountant'],
+  // 11.1.6 (T-228): only owner, manager and accountant can reverse a bill line.
+  reverseBillLine: ['owner', 'manager', 'accountant'],
   // Front desk and marketing see only some reports. The report screens limit them.
   seeReports: OFFICE,
   seeSetup: MANAGERS,

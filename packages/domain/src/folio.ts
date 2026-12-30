@@ -9,6 +9,93 @@ export type TaxProfile = (typeof TAX_PROFILES)[number];
 export const LEDGER_TYPES = ['deposit', 'guest', 'ar'] as const;
 export type LedgerType = (typeof LEDGER_TYPES)[number];
 
+export const BILL_PARTS = ['A', 'B', 'C'] as const;
+export type BillPart = (typeof BILL_PARTS)[number];
+
+export const BILL_CHARGE_CATEGORIES = [
+  'food',
+  'drink',
+  'spa',
+  'laundry',
+  'transport',
+  'damage',
+  'late_departure',
+  'other',
+] as const;
+export type BillChargeCategory = (typeof BILL_CHARGE_CATEGORIES)[number];
+
+export const MAX_CHARGE_QUANTITY = 999;
+
+export interface BillLineLike {
+  folioWindow: BillPart;
+  lineType: 'charge' | 'service_charge' | 'tax' | 'discount' | 'payment' | 'refund' | 'adjustment' | 'paid_out';
+  amountIdr: number;
+}
+
+export interface BillPartTotals {
+  chargesIdr: number;
+  paymentsIdr: number;
+  balanceIdr: number;
+}
+
+export interface BillTotals {
+  all: BillPartTotals;
+  A: BillPartTotals;
+  B: BillPartTotals;
+  C: BillPartTotals;
+}
+
+/**
+ * Computes charges, net payments and balance for parts A, B, C and the whole bill (11.1.7, 11.1.8, T-229).
+ * Balance always equals charges minus net payments, and part totals sum identically to the whole bill.
+ */
+export function computeBillTotals(lines: readonly BillLineLike[]): BillTotals {
+  const empty = (): BillPartTotals => ({ chargesIdr: 0, paymentsIdr: 0, balanceIdr: 0 });
+  const totals: BillTotals = { all: empty(), A: empty(), B: empty(), C: empty() };
+
+  for (const line of lines) {
+    const bucket = totals[line.folioWindow];
+    if (line.lineType === 'payment' || line.lineType === 'refund') {
+      // Payments are stored negative (-amount), refunds positive (+amount); net payments = -sum(amountIdr).
+      const netDelta = -line.amountIdr;
+      bucket.paymentsIdr += netDelta;
+      totals.all.paymentsIdr += netDelta;
+    } else {
+      bucket.chargesIdr += line.amountIdr;
+      totals.all.chargesIdr += line.amountIdr;
+    }
+  }
+
+  for (const key of ['all', 'A', 'B', 'C'] as const) {
+    totals[key].balanceIdr = totals[key].chargesIdr - totals[key].paymentsIdr;
+  }
+  return totals;
+}
+
+/** Validates and previews an extra charge with quantity 1..999 and hotel tax rules (11.3, C13, T-238). */
+export function previewExtraCharge(input: {
+  amountIdr: number;
+  quantity: number;
+  hotelTax: TaxRules;
+  noTax?: boolean;
+}): Total & { subtotalIdr: number } {
+  if (!Number.isSafeInteger(input.amountIdr) || input.amountIdr <= 0) {
+    throw new Error('Charge amount must be a positive whole number of rupiah.');
+  }
+  if (!Number.isSafeInteger(input.quantity) || input.quantity < 1 || input.quantity > MAX_CHARGE_QUANTITY) {
+    throw new Error(`Quantity must be between 1 and ${MAX_CHARGE_QUANTITY}.`);
+  }
+  const subtotalIdr = input.amountIdr * input.quantity;
+  if (!Number.isSafeInteger(subtotalIdr)) {
+    throw new Error('Charge total is out of range.');
+  }
+  if (input.noTax) {
+    return { subtotalIdr, price: subtotalIdr, serviceCharge: 0, tax: 0, total: subtotalIdr };
+  }
+  const calc = withTax(subtotalIdr, input.hotelTax);
+  return { subtotalIdr, ...calc };
+}
+
 /** Default Indonesian VAT (PPN) in hundredths of 1 percent (11.00% = 1100). */
 export const DEFAULT_PPN_VAT_HUNDREDTHS = 1100;
 

@@ -1,8 +1,9 @@
-// Payment link creation (outside DB transaction, 3.5.1 to 3.5.7) and settlement notifications (M01, M08, M09, M17).
+// Payment link creation (outside DB transaction, 3.5.1 to 3.5.7, 4.3.1 to 4.3.12) and settlement notifications (M01, M03, M08, M09, M17).
 import {
   accounts,
   guests,
   type Keys,
+  openValue,
   type Pool,
   paymentGatewayKeys,
   paymentSchedules,
@@ -10,10 +11,16 @@ import {
   properties,
   reservations,
   type SettlePaymentOutcome,
+  updateMessageLogStatusInTx,
   users,
   withAccount,
 } from '@rezervate/db';
-import { formatInvoiceNumber, MAX_PAYMENT_LINKS_PER_PART, paymentLinkExpiry } from '@rezervate/domain';
+import {
+  canReuseOpenPaymentLink,
+  formatInvoiceNumber,
+  MAX_PAYMENT_LINKS_PER_PART,
+  paymentLinkExpiry,
+} from '@rezervate/domain';
 import { formatRupiah, toLanguage } from '@rezervate/i18n';
 import {
   defaultPaymentGateways,
@@ -22,7 +29,7 @@ import {
   type SendEmail,
 } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { sendStaffEmail } from '../staff/staff-email.ts';
 import { openGatewayKeys, openWebhookToken, webhookUrlFor } from './payment-settings-routes.ts';
 
@@ -36,13 +43,28 @@ export interface IssueLinkDeps {
 }
 
 export type IssueLinkOutcome =
-  | { kind: 'ok'; paymentUrl: string; expiresAt: Date; invoiceNumber: string }
+  | { kind: 'ok'; paymentUrl: string; expiresAt: Date; invoiceNumber: string; reused?: boolean }
   | { kind: 'no_gateway' }
   | { kind: 'provider_down'; bookingToken: string; reference: string; holdExpiresAt: Date | null }
   | { kind: 'error'; status: number; code: string };
 
+/** Builds the guest-facing booking page URL on the hotel's domain (4.3.12, M03, M15). */
+export function bookingPageUrl(
+  webUrl: string,
+  baseDomain: string,
+  account: { slug: string; customDomain: string | null },
+  bookingToken: string | null,
+  returned = false,
+): string {
+  const base = new URL('/', webUrl);
+  base.hostname = account.customDomain ?? `${account.slug}.${baseDomain}`;
+  if (!bookingToken) return `${base.origin}/booking/result`;
+  return `${base.origin}/booking/result?token=${encodeURIComponent(bookingToken)}${returned ? '&returned=1' : ''}`;
+}
+
 /**
- * Issues a payment gateway checkout link for an open payment part of a booking (3.5.1 to 3.5.7, T-36 to T-38).
+ * Issues a payment gateway checkout link for an open payment part (or all open parts) of a booking
+ * (3.5.1 to 3.5.7, 4.3.1 to 4.3.3, 4.3.10 to 4.3.12, T-36 to T-38, T-74, T-75, T-95).
  * Commits the pending payment row before calling the external gateway so no DB transaction stays open (3.5.2).
  */
 export async function issuePaymentLinkForBooking(
@@ -86,49 +108,91 @@ export async function issuePaymentLinkForBooking(
     const payable = openParts.filter((part) => part.amountIdr > 0);
     if (!payable.length) return { kind: 'error' as const, status: 409, code: ERROR_CODES.paymentNotDue };
 
+    const isBalance = resv.status === 'confirmed' || resv.status === 'checked_in';
     const payAll = Boolean(input.payAll && payable.length > 1);
     const firstPart = payable[0] as (typeof payable)[number];
     const targetScheduleId = payAll ? null : firstPart.id;
+    const targetScheduleIds = payAll ? payable.map((p) => p.id) : [firstPart.id];
     const amountIdr = payAll ? payable.reduce((sum, p) => sum + p.amountIdr, 0) : firstPart.amountIdr;
 
-    const linkExpiresAt = paymentLinkExpiry(resv.status === 'hold' ? resv.holdExpiresAt : null, time);
-    if (!linkExpiresAt) return { kind: 'error' as const, status: 409, code: ERROR_CODES.holdEnded };
-
-    const priorPayments = await tx
-      .select({ id: payments.id, status: payments.status })
+    const existingRows = await tx
+      .select()
       .from(payments)
-      .where(
-        and(
-          eq(payments.reservationId, resv.id),
-          targetScheduleId === null
-            ? isNull(payments.paymentScheduleId)
-            : eq(payments.paymentScheduleId, targetScheduleId),
+      .where(eq(payments.reservationId, resv.id))
+      .orderBy(desc(payments.id));
+
+    // 4.3.10 (T-95): for balance payments, reuse an open link for the same parts & amount if > 5 minutes remain.
+    if (isBalance) {
+      const reusable = existingRows.find((row) =>
+        canReuseOpenPaymentLink(
+          {
+            status: row.status,
+            checkoutUrl: row.checkoutUrl,
+            amountIdr: row.amountIdr,
+            coveredScheduleIds:
+              row.coveredScheduleIds.length > 0
+                ? row.coveredScheduleIds
+                : row.paymentScheduleId !== null
+                  ? [row.paymentScheduleId]
+                  : [],
+            expiresAt: row.expiresAt,
+          },
+          targetScheduleIds,
+          amountIdr,
+          time,
         ),
       );
+      if (reusable?.checkoutUrl && reusable.expiresAt) {
+        return {
+          kind: 'reused' as const,
+          paymentUrl: reusable.checkoutUrl,
+          expiresAt: reusable.expiresAt,
+          invoiceNumber: reusable.invoiceNumber,
+        };
+      }
+    }
+
+    // 4.3.3 (T-74): balance links work for 24 hours; hold links use 30 minutes clamped to hold expiry (3.5.3).
+    const linkExpiresAt = paymentLinkExpiry(
+      isBalance ? null : resv.holdExpiresAt,
+      time,
+      isBalance ? 'balance' : 'hold',
+    );
+    if (!linkExpiresAt) return { kind: 'error' as const, status: 409, code: ERROR_CODES.holdEnded };
+
+    const matchingAttempts = existingRows.filter((row) => {
+      if (targetScheduleId === null) return row.paymentScheduleId === null;
+      return row.paymentScheduleId === targetScheduleId;
+    });
 
     // 3.5.6 (T-38): maximum 5 payment links per payment part.
-    if (priorPayments.length >= MAX_PAYMENT_LINKS_PER_PART) {
+    if (matchingAttempts.length >= MAX_PAYMENT_LINKS_PER_PART) {
       return { kind: 'error' as const, status: 409, code: ERROR_CODES.tooManyAttempts };
     }
 
-    // 3.5.7 (T-38): mark any earlier open pending link for the same part as superseded.
-    await tx
-      .update(payments)
-      .set({ status: 'superseded' })
-      .where(
-        and(
-          eq(payments.reservationId, resv.id),
-          targetScheduleId === null
-            ? isNull(payments.paymentScheduleId)
-            : eq(payments.paymentScheduleId, targetScheduleId),
-          eq(payments.status, 'pending'),
-        ),
-      );
+    // 3.5.7 & 4.3.11 (T-38, T-95): mark any earlier open pending links covering the same schedule parts as superseded.
+    const targetSet = new Set(targetScheduleIds);
+    const toSupersedeIds = existingRows
+      .filter((row) => {
+        if (row.status !== 'pending') return false;
+        const rowCovered =
+          row.coveredScheduleIds.length > 0
+            ? row.coveredScheduleIds
+            : row.paymentScheduleId !== null
+              ? [row.paymentScheduleId]
+              : [];
+        return rowCovered.length === 0 || rowCovered.some((id) => targetSet.has(id));
+      })
+      .map((row) => row.id);
+
+    if (toSupersedeIds.length > 0) {
+      await tx.update(payments).set({ status: 'superseded' }).where(inArray(payments.id, toSupersedeIds));
+    }
 
     const invoiceNumber = formatInvoiceNumber(
       resv.reference,
       payAll ? 0 : firstPart.sequence,
-      priorPayments.length + 1,
+      matchingAttempts.length + 1,
     );
     const [inserted] = await tx
       .insert(payments)
@@ -136,6 +200,7 @@ export async function issuePaymentLinkForBooking(
         accountId: input.accountId,
         reservationId: resv.id,
         paymentScheduleId: targetScheduleId,
+        coveredScheduleIds: targetScheduleIds,
         invoiceNumber,
         provider: gwRow.gatewayCode,
         method: 'online',
@@ -155,9 +220,8 @@ export async function issuePaymentLinkForBooking(
       .from(properties)
       .where(eq(properties.id, resv.propertyId));
 
-    const returnBase = new URL('/', webUrl);
-    returnBase.hostname = business.customDomain ?? `${business.slug}.${baseDomain}`;
-    const returnUrl = `${returnBase.origin}/booking/result?token=${encodeURIComponent(input.bookingToken)}`;
+    // 4.3.12 (T-96): return URL points to the guest's booking page (with returned=1 for balance polling).
+    const returnUrl = bookingPageUrl(webUrl, baseDomain, business, input.bookingToken, isBalance);
     const webhookUrl = webhookUrlFor(webUrl, gwRow.gatewayCode, openWebhookToken(keys, gwRow));
 
     return {
@@ -166,7 +230,7 @@ export async function issuePaymentLinkForBooking(
       invoiceNumber,
       amountIdr,
       linkExpiresAt,
-      holdExpiresAt: resv.holdExpiresAt,
+      holdExpiresAt: isBalance ? null : resv.holdExpiresAt,
       reference: resv.reference,
       gatewayCode: gwRow.gatewayCode,
       environment: gwRow.environment as PaymentEnvironment,
@@ -180,6 +244,15 @@ export async function issuePaymentLinkForBooking(
     };
   });
 
+  if (prepared.kind === 'reused') {
+    return {
+      kind: 'ok',
+      paymentUrl: prepared.paymentUrl,
+      expiresAt: prepared.expiresAt,
+      invoiceNumber: prepared.invoiceNumber,
+      reused: true,
+    };
+  }
   if (prepared.kind !== 'ready') return prepared;
 
   const adapter = paymentGateways.get(prepared.gatewayCode);
@@ -249,14 +322,82 @@ export async function issuePaymentLinkForBooking(
   }
 }
 
-/** Sends M01/M17/M08/M09 emails outside the database transaction after payment settlement (3.5.12, 3.5.16, 3.5.17). */
+/** Sends M01/M03/M17/M08/M09 emails outside the database transaction after payment settlement (3.5.12, 3.5.16, 3.5.17, 4.3.4). */
 export async function sendSettlementNotifications(
-  { pool, send }: { pool: Pool; send: SendEmail },
+  {
+    pool,
+    send,
+    keys,
+    webUrl,
+    baseDomain,
+  }: { pool: Pool; send: SendEmail; keys?: Keys; webUrl?: string; baseDomain?: string },
   accountId: number,
   outcome: SettlePaymentOutcome,
   logError: (err: Error, msg: string) => void = () => {},
 ): Promise<void> {
-  if (outcome.kind === 'unknown_invoice' || outcome.kind === 'already_paid' || outcome.kind === 'updated_non_paid') {
+  if (
+    outcome.kind === 'unknown_invoice' ||
+    outcome.kind === 'already_paid' ||
+    outcome.kind === 'updated_non_paid' ||
+    outcome.kind === 'payment_on_cancelled' ||
+    outcome.kind === 'duplicate_payment_refund'
+  ) {
+    return;
+  }
+
+  // 4.3.4 (T-76): M03 Payment received to guest with amount, receipt number, balance left and booking link.
+  if (outcome.kind === 'payment_recorded') {
+    if (!outcome.guestEmail) return;
+    let token: string | null = null;
+    if (keys && outcome.bookingTokenEnc) {
+      try {
+        token = openValue(keys, outcome.bookingTokenEnc, {
+          table: 'reservations',
+          column: 'stay_portal_token_enc',
+          accountId,
+          rowId: outcome.reservationId,
+        });
+      } catch {
+        token = null;
+      }
+    }
+    const link =
+      webUrl && baseDomain && outcome.accountSlug
+        ? bookingPageUrl(
+            webUrl,
+            baseDomain,
+            { slug: outcome.accountSlug, customDomain: outcome.customDomain ?? null },
+            token,
+          )
+        : null;
+    const isId = toLanguage(outcome.guestLocale) === 'id';
+    const receiptText = outcome.receiptNumber ?? '-';
+    const linkLine = link ? `\n${link}` : '';
+    const email = {
+      to: outcome.guestEmail,
+      subject: isId
+        ? `Pembayaran diterima untuk reservasi ${outcome.reference}`
+        : `Payment received for booking ${outcome.reference}`,
+      text: isId
+        ? `Halo ${outcome.guestName},\n\nKami telah menerima pembayaran Anda untuk reservasi ${outcome.reference}.\nJumlah dibayar: ${formatRupiah(outcome.paidAmountIdr)}\nNomor kwitansi: ${receiptText}\nSisa tagihan: ${formatRupiah(outcome.balanceIdr)}.${linkLine}`
+        : `Hi ${outcome.guestName},\n\nWe received your payment for booking ${outcome.reference}.\nAmount paid: ${formatRupiah(outcome.paidAmountIdr)}\nReceipt number: ${receiptText}\nBalance remaining: ${formatRupiah(outcome.balanceIdr)}.${linkLine}`,
+    };
+    if (outcome.queuedMessageId) {
+      let failure: Error | undefined;
+      try {
+        await send(email);
+      } catch (err) {
+        failure = err as Error;
+        logError(failure, 'M03 email failed');
+      }
+      await withAccount(pool, accountId, (tx) =>
+        updateMessageLogStatusInTx(tx, outcome.queuedMessageId as number, failure ? 'failed' : 'sent', failure?.name),
+      );
+    } else {
+      await sendStaffEmail({ pool, send }, accountId, 'M03', email).catch((err: Error) =>
+        logError(err, 'M03 email failed'),
+      );
+    }
     return;
   }
 
@@ -285,7 +426,7 @@ export async function sendSettlementNotifications(
       await sendStaffEmail({ pool, send }, accountId, 'M08', {
         to: staff.email as string,
         subject: `Room needed for paid booking ${outcome.reference}`,
-        text: `${outcome.guestName} paid ${formatRupiah(outcome.paidAmountIdr)} (receipt ${outcome.receiptNumber}) after the room hold expired, and no room is free for those dates. Contact the guest to arrange a room or refund.`,
+        text: `${outcome.guestName} paid ${formatRupiah(outcome.paidAmountIdr)} (receipt ${outcome.receiptNumber ?? '-'}) after the room hold expired, and no room is free for those dates. Contact the guest to arrange a room or refund.`,
       }).catch((err: Error) => logError(err, 'M08 email failed'));
     }
     return;
@@ -299,8 +440,8 @@ export async function sendSettlementNotifications(
         to: outcome.guestEmail,
         subject: isId ? `Reservasi dikonfirmasi: ${outcome.reference}` : `Booking confirmed: ${outcome.reference}`,
         text: isId
-          ? `Halo ${outcome.guestName},\n\nReservasi Anda ${outcome.reference} telah dikonfirmasi.\nDibayar: ${formatRupiah(outcome.paidAmountIdr)} (Kwitansi ${outcome.receiptNumber}).\nTotal: ${formatRupiah(outcome.totalIdr)}.`
-          : `Hi ${outcome.guestName},\n\nYour booking ${outcome.reference} is confirmed.\nPaid: ${formatRupiah(outcome.paidAmountIdr)} (Receipt ${outcome.receiptNumber}).\nTotal: ${formatRupiah(outcome.totalIdr)}.`,
+          ? `Halo ${outcome.guestName},\n\nReservasi Anda ${outcome.reference} telah dikonfirmasi.\nDibayar: ${formatRupiah(outcome.paidAmountIdr)} (Kwitansi ${outcome.receiptNumber ?? '-'}).\nTotal: ${formatRupiah(outcome.totalIdr)}.`
+          : `Hi ${outcome.guestName},\n\nYour booking ${outcome.reference} is confirmed.\nPaid: ${formatRupiah(outcome.paidAmountIdr)} (Receipt ${outcome.receiptNumber ?? '-'}).\nTotal: ${formatRupiah(outcome.totalIdr)}.`,
       }).catch((err: Error) => logError(err, 'M01 email failed'));
     }
 
@@ -309,7 +450,7 @@ export async function sendSettlementNotifications(
       await sendStaffEmail({ pool, send }, accountId, 'M17', {
         to: staff.email as string,
         subject: `New booking ${outcome.reference}`,
-        text: `${outcome.guestName} booked ${outcome.reference}. Total: ${formatRupiah(outcome.totalIdr)}, paid: ${formatRupiah(outcome.paidAmountIdr)} (Receipt ${outcome.receiptNumber}).`,
+        text: `${outcome.guestName} booked ${outcome.reference}. Total: ${formatRupiah(outcome.totalIdr)}, paid: ${formatRupiah(outcome.paidAmountIdr)} (Receipt ${outcome.receiptNumber ?? '-'}).`,
       }).catch((err: Error) => logError(err, 'M17 email failed'));
     }
   }

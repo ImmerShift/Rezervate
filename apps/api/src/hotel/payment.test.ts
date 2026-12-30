@@ -60,7 +60,7 @@ describe('payment gateway settings, checkout links and webhooks (Build 08)', () 
       ['xendit', makeMockAdapter(realXendit, 'checkout.xendit.example')],
       ['midtrans', makeMockAdapter(realMidtrans, 'app.midtrans.example')],
     ]);
-    app = await startTestServer(() => clock, { paymentGateways: registry });
+    app = await startTestServer(() => clock, { paymentGateways: registry, withSampleBooking: false });
     hotel = app.a.propertyId;
 
     for (const table of [

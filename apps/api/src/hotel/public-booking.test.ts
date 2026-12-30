@@ -32,7 +32,7 @@ describe('public cart quote and room hold (A04, A05)', () => {
     });
 
   before(async () => {
-    app = await startTestServer(() => clock);
+    app = await startTestServer(() => clock, { withSampleBooking: false });
     hotel = app.a.propertyId;
     for (const table of [
       'unit_nights',

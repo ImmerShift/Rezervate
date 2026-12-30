@@ -35,6 +35,7 @@ import {
   ratePlans,
   receiptNumbers,
   referenceNumbers,
+  refunds,
   reservationAddons,
   reservationItemNights,
   reservationItems,
@@ -292,6 +293,12 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
       `INSERT INTO folio_lines (account_id, reservation_id, business_date, line_type, category, description, amount_idr)
        VALUES (${business}, 1, '2031-01-01', 'charge', 'room', 'X', 10000)`,
   },
+  refunds: {
+    change: "reason = 'changed'",
+    add: (business) =>
+      `INSERT INTO refunds (account_id, reservation_id, calculated_refundable_idr, reason)
+       VALUES (${business}, 1, 10000, 'X')`,
+  },
   receipt_numbers: {
     change: 'last_sequence = last_sequence + 1',
     add: (business) => `INSERT INTO receipt_numbers (account_id, year, last_sequence) VALUES (${business}, 2031, 1)`,
@@ -339,6 +346,7 @@ const BOOKINGS = [
   'iot_commands',
   'department_issues',
   'staff_alerts',
+  'refunds',
   'folio_lines',
   'payments',
   'consents',
@@ -398,6 +406,7 @@ const POINTED_AT: Record<string, string[]> = {
     'iot_commands',
     'department_issues',
     'staff_alerts',
+    'refunds',
     'folio_lines',
     'payments',
     'consents',
@@ -408,8 +417,8 @@ const POINTED_AT: Record<string, string[]> = {
   ],
   iot_integrations: ['iot_commands', 'iot_unit_devices'],
   iot_unit_devices: ['iot_commands'],
-  payment_schedules: ['folio_lines', 'payments'],
-  payments: ['folio_lines'],
+  payment_schedules: ['refunds', 'folio_lines', 'payments'],
+  payments: ['refunds', 'folio_lines'],
   charge_categories: ['folio_lines'],
   reservation_items: ['unit_nights', 'reservation_item_nights'],
   addons: ['reservation_addons'],
@@ -695,6 +704,7 @@ describe('separation of hotels', () => {
       payments,
       chargeCategories,
       folioLines,
+      refunds,
       receiptNumbers,
       staffAlerts,
       departmentNotificationRules,

@@ -4,7 +4,13 @@ import { databaseUrl, optionalText, readSettings, redisUrl, requiredText, Settin
 import { refreshRates } from './exchange-rates.ts';
 import { dispatchDueIotCommandsJob } from './iot-jobs.ts';
 import { dispatchDueIssueNotificationsJob, escalateOverdueIssuesJob } from './issue-jobs.ts';
-import { reconcilePendingPaymentsJob, releaseExpiredHoldsJob, sendPaymentRemindersJob } from './payment-jobs.ts';
+import {
+  alertOverdueBalancesJob,
+  reconcilePendingPaymentsJob,
+  releaseExpiredHoldsJob,
+  sendBalanceRemindersJob,
+  sendPaymentRemindersJob,
+} from './payment-jobs.ts';
 import { startSystemQueue } from './system-queue.ts';
 
 function settings() {
@@ -14,6 +20,8 @@ function settings() {
       DATABASE_URL: databaseUrl,
       ENCRYPTION_KEYS: requiredText,
       MAIL_OUTBOX: optionalText,
+      WEB_URL: optionalText,
+      BASE_DOMAIN: optionalText,
     });
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
@@ -39,11 +47,18 @@ try {
   process.exit(1);
 }
 
+const web = {
+  webUrl: config.WEB_URL ?? 'http://localhost:3000',
+  baseDomain: (config.BASE_DOMAIN ?? 'localhost').toLowerCase(),
+};
+
 const system = startSystemQueue(config.REDIS_URL, undefined, {
   'exchange-rates': () => refreshRates(pool),
   'release-holds': () => releaseExpiredHoldsJob(pool),
   'payment-reminders': () => sendPaymentRemindersJob(pool, send),
-  'payment-status': () => reconcilePendingPaymentsJob(pool, encKeys, send, paymentGateways),
+  'payment-status': () => reconcilePendingPaymentsJob(pool, encKeys, send, paymentGateways, new Date(), web),
+  'balance-reminders': () => sendBalanceRemindersJob(pool, encKeys, send, new Date(), web),
+  'overdue-balances': () => alertOverdueBalancesJob(pool),
   'issue-notifications': () => dispatchDueIssueNotificationsJob(pool, send),
   'issue-escalations': () => escalateOverdueIssuesJob(pool, send),
   'iot-commands': () => dispatchDueIotCommandsJob(pool, encKeys, send, iotRegistry),
@@ -62,6 +77,9 @@ await system.queue.add('exchange-rates', {});
 await system.queue.upsertJobScheduler('release-holds', { every: 60_000 });
 await system.queue.upsertJobScheduler('payment-reminders', { every: 60_000 });
 await system.queue.upsertJobScheduler('payment-status', { every: 60_000 });
+// Hourly: M15 balance reminders at 09:00 hotel time (4.3.5 to 4.3.7) and overdue staff alerts at 10:00 hotel time (4.3.8).
+await system.queue.upsertJobScheduler('balance-reminders', { pattern: '0 * * * *' });
+await system.queue.upsertJobScheduler('overdue-balances', { pattern: '0 * * * *' });
 await system.queue.upsertJobScheduler('issue-notifications', { every: 60_000 });
 await system.queue.upsertJobScheduler('issue-escalations', { every: 60_000 });
 await system.queue.upsertJobScheduler('iot-commands', { every: 60_000 });

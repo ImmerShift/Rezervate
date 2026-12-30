@@ -9,6 +9,7 @@ import {
   dateOverrides,
   guests,
   idempotencyKeys,
+  type Keys,
   lockHotel,
   paymentSchedules,
   policies,
@@ -24,6 +25,7 @@ import {
   reservationItemNights,
   reservationItems,
   reservations,
+  sealValue,
   seasonRates,
   seasons,
   type Transaction,
@@ -973,6 +975,7 @@ export interface CreateBookingInput extends PublicQuoteRequest {
   sourceTags: Record<string, string>;
   visitId?: string | undefined;
   ipAddress: string | null;
+  keys?: Keys | undefined;
 }
 
 export type CreateBookingOutcome =
@@ -1284,6 +1287,16 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
     })
     .returning({ id: reservations.id });
   const reservationId = reservation?.id as number;
+
+  if (input.keys) {
+    const tokenEnc = sealValue(input.keys, portal.secret, {
+      table: 'reservations',
+      column: 'stay_portal_token_enc',
+      accountId: input.accountId,
+      rowId: reservationId,
+    });
+    await tx.update(reservations).set({ stayPortalTokenEnc: tokenEnc }).where(eq(reservations.id, reservationId));
+  }
 
   // Insert reservation_items + take nights (direct + linked rooms via takeNights, 3.4.16 & 3.4.23).
   for (const room of quoted.allocated) {

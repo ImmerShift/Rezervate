@@ -81,13 +81,23 @@ export {
   toAlertSeverity,
 } from './department-routing.ts';
 export {
+  BILL_CHARGE_CATEGORIES,
+  BILL_PARTS,
+  type BillChargeCategory,
+  type BillLineLike,
+  type BillPart,
+  type BillPartTotals,
+  type BillTotals,
   type CashShiftTotalsInput,
   chargeTotalWithProfile,
+  computeBillTotals,
   DEFAULT_PPN_VAT_HUNDREDTHS,
   defaultLedgerForPayment,
   expectedCashShiftIdr,
   LEDGER_TYPES,
   type LedgerType,
+  MAX_CHARGE_QUANTITY,
+  previewExtraCharge,
   scrubCardNumbers,
   TAX_PROFILES,
   type TaxProfile,
@@ -129,15 +139,24 @@ export {
 } from './iot.ts';
 export { GUEST_FONTS, type GuestFont, isLogoPng, LOGO_MAX_BYTES } from './look.ts';
 export {
+  BALANCE_PAYMENT_LINK_HOURS,
+  BALANCE_POLL_INTERVAL_MS,
+  BALANCE_POLL_MAX_MS,
+  balanceReminderMilestone,
+  canReuseOpenPaymentLink,
   formatInvoiceNumber,
   formatReceiptNumber,
   GATEWAY_TIMEOUT_MS,
+  hotelLocalClock,
+  isOverdueBalanceAlertDue,
   MAX_PAYMENT_LINKS_PER_PART,
   MIN_HOLD_FOR_LINK_MINUTES,
   maskEmail,
   maskSecretHint,
   nextStatusCheckDueAt,
+  type OpenPaymentLinkCandidate,
   PAYMENT_LINK_MINUTES,
+  PAYMENT_LINK_REUSE_MIN_MINUTES,
   PAYMENT_REMINDER_AFTER_MINUTES,
   PAYMENT_STATUS_CHECK_OFFSETS_MINUTES,
   paymentLinkExpiry,
@@ -168,6 +187,7 @@ export {
   voucherDiscount,
   voucherValid,
 } from './price.ts';
+export { buildReceiptPdf, type ReceiptPdfInput } from './receipt-pdf.ts';
 export { type SaleInput, saleFault } from './sale.ts';
 export {
   type DateAlternative,

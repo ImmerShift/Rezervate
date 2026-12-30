@@ -18,7 +18,7 @@ describe('public room search and offers (A02, A03)', () => {
   let nonRefPlanId: number;
 
   before(async () => {
-    app = await startTestServer(() => NOW);
+    app = await startTestServer(() => NOW, { withSampleBooking: false });
     hotel = app.a.propertyId;
     for (const table of [
       'iot_commands',

@@ -13,11 +13,16 @@ import { COOKIE, startSession } from './staff/sessions.ts';
 
 export async function startTestServer(
   now: () => Date = () => new Date(),
-  options: { paymentGateways?: PaymentGatewayRegistry; skipSecondCode?: boolean } = {},
+  options: {
+    paymentGateways?: PaymentGatewayRegistry;
+    skipSecondCode?: boolean;
+    withSampleBooking?: boolean;
+    renderReceiptPdf?: (input: import('@rezervate/domain').ReceiptPdfInput) => Uint8Array;
+  } = {},
 ) {
   const redis = new Redis(readSettings({ REDIS_URL: redisUrl }).REDIS_URL, { maxRetriesPerRequest: 1 });
   const database = await createTestDatabase();
-  const a = await database.addBusiness('hotel-a');
+  const a = await database.addBusiness('hotel-a', null, { withSampleBooking: options.withSampleBooking ?? true });
   const b = await database.addBusiness('hotel-b');
 
   /** Runs 1 statement as the table owner, with the row rules of the business. */
@@ -29,6 +34,9 @@ export async function startTestServer(
       const result = await client.query(statement, values);
       await client.query('COMMIT');
       return result.rows;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
     } finally {
       client.release();
     }
@@ -73,6 +81,7 @@ export async function startTestServer(
       now,
       ...(options.paymentGateways ? { paymentGateways: options.paymentGateways } : {}),
       ...(options.skipSecondCode !== undefined ? { skipSecondCode: options.skipSecondCode } : {}),
+      ...(options.renderReceiptPdf ? { renderReceiptPdf: options.renderReceiptPdf } : {}),
     },
   });
   await server.ready();

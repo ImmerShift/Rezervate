@@ -149,12 +149,14 @@ export const authTokens = pgTable('auth_verification_tokens', {
 export const messageLogs = pgTable('message_logs', {
   id: id(),
   accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  reservationId: bigint('reservation_id', { mode: 'number' }),
   channel: varchar('channel', { length: 24 }).notNull(),
   recipient: varchar('recipient', { length: 190 }).notNull(),
   templateKey: varchar('template_key', { length: 64 }),
   status: varchar('status', { length: 24 }).notNull(),
   providerMessageId: varchar('provider_message_id', { length: 160 }),
   errorMessage: text('error_message'),
+  sendKey: varchar('send_key', { length: 160 }),
   createdAt: time('created_at'),
 });
 
@@ -502,6 +504,7 @@ export const reservations = pgTable('reservations', {
   arrivalTime: varchar('arrival_time', { length: 16 }),
   specialRequests: text('special_requests'),
   stayPortalTokenHash: varchar('stay_portal_token_hash', { length: 128 }),
+  stayPortalTokenEnc: text('stay_portal_token_enc'),
   confirmedAt: moment('confirmed_at'),
   cancelledAt: moment('cancelled_at'),
   cancelReason: text('cancel_reason'),
@@ -587,6 +590,9 @@ export const paymentSchedules = pgTable('payment_schedules', {
     .notNull()
     .default('pending'),
   paidAt: moment('paid_at'),
+  reminder3dSentAt: moment('reminder_3d_sent_at'),
+  reminderDueSentAt: moment('reminder_due_sent_at'),
+  overdueAlertSentAt: moment('overdue_alert_sent_at'),
 });
 
 export const idempotencyKeys = pgTable('idempotency_keys', {
@@ -641,6 +647,7 @@ export const payments = pgTable('payments', {
   accountId: bigint('account_id', { mode: 'number' }).notNull(),
   reservationId: bigint('reservation_id', { mode: 'number' }).notNull(),
   paymentScheduleId: bigint('payment_schedule_id', { mode: 'number' }),
+  coveredScheduleIds: bigint('covered_schedule_ids', { mode: 'number' }).array().notNull().default([]),
   invoiceNumber: varchar('invoice_number', { length: 64 }).notNull(),
   provider: varchar('provider', { length: 24 }).notNull(),
   method: varchar('method', { length: 32 }).notNull().default('online'),
@@ -696,7 +703,28 @@ export const folioLines = pgTable('folio_lines', {
   paymentId: bigint('payment_id', { mode: 'number' }),
   receiptNumber: varchar('receipt_number', { length: 32 }),
   reversesFolioLineId: bigint('reverses_folio_line_id', { mode: 'number' }),
+  reason: varchar('reason', { length: 500 }),
   createdBy: bigint('created_by', { mode: 'number' }),
+  createdAt: time('created_at'),
+});
+
+export const refunds = pgTable('refunds', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  reservationId: bigint('reservation_id', { mode: 'number' }).notNull(),
+  paymentId: bigint('payment_id', { mode: 'number' }),
+  policyTierApplied: varchar('policy_tier_applied', { length: 80 }),
+  calculatedRefundableIdr: rupiah('calculated_refundable_idr').notNull().default(0),
+  approvedAmountIdr: rupiah('approved_amount_idr'),
+  method: varchar('method', { length: 32 }).notNull().default('bank_transfer'),
+  status: varchar('status', { length: 24 })
+    .$type<'pending' | 'approved' | 'processed' | 'rejected'>()
+    .notNull()
+    .default('pending'),
+  reason: text('reason').notNull(),
+  referenceNote: varchar('reference_note', { length: 190 }),
+  approvedBy: bigint('approved_by', { mode: 'number' }),
+  processedAt: moment('processed_at'),
   createdAt: time('created_at'),
 });
 

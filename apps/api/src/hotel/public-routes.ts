@@ -344,6 +344,7 @@ interface PublicDeps {
   turnstileSiteKey?: string | null;
   googleClientId?: string | null;
   paymentGateways?: PaymentGatewayRegistry;
+  renderReceiptPdf?: (input: import('@rezervate/domain').ReceiptPdfInput) => Uint8Array;
 }
 
 export function publicRoutes(
@@ -361,9 +362,10 @@ export function publicRoutes(
     turnstileSiteKey = null,
     googleClientId = null,
     paymentGateways = defaultPaymentGateways(),
+    renderReceiptPdf,
   }: PublicDeps,
 ) {
-  paymentRoutes(server, { pool, keys, send, baseDomain, webUrl, now, paymentGateways });
+  paymentRoutes(server, { pool, keys, send, baseDomain, webUrl, now, paymentGateways, renderReceiptPdf });
   publicIssueRoutes(server, { pool, send, baseDomain, now });
   publicIotWebhookRoutes(server, { pool, send, now });
   // The logo is public: it is on each guest page.
@@ -703,6 +705,7 @@ export function publicRoutes(
           sourceTags: parsed.data.source_tags,
           visitId: parsed.data.visit_id,
           ipAddress: clientIp,
+          keys,
           now: now(),
         });
       });

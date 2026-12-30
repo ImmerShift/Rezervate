@@ -1,6 +1,7 @@
-// Guest booking result/status (A06), retry payment (A07), unpaid hold cancel (A10) and gateway webhook (H01).
+// Guest booking result/status (A06), retry/balance payment (A07), receipt PDF (A08), hold cancel (A10) and gateway webhook (H01).
 import { createHash } from 'node:crypto';
 import {
+  accounts,
   activityLogs,
   findAccountByHost,
   findGatewayKeyByWebhookToken,
@@ -12,7 +13,9 @@ import {
   type Pool,
   paymentSchedules,
   payments,
+  properties,
   ratePlans,
+  refunds,
   releaseUnpaidHoldInTx,
   reservationAddons,
   reservationItems,
@@ -22,7 +25,15 @@ import {
   unitTypes,
   withAccount,
 } from '@rezervate/db';
-import { MAX_PAYMENT_LINKS_PER_PART, maskEmail, paymentLinkExpiry } from '@rezervate/domain';
+import {
+  buildReceiptPdf,
+  computeBillTotals,
+  MAX_PAYMENT_LINKS_PER_PART,
+  maskEmail,
+  paymentLinkExpiry,
+  type ReceiptPdfInput,
+} from '@rezervate/domain';
+import { toLanguage } from '@rezervate/i18n';
 import { defaultPaymentGateways, type PaymentGatewayRegistry, type SendEmail } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, desc, eq } from 'drizzle-orm';
@@ -33,6 +44,10 @@ import { openGatewayKeys } from './payment-settings-routes.ts';
 import { fieldsOf, sendInvalid } from './shared.ts';
 
 const tokenParams = z.object({ token: z.string().min(10).max(200) });
+const receiptParams = z.object({
+  token: z.string().min(10).max(200),
+  receipt_number: z.string().min(3).max(64),
+});
 const payBody = z.object({ pay_all: z.boolean().default(false) });
 const requestBody = z.object({
   type: z.enum(['cancel', 'change']),
@@ -51,13 +66,33 @@ interface PaymentRouteDeps {
   webUrl: string;
   now: () => Date;
   paymentGateways?: PaymentGatewayRegistry;
+  renderReceiptPdf?: (input: ReceiptPdfInput) => Uint8Array;
+}
+
+function formatMethodLabel(method: string | null | undefined, language: 'en' | 'id'): string {
+  const value = (method ?? 'online').toLowerCase();
+  if (value === 'xendit') return language === 'id' ? 'Pembayaran online (Xendit)' : 'Online payment (Xendit)';
+  if (value === 'midtrans') return language === 'id' ? 'Pembayaran online (Midtrans)' : 'Online payment (Midtrans)';
+  if (value === 'cash') return language === 'id' ? 'Tunai' : 'Cash';
+  if (value === 'bank_transfer') return language === 'id' ? 'Transfer bank' : 'Bank transfer';
+  if (value === 'card_terminal') return language === 'id' ? 'Kartu (EDC)' : 'Card terminal';
+  return language === 'id' ? `Pembayaran online (${value})` : `Online payment (${value})`;
 }
 
 export function paymentRoutes(
   server: FastifyInstance,
-  { pool, keys, send, baseDomain, webUrl, now, paymentGateways = defaultPaymentGateways() }: PaymentRouteDeps,
+  {
+    pool,
+    keys,
+    send,
+    baseDomain,
+    webUrl,
+    now,
+    paymentGateways = defaultPaymentGateways(),
+    renderReceiptPdf = buildReceiptPdf,
+  }: PaymentRouteDeps,
 ) {
-  // A06: returns booking status, masked email, amounts and receipts for the private result/booking link (3.5.23 to 3.5.27, T-49).
+  // A06: returns booking status, masked email, open balance parts, receipts and processed refunds (3.5.23 to 3.5.27, 4.3, 4.4, T-49, T-74, T-75, T-78, T-98).
   server.get('/public/bookings/:token', async (request, reply) => {
     const params = tokenParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send({ code: ERROR_CODES.linkInvalid });
@@ -88,7 +123,7 @@ export function paymentRoutes(
       }
 
       const [guest] = await tx
-        .select({ fullName: guests.fullName, email: guests.email })
+        .select({ fullName: guests.fullName, email: guests.email, preferredLocale: guests.preferredLocale })
         .from(guests)
         .where(eq(guests.id, resv.guestId));
 
@@ -130,36 +165,58 @@ export function paymentRoutes(
         .where(eq(payments.reservationId, resv.id))
         .orderBy(desc(payments.id));
 
-      const receiptLines = await tx
-        .select({
-          receiptNumber: folioLines.receiptNumber,
-          amountIdr: folioLines.amountIdr,
-          createdAt: folioLines.createdAt,
-        })
+      const allFolioLines = await tx
+        .select()
         .from(folioLines)
-        .where(and(eq(folioLines.reservationId, resv.id), eq(folioLines.lineType, 'payment')))
+        .where(eq(folioLines.reservationId, resv.id))
         .orderBy(asc(folioLines.id));
 
-      const paidIdr = paymentRows.filter((p) => p.status === 'paid').reduce((sum, p) => sum + p.amountIdr, 0);
-      const dueIdr = Math.max(0, resv.totalIdr - paidIdr);
+      // 4.4.7 (T-98): list each refund that staff processed/sent, with its date, amount and bank reference.
+      const processedRefunds = await tx
+        .select()
+        .from(refunds)
+        .where(and(eq(refunds.reservationId, resv.id), eq(refunds.status, 'processed')))
+        .orderBy(asc(refunds.id));
 
-      const firstOpenPart = schedules.find((s) => s.status === 'pending' && s.amountIdr > 0) ?? null;
+      const receiptLines = allFolioLines.filter((line) => line.lineType === 'payment' && Boolean(line.receiptNumber));
+      const billTotals = computeBillTotals(
+        allFolioLines.map((line) => ({
+          folioWindow: line.folioWindow,
+          lineType: line.lineType,
+          amountIdr: line.amountIdr,
+        })),
+      );
+
+      const hasChargeLines = allFolioLines.some((line) => line.lineType !== 'payment' && line.lineType !== 'refund');
+      const totalIdr = hasChargeLines ? billTotals.all.chargesIdr : resv.totalIdr;
+      const paidIdr =
+        allFolioLines.length > 0
+          ? billTotals.all.paymentsIdr
+          : paymentRows.filter((p) => p.status === 'paid').reduce((sum, p) => sum + p.amountIdr, 0);
+      const dueIdr = Math.max(0, totalIdr - paidIdr);
+
+      const openParts = schedules.filter((s) => s.status === 'pending' && s.amountIdr > 0);
+      const firstOpenPart = openParts[0] ?? null;
+      const allOpenAmountIdr = openParts.reduce((sum, part) => sum + part.amountIdr, 0);
       const attemptsOnPart = firstOpenPart
         ? paymentRows.filter((p) => p.paymentScheduleId === firstOpenPart.id).length
         : 0;
       const activePendingLink = paymentRows.find(
         (p) => p.status === 'pending' && p.checkoutUrl && (!p.expiresAt || p.expiresAt > time),
       );
+      const isBalanceStatus = status === 'confirmed' || status === 'checked_in';
       const canRetryPayment =
         Boolean(firstOpenPart) &&
-        (status === 'hold' || status === 'confirmed' || status === 'checked_in') &&
+        (status === 'hold' || isBalanceStatus) &&
         attemptsOnPart < MAX_PAYMENT_LINKS_PER_PART &&
-        paymentLinkExpiry(status === 'hold' ? resv.holdExpiresAt : null, time) !== null;
+        paymentLinkExpiry(status === 'hold' ? resv.holdExpiresAt : null, time, isBalanceStatus ? 'balance' : 'hold') !==
+          null;
 
       return {
         reference: resv.reference,
         status,
         payment_status: resv.paymentStatus,
+        booking_language: toLanguage(guest?.preferredLocale),
         check_in: items[0]?.checkIn ?? null,
         check_out: items[0]?.checkOut ?? null,
         rooms: items.map((item) => ({
@@ -174,9 +231,15 @@ export function paymentRoutes(
           quantity: e.quantity,
           total_idr: e.totalIdr,
         })),
-        total_idr: resv.totalIdr,
+        total_idr: totalIdr,
         paid_idr: paidIdr,
         due_idr: dueIdr,
+        open_parts_count: openParts.length,
+        next_part_amount_idr: firstOpenPart?.amountIdr ?? 0,
+        next_part_due_date: firstOpenPart?.dueDate ?? null,
+        all_open_amount_idr: allOpenAmountIdr,
+        can_pay_balance: isBalanceStatus && openParts.length > 0 && canRetryPayment,
+        can_pay_all: isBalanceStatus && openParts.length >= 2,
         payment_parts: schedules.map((s) => ({
           sequence: s.sequence,
           label: s.label,
@@ -185,13 +248,20 @@ export function paymentRoutes(
           status: s.status,
           paid_at: s.paidAt ? s.paidAt.toISOString() : null,
         })),
-        receipts: receiptLines
-          .filter((r) => Boolean(r.receiptNumber))
-          .map((r) => ({
-            receipt_number: r.receiptNumber as string,
-            amount_idr: Math.abs(r.amountIdr),
-            issued_at: r.createdAt.toISOString(),
-          })),
+        receipts: receiptLines.map((r) => ({
+          receipt_number: r.receiptNumber as string,
+          amount_idr: Math.abs(r.amountIdr),
+          payment_date: r.businessDate,
+          method: r.method ?? 'online',
+          issued_at: r.createdAt.toISOString(),
+          pdf_url: `/api/public/bookings/${encodeURIComponent(params.data.token)}/receipts/${encodeURIComponent(r.receiptNumber as string)}`,
+        })),
+        refunds: processedRefunds.map((ref) => ({
+          id: ref.id,
+          amount_idr: ref.approvedAmountIdr ?? ref.calculatedRefundableIdr,
+          processed_at: (ref.processedAt ?? ref.createdAt).toISOString(),
+          reference_note: ref.referenceNote ?? '',
+        })),
         hold_expires_at: status === 'hold' && resv.holdExpiresAt ? resv.holdExpiresAt.toISOString() : null,
         guest_name: guest?.fullName ?? '',
         // 3.5.25 (T-49): show only the first letter and domain (e.g. a***@example.com).
@@ -205,7 +275,124 @@ export function paymentRoutes(
     return reply.header('cache-control', 'no-store').send(found);
   });
 
-  // A07: creates a new payment link for an active booking hold or open balance (3.5.3 to 3.5.7, T-36 to T-38).
+  // A08: returns one immutable receipt as a PDF file in the booking's language (4.4.1 to 4.4.8, T-78, T-98).
+  server.get('/public/bookings/:token/receipts/:receipt_number', async (request, reply) => {
+    const params = receiptParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send({ code: ERROR_CODES.linkInvalid });
+
+    const accountId = await findAccountByHost(pool, request.hostname, baseDomain);
+    if (accountId === null) return reply.code(404).send({ code: ERROR_CODES.linkInvalid });
+
+    const tokenHash = hashLinkSecret(params.data.token);
+
+    const receiptData = await withAccount(pool, accountId, async (tx) => {
+      const [resv] = await tx
+        .select()
+        .from(reservations)
+        .where(eq(reservations.stayPortalTokenHash, tokenHash))
+        .limit(1);
+      if (!resv) return { kind: 'invalid_link' as const };
+
+      // 4.4.5 (T-78): receipt must belong strictly to THIS booking.
+      const [line] = await tx
+        .select()
+        .from(folioLines)
+        .where(
+          and(
+            eq(folioLines.reservationId, resv.id),
+            eq(folioLines.lineType, 'payment'),
+            eq(folioLines.receiptNumber, params.data.receipt_number),
+          ),
+        )
+        .limit(1);
+      if (!line?.receiptNumber) return { kind: 'not_found' as const };
+
+      const [business] = await tx.select({ name: accounts.name }).from(accounts);
+      const [hotel] = await tx.select().from(properties).where(eq(properties.id, resv.propertyId));
+      const [guest] = await tx
+        .select({ fullName: guests.fullName, preferredLocale: guests.preferredLocale })
+        .from(guests)
+        .where(eq(guests.id, resv.guestId));
+
+      const items = await tx
+        .select({
+          checkIn: reservationItems.checkIn,
+          checkOut: reservationItems.checkOut,
+          unitName: units.name,
+          typeName: unitTypes.name,
+          inventoryMode: unitTypes.inventoryMode,
+        })
+        .from(reservationItems)
+        .innerJoin(units, eq(units.id, reservationItems.unitId))
+        .leftJoin(unitTypes, eq(unitTypes.id, reservationItems.unitTypeId))
+        .where(eq(reservationItems.reservationId, resv.id))
+        .orderBy(asc(reservationItems.id));
+
+      const allLines = await tx
+        .select({ folioWindow: folioLines.folioWindow, lineType: folioLines.lineType, amountIdr: folioLines.amountIdr })
+        .from(folioLines)
+        .where(eq(folioLines.reservationId, resv.id));
+      const totals = computeBillTotals(allLines);
+      const hasCharges = allLines.some((l) => l.lineType !== 'payment' && l.lineType !== 'refund');
+      const bookingTotalIdr = hasCharges ? totals.all.chargesIdr : resv.totalIdr;
+      const balanceIdr = Math.max(0, bookingTotalIdr - totals.all.paymentsIdr);
+
+      const [nextOpenPart] = await tx
+        .select({ dueDate: paymentSchedules.dueDate })
+        .from(paymentSchedules)
+        .where(and(eq(paymentSchedules.reservationId, resv.id), eq(paymentSchedules.status, 'pending')))
+        .orderBy(asc(paymentSchedules.sequence))
+        .limit(1);
+
+      const language = toLanguage(guest?.preferredLocale);
+      const hotelAddress = hotel
+        ? [hotel.street, hotel.kabupaten, hotel.province, hotel.postalCode].filter(Boolean).join(', ')
+        : '';
+      const roomNames = items
+        .map((item) => (item.inventoryMode === 'pooled' && item.typeName ? item.typeName : item.unitName))
+        .join(', ');
+      const stayDates = items[0] ? `${items[0].checkIn} to ${items[0].checkOut}` : '';
+      const stayLabel = roomNames ? `${stayDates} (${roomNames})` : stayDates;
+
+      const pdfInput: ReceiptPdfInput = {
+        language,
+        hotelName: hotel?.name ?? 'Hotel',
+        businessName: business?.name ?? hotel?.name ?? 'Business',
+        hotelAddress,
+        receiptNumber: line.receiptNumber,
+        paymentDate: line.businessDate,
+        guestName: guest?.fullName ?? 'Guest',
+        bookingReference: resv.reference,
+        stayLabel,
+        paymentMethod: formatMethodLabel(line.method, language),
+        amountReceivedIdr: Math.abs(line.amountIdr),
+        bookingTotalIdr,
+        balanceIdr,
+        balanceDueDate: balanceIdr > 0 ? (nextOpenPart?.dueDate ?? null) : null,
+      };
+      return { kind: 'ok' as const, receiptNumber: line.receiptNumber, pdfInput };
+    });
+
+    if (receiptData.kind === 'invalid_link') return reply.code(404).send({ code: ERROR_CODES.linkInvalid });
+    if (receiptData.kind === 'not_found') return reply.code(404).send({ code: ERROR_CODES.notFound });
+
+    try {
+      const pdfBytes = renderReceiptPdf(receiptData.pdfInput);
+      const safeFile = receiptData.receiptNumber.replace(/[^A-Za-z0-9._-]/g, '');
+      return reply
+        .code(200)
+        .header('content-type', 'application/pdf')
+        .header('content-disposition', `inline; filename="${safeFile}.pdf"`)
+        .header('x-content-type-options', 'nosniff')
+        .header('cache-control', 'private, no-store')
+        .send(Buffer.from(pdfBytes));
+    } catch {
+      // 4.4.8 (T-98): if PDF generation fails, tell the UI cleanly so it keeps the payment row and shows the message.
+      return reply.code(503).header('cache-control', 'no-store').send({ code: ERROR_CODES.fileNotReady });
+    }
+  });
+
+  // A07: creates (or reuses per 4.3.10) a payment link for an active booking hold or open balance (3.5.3 to 3.5.7, 4.3.1 to 4.3.3, 4.3.10 to 4.3.12).
   server.post('/public/bookings/:token/pay', async (request, reply) => {
     const rawKey = request.headers['idempotency-key'];
     const idempotencyKey = typeof rawKey === 'string' ? rawKey.trim() : '';
@@ -348,7 +535,7 @@ export function paymentRoutes(
     return reply.code(200).header('cache-control', 'no-store').send(outcome.body);
   });
 
-  // H01: inbound payment gateway webhook (3.5.9 to 3.5.17, 7.6.1 to 7.6.5, T-40 to T-45, T-173, T-174).
+  // H01: inbound payment gateway webhook (3.5.9 to 3.5.17, 4.3.4, 4.3.15, 4.3.16, 7.6.1 to 7.6.5, T-40 to T-45, T-76, T-97).
   // Enforces 64 KB body limit (413 if exceeded), verifies signature/token and settles atomically.
   server.post('/webhooks/payments/:gateway/:business_token', { bodyLimit: 64 * 1024 }, async (request, reply) => {
     const params = webhookParams.safeParse(request.params);
@@ -386,7 +573,7 @@ export function paymentRoutes(
       }),
     );
 
-    await sendSettlementNotifications({ pool, send }, gwRow.accountId, outcome, (err, msg) =>
+    await sendSettlementNotifications({ pool, send, keys, webUrl, baseDomain }, gwRow.accountId, outcome, (err, msg) =>
       request.log.error({ errorName: err.name }, msg),
     );
 

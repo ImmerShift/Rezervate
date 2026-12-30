@@ -16,7 +16,7 @@ describe('public hotel and calendar', () => {
   let photoId: number;
 
   before(async () => {
-    app = await startTestServer(() => NOW);
+    app = await startTestServer(() => NOW, { withSampleBooking: false });
     hotel = app.a.propertyId;
     // Remove seeded example rooms/plans so this suite controls every room and price explicitly.
     for (const table of [

@@ -4,7 +4,13 @@ import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { createLinkSecret, createTestDatabase, readKeys, sealValue } from '@rezervate/db';
 import type { Email, PaymentGatewayAdapter } from '@rezervate/integrations';
-import { reconcilePendingPaymentsJob, releaseExpiredHoldsJob, sendPaymentRemindersJob } from './payment-jobs.ts';
+import {
+  alertOverdueBalancesJob,
+  reconcilePendingPaymentsJob,
+  releaseExpiredHoldsJob,
+  sendBalanceRemindersJob,
+  sendPaymentRemindersJob,
+} from './payment-jobs.ts';
 
 describe('worker payment jobs (T-46, T-48)', () => {
   let db: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -199,5 +205,116 @@ describe('worker payment jobs (T-46, T-48)', () => {
     assert.equal((await sql('SELECT status FROM reservations WHERE id = $1', [reservationId]))[0].status, 'confirmed');
     assert.ok(sent.some((m) => m.to === 'sari@example.test' && m.subject.includes('Booking confirmed')));
     assert.ok(sent.some((m) => m.to === 'owner-worker@example.test' && m.subject.includes('New booking')));
+  });
+
+  test('T-77 sends M15 on 23 Feb and 26 Feb at 09:00 hotel time, 1 alert on 27 Feb at 10:00, skips paid/cancelled, and never cancels', async () => {
+    const [guest] = await sql(
+      `INSERT INTO guests (account_id, full_name, email, whatsapp_e164)
+       VALUES ($1, 'Made Balance', 'made-balance@example.test', '+6281234567891') RETURNING id`,
+      [accountId],
+    );
+    const guestId = Number(guest.id);
+
+    // 1) Confirmed booking with balance due 2027-02-26 (the active case in T-77).
+    const [confirmedResv] = await sql(
+      `INSERT INTO reservations (
+         account_id, property_id, guest_id, reference, status, payment_status,
+         total_idr, amount_due_now_idr, price_snapshot, policy_snapshot
+       ) VALUES ($1, $2, $3, 'EXV-2027-00001', 'confirmed', 'deposit_paid', 3363800, 1009140, '{}'::jsonb, '{}'::jsonb)
+       RETURNING id`,
+      [accountId, propertyId, guestId],
+    );
+    const confirmedId = Number(confirmedResv.id);
+    const tokenEnc = sealValue(encKeys, 'secret-booking-token-t77', {
+      table: 'reservations',
+      column: 'stay_portal_token_enc',
+      accountId,
+      rowId: confirmedId,
+    });
+    await sql('UPDATE reservations SET stay_portal_token_enc = $1 WHERE id = $2', [tokenEnc, confirmedId]);
+    await sql(
+      `INSERT INTO payment_schedules (account_id, reservation_id, sequence, label, amount_idr, due_date, status)
+       VALUES ($1, $2, 1, 'Deposit', 1009140, '2027-02-01', 'paid'),
+              ($1, $2, 2, 'Balance', 2354660, '2027-02-26', 'pending')`,
+      [accountId, confirmedId],
+    );
+
+    // 2) Cancelled booking with a pending schedule due 2027-02-26 (4.3.7: must get NO reminder and NO alert).
+    const [cancelledResv] = await sql(
+      `INSERT INTO reservations (
+         account_id, property_id, guest_id, reference, status, payment_status,
+         total_idr, amount_due_now_idr, price_snapshot, policy_snapshot
+       ) VALUES ($1, $2, $3, 'EXV-2027-00002', 'cancelled', 'unpaid', 2000000, 0, '{}'::jsonb, '{}'::jsonb)
+       RETURNING id`,
+      [accountId, propertyId, guestId],
+    );
+    await sql(
+      `INSERT INTO payment_schedules (account_id, reservation_id, sequence, label, amount_idr, due_date, status)
+       VALUES ($1, $2, 2, 'Balance', 2000000, '2027-02-26', 'pending')`,
+      [accountId, Number(cancelledResv.id)],
+    );
+
+    const m15Emails: Email[] = [];
+    const sendEmail = async (m: Email) => {
+      m15Emails.push(m);
+    };
+
+    // Asia/Makassar is UTC+8: 09:00 local = 01:00Z, 10:00 local = 02:00Z.
+    // 22 Feb 09:00 (4 days before): nothing.
+    assert.equal(
+      (await sendBalanceRemindersJob(db.pool, encKeys, sendEmail, new Date('2027-02-22T01:00:00Z'))).sent,
+      0,
+    );
+    // 23 Feb 08:00 (wrong hour): nothing.
+    assert.equal(
+      (await sendBalanceRemindersJob(db.pool, encKeys, sendEmail, new Date('2027-02-23T00:00:00Z'))).sent,
+      0,
+    );
+    // 23 Feb 09:00 (3 days before): sends 1 M15 (and repeat at 09:30 sends 0).
+    assert.equal(
+      (await sendBalanceRemindersJob(db.pool, encKeys, sendEmail, new Date('2027-02-23T01:00:00Z'))).sent,
+      1,
+    );
+    assert.equal(
+      (await sendBalanceRemindersJob(db.pool, encKeys, sendEmail, new Date('2027-02-23T01:30:00Z'))).sent,
+      0,
+    );
+
+    // 26 Feb 09:00 (due date): sends 2nd M15 (repeat sends 0). No overdue alert yet at 10:00.
+    assert.equal(
+      (await sendBalanceRemindersJob(db.pool, encKeys, sendEmail, new Date('2027-02-26T01:00:00Z'))).sent,
+      1,
+    );
+    assert.equal(
+      (await sendBalanceRemindersJob(db.pool, encKeys, sendEmail, new Date('2027-02-26T01:20:00Z'))).sent,
+      0,
+    );
+    assert.equal((await alertOverdueBalancesJob(db.pool, new Date('2027-02-26T02:00:00Z'))).alerted, 0);
+
+    // 27 Feb 09:00 (before 10:00): no overdue alert yet.
+    assert.equal((await alertOverdueBalancesJob(db.pool, new Date('2027-02-27T01:00:00Z'))).alerted, 0);
+    // 27 Feb 10:00 (day after due date at 10:00): creates 1 staff alert.
+    assert.equal((await alertOverdueBalancesJob(db.pool, new Date('2027-02-27T02:00:00Z'))).alerted, 1);
+    // 28 Feb 10:00: no duplicate alert and no more M15s.
+    assert.equal((await alertOverdueBalancesJob(db.pool, new Date('2027-02-28T02:00:00Z'))).alerted, 0);
+    assert.equal(
+      (await sendBalanceRemindersJob(db.pool, encKeys, sendEmail, new Date('2027-02-28T01:00:00Z'))).sent,
+      0,
+    );
+
+    assert.equal(m15Emails.length, 2);
+    assert.ok(m15Emails.every((m) => m.to === 'made-balance@example.test' && m.text.includes('EXV-2027-00001')));
+    assert.ok(m15Emails.every((m) => m.text.includes('secret-booking-token-t77')));
+    assert.ok(m15Emails.every((m) => !m.text.includes('EXV-2027-00002')));
+
+    const alerts = await sql(
+      "SELECT reservation_id, alert_type FROM staff_alerts WHERE alert_type = 'balance_overdue'",
+    );
+    assert.equal(alerts.length, 1);
+    assert.equal(Number(alerts[0].reservation_id), confirmedId);
+
+    // 4.3.9: booking is STILL confirmed (never auto-cancelled).
+    const [afterStatus] = await sql('SELECT status FROM reservations WHERE id = $1', [confirmedId]);
+    assert.equal(afterStatus.status, 'confirmed');
   });
 });

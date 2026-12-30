@@ -1,16 +1,21 @@
-// Shared atomic database operations for hold release, cancellation and payment settlement (3.5, 7.6).
+// Shared atomic database operations for hold release, cancellation, balance reminders and payment settlement (3.5, 4.3, 7.6).
 // Used identically by API routes (A05, A07, A10, H01) and background worker jobs.
 import {
   type BookingStatus,
+  balanceReminderMilestone,
   canTransitionBooking,
+  computeBillTotals,
   defaultLedgerForPayment,
   formatReceiptNumber,
+  hotelLocalClock,
+  isOverdueBalanceAlertDue,
   nextStatusCheckDueAt,
   PAYMENT_REMINDER_AFTER_MINUTES,
   PAYMENT_STATUS_CHECK_OFFSETS_MINUTES,
   todayIn,
 } from '@rezervate/domain';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { ensureStayFolioLinesInTx } from './bills.ts';
 import { type Keys, openValue } from './encryption.ts';
 import { lockHotel, releaseItemNights, takeNights } from './nights.ts';
 import {
@@ -24,7 +29,7 @@ import {
   payments,
   promoCodes,
   receiptNumbers,
-  reservationAddons,
+  refunds,
   reservationItems,
   reservations,
   staffAlerts,
@@ -152,21 +157,31 @@ export type SettlePaymentOutcome =
       receivedIdr: number;
     }
   | {
-      kind: 'confirmed' | 'payment_recorded' | 'paid_needs_rebooking' | 'payment_on_cancelled';
+      kind:
+        | 'confirmed'
+        | 'payment_recorded'
+        | 'paid_needs_rebooking'
+        | 'payment_on_cancelled'
+        | 'duplicate_payment_refund';
       propertyId: number;
       reservationId: number;
       reference: string;
-      receiptNumber: string;
+      receiptNumber: string | null;
       paidAmountIdr: number;
       totalIdr: number;
+      balanceIdr: number;
       guestName: string;
       guestEmail: string | null;
       guestLocale: string;
+      queuedMessageId?: number | null;
+      bookingTokenEnc?: string | null;
+      accountSlug?: string;
+      customDomain?: string | null;
     };
 
 /**
- * Atomically settles a verified payment message or gateway status poll (3.5.10 to 3.5.17, 7.6.2, 7.6.3).
- * Locks payment and reservation rows, checks amount, confirms nights, writes folio lines and receipt number.
+ * Atomically settles a verified payment message or gateway status poll (3.5.10 to 3.5.17, 4.3.4, 4.3.15, 4.3.16, 7.6.2, 7.6.3).
+ * Locks payment and reservation rows, checks amount, handles overpay/cancelled refunds, confirms nights, writes folio lines and queues M03.
  */
 export async function settleGatewayPaymentInTx(
   tx: Transaction,
@@ -239,7 +254,12 @@ export async function settleGatewayPaymentInTx(
   }
 
   const [business] = await tx
-    .select({ timezone: accounts.timezone, referencePrefix: accounts.referencePrefix })
+    .select({
+      slug: accounts.slug,
+      customDomain: accounts.customDomain,
+      timezone: accounts.timezone,
+      referencePrefix: accounts.referencePrefix,
+    })
     .from(accounts);
   const timeZone = business?.timezone ?? 'Asia/Makassar';
   const businessDate = todayIn(timeZone, input.now);
@@ -250,7 +270,153 @@ export async function settleGatewayPaymentInTx(
     .from(guests)
     .where(eq(guests.id, resv.guestId));
 
-  // Mark payment paid and close sibling pending links on the same schedule part.
+  const allSchedules = await tx
+    .select()
+    .from(paymentSchedules)
+    .where(eq(paymentSchedules.reservationId, resv.id))
+    .orderBy(asc(paymentSchedules.sequence));
+
+  const coveredIds: number[] =
+    payment.coveredScheduleIds.length > 0
+      ? [...payment.coveredScheduleIds]
+      : payment.paymentScheduleId !== null
+        ? [payment.paymentScheduleId]
+        : allSchedules.filter((s) => s.status === 'pending').map((s) => s.id);
+
+  // 4.3.16 (T-97): payment arrived on a cancelled booking -> record payment, create pending refund + alert, no receipt.
+  if (resv.status === 'cancelled') {
+    await tx
+      .update(payments)
+      .set({
+        status: 'paid',
+        paidAt: input.now,
+        providerTxnId: input.providerTxnId || payment.providerTxnId,
+        rawWebhookPayload: input.sanitizedPayload,
+      })
+      .where(eq(payments.id, payment.id));
+
+    await tx.insert(folioLines).values({
+      accountId: input.accountId,
+      reservationId: resv.id,
+      folioWindow: 'A',
+      businessDate,
+      ledgerType: defaultLedgerForPayment(resv.status as BookingStatus),
+      lineType: 'payment',
+      category: 'online_payment',
+      description: `Online payment on cancelled booking (${payment.provider})`,
+      amountIdr: -input.paidAmountIdr,
+      method: payment.provider,
+      paymentId: payment.id,
+      receiptNumber: null,
+    });
+
+    await tx.insert(refunds).values({
+      accountId: input.accountId,
+      reservationId: resv.id,
+      paymentId: payment.id,
+      calculatedRefundableIdr: input.paidAmountIdr,
+      method: 'bank_transfer',
+      status: 'pending',
+      reason: 'Balance payment received on cancelled booking',
+      createdAt: input.now,
+    });
+
+    await tx.insert(staffAlerts).values({
+      accountId: input.accountId,
+      propertyId: resv.propertyId,
+      reservationId: resv.id,
+      alertType: 'payment_on_cancelled_booking',
+      severity: 'critical',
+      title: `Payment received on cancelled booking ${resv.reference}`,
+      details: { invoice_number: payment.invoiceNumber, amount_idr: input.paidAmountIdr },
+      createdAt: input.now,
+    });
+
+    return {
+      kind: 'payment_on_cancelled',
+      propertyId: resv.propertyId,
+      reservationId: resv.id,
+      reference: resv.reference,
+      receiptNumber: null,
+      paidAmountIdr: input.paidAmountIdr,
+      totalIdr: resv.totalIdr,
+      balanceIdr: 0,
+      guestName: guest?.fullName ?? 'Guest',
+      guestEmail: guest?.email ?? null,
+      guestLocale: guest?.preferredLocale ?? 'en',
+    };
+  }
+
+  // 4.3.15 (T-97): a second payment arrived for a part that is already paid -> record payment, pending refund + alert, NO second receipt.
+  const targetSchedules = allSchedules.filter((s) => coveredIds.includes(s.id));
+  const alreadyPaidPart =
+    (targetSchedules.length > 0 && targetSchedules.some((s) => s.status === 'paid')) ||
+    (coveredIds.length === 0 && allSchedules.length > 0 && allSchedules.every((s) => s.status === 'paid'));
+
+  if (alreadyPaidPart) {
+    await tx
+      .update(payments)
+      .set({
+        status: 'paid',
+        paidAt: input.now,
+        providerTxnId: input.providerTxnId || payment.providerTxnId,
+        rawWebhookPayload: input.sanitizedPayload,
+      })
+      .where(eq(payments.id, payment.id));
+
+    await tx.insert(folioLines).values({
+      accountId: input.accountId,
+      reservationId: resv.id,
+      folioWindow: 'A',
+      businessDate,
+      ledgerType: defaultLedgerForPayment(resv.status as BookingStatus),
+      lineType: 'payment',
+      category: 'online_payment',
+      description: `Duplicate online payment (${payment.provider})`,
+      amountIdr: -input.paidAmountIdr,
+      method: payment.provider,
+      paymentId: payment.id,
+      receiptNumber: null,
+    });
+
+    await tx.insert(refunds).values({
+      accountId: input.accountId,
+      reservationId: resv.id,
+      paymentId: payment.id,
+      calculatedRefundableIdr: input.paidAmountIdr,
+      method: 'bank_transfer',
+      status: 'pending',
+      reason: 'Second payment received for an already paid part',
+      createdAt: input.now,
+    });
+
+    await tx.insert(staffAlerts).values({
+      accountId: input.accountId,
+      propertyId: resv.propertyId,
+      reservationId: resv.id,
+      alertType: 'duplicate_payment_on_paid_part',
+      severity: 'critical',
+      title: `Duplicate payment on paid part for ${resv.reference}`,
+      details: { invoice_number: payment.invoiceNumber, amount_idr: input.paidAmountIdr },
+      createdAt: input.now,
+    });
+
+    return {
+      kind: 'duplicate_payment_refund',
+      propertyId: resv.propertyId,
+      reservationId: resv.id,
+      reference: resv.reference,
+      receiptNumber: null,
+      paidAmountIdr: input.paidAmountIdr,
+      totalIdr: resv.totalIdr,
+      balanceIdr: 0,
+      guestName: guest?.fullName ?? 'Guest',
+      guestEmail: guest?.email ?? null,
+      guestLocale: guest?.preferredLocale ?? 'en',
+    };
+  }
+
+  // Mark payment paid and supersede sibling pending links covering any of these parts.
   await tx
     .update(payments)
     .set({
@@ -261,22 +427,34 @@ export async function settleGatewayPaymentInTx(
     })
     .where(eq(payments.id, payment.id));
 
-  if (payment.paymentScheduleId !== null) {
-    await tx
-      .update(payments)
-      .set({ status: 'superseded' })
-      .where(
-        and(
-          eq(payments.reservationId, resv.id),
-          eq(payments.paymentScheduleId, payment.paymentScheduleId),
-          eq(payments.status, 'pending'),
-          ne(payments.id, payment.id),
-        ),
-      );
+  if (coveredIds.length > 0) {
     await tx
       .update(paymentSchedules)
       .set({ status: 'paid', paidAt: input.now })
-      .where(eq(paymentSchedules.id, payment.paymentScheduleId));
+      .where(inArray(paymentSchedules.id, coveredIds));
+
+    const siblingPending = await tx
+      .select({
+        id: payments.id,
+        paymentScheduleId: payments.paymentScheduleId,
+        coveredScheduleIds: payments.coveredScheduleIds,
+      })
+      .from(payments)
+      .where(and(eq(payments.reservationId, resv.id), eq(payments.status, 'pending'), ne(payments.id, payment.id)));
+
+    const coveredSet = new Set(coveredIds);
+    const toSupersede = siblingPending
+      .filter(
+        (p) =>
+          (p.paymentScheduleId !== null && coveredSet.has(p.paymentScheduleId)) ||
+          p.paymentScheduleId === null ||
+          p.coveredScheduleIds.some((id) => coveredSet.has(id)),
+      )
+      .map((p) => p.id);
+
+    if (toSupersede.length > 0) {
+      await tx.update(payments).set({ status: 'superseded' }).where(inArray(payments.id, toSupersede));
+    }
   } else {
     await tx
       .update(paymentSchedules)
@@ -285,14 +463,9 @@ export async function settleGatewayPaymentInTx(
   }
 
   // Re-open cancelled schedules if this is a late payment on an expired hold.
-  const allSchedules = await tx
-    .select()
-    .from(paymentSchedules)
-    .where(eq(paymentSchedules.reservationId, resv.id))
-    .orderBy(asc(paymentSchedules.sequence));
   if (resv.status === 'expired') {
     for (const sched of allSchedules) {
-      if (sched.id !== payment.paymentScheduleId && sched.status === 'cancelled') {
+      if (!coveredIds.includes(sched.id) && sched.status === 'cancelled') {
         await tx.update(paymentSchedules).set({ status: 'pending' }).where(eq(paymentSchedules.id, sched.id));
         sched.status = 'pending';
       }
@@ -300,11 +473,14 @@ export async function settleGatewayPaymentInTx(
   }
 
   const paidSum = allSchedules
-    .filter((s) => s.status === 'paid' || s.id === payment.paymentScheduleId)
+    .filter((s) => s.status === 'paid' || coveredIds.includes(s.id))
     .reduce((sum, s) => sum + s.amountIdr, 0);
-  const nextPaymentStatus = paidSum >= resv.totalIdr ? 'paid_in_full' : 'deposit_paid';
+  const hasOpenSchedule = allSchedules.some(
+    (s) => !coveredIds.includes(s.id) && s.status === 'pending' && s.amountIdr > 0,
+  );
+  const nextPaymentStatus = !hasOpenSchedule && paidSum >= resv.totalIdr ? 'paid_in_full' : 'deposit_paid';
 
-  // Generate sequential receipt number (3.5.14, 3.5.24).
+  // Generate sequential receipt number (3.5.14, 3.5.24, 4.3.4).
   const [rcpRow] = await tx
     .insert(receiptNumbers)
     .values({ accountId: input.accountId, year: receiptYear, lastSequence: 1 })
@@ -315,115 +491,13 @@ export async function settleGatewayPaymentInTx(
     .returning({ lastSequence: receiptNumbers.lastSequence });
   const receiptNumber = formatReceiptNumber(business?.referencePrefix ?? 'RZV', receiptYear, rcpRow?.lastSequence ?? 1);
 
-  // Write stay charge folio lines once (on first settlement) + immutable payment folio line (3.5.14, T-43).
-  const existingCharges = await tx
-    .select({ id: folioLines.id })
-    .from(folioLines)
-    .where(and(eq(folioLines.reservationId, resv.id), ne(folioLines.lineType, 'payment')))
-    .limit(1);
-
-  if (existingCharges.length === 0) {
-    const items = await tx
-      .select()
-      .from(reservationItems)
-      .where(eq(reservationItems.reservationId, resv.id))
-      .orderBy(asc(reservationItems.id));
-    const extras = await tx
-      .select()
-      .from(reservationAddons)
-      .where(eq(reservationAddons.reservationId, resv.id))
-      .orderBy(asc(reservationAddons.id));
-
-    const lines: (typeof folioLines.$inferInsert)[] = [];
-    const accommodation = items.reduce((sum, item) => sum + item.accommodationIdr, 0);
-    const extraGuest = items.reduce((sum, item) => sum + item.extraGuestIdr, 0);
-    const cleaning = items.reduce((sum, item) => sum + item.cleaningIdr, 0);
-
-    if (accommodation > 0) {
-      lines.push({
-        accountId: input.accountId,
-        reservationId: resv.id,
-        businessDate,
-        lineType: 'charge',
-        category: 'accommodation',
-        description: `Accommodation (${resv.reference})`,
-        amountIdr: accommodation,
-      });
-    }
-    if (extraGuest > 0) {
-      lines.push({
-        accountId: input.accountId,
-        reservationId: resv.id,
-        businessDate,
-        lineType: 'charge',
-        category: 'extra_guest',
-        description: 'Extra guests',
-        amountIdr: extraGuest,
-      });
-    }
-    if (cleaning > 0) {
-      lines.push({
-        accountId: input.accountId,
-        reservationId: resv.id,
-        businessDate,
-        lineType: 'charge',
-        category: 'cleaning',
-        description: 'Cleaning fee',
-        amountIdr: cleaning,
-      });
-    }
-    if (resv.discountIdr > 0) {
-      lines.push({
-        accountId: input.accountId,
-        reservationId: resv.id,
-        businessDate,
-        lineType: 'discount',
-        category: 'voucher',
-        description: 'Voucher discount',
-        amountIdr: -resv.discountIdr,
-      });
-    }
-    for (const extra of extras) {
-      if (extra.totalIdr > 0) {
-        lines.push({
-          accountId: input.accountId,
-          reservationId: resv.id,
-          businessDate,
-          lineType: 'charge',
-          category: 'extra',
-          description: `${extra.nameSnapshot} x ${extra.quantity}`,
-          amountIdr: extra.totalIdr,
-        });
-      }
-    }
-    if (resv.serviceChargeIdr > 0) {
-      lines.push({
-        accountId: input.accountId,
-        reservationId: resv.id,
-        businessDate,
-        lineType: 'service_charge',
-        category: 'service_charge',
-        description: 'Service charge',
-        amountIdr: resv.serviceChargeIdr,
-      });
-    }
-    if (resv.taxIdr > 0) {
-      lines.push({
-        accountId: input.accountId,
-        reservationId: resv.id,
-        businessDate,
-        lineType: 'tax',
-        category: 'tax',
-        description: 'Tax',
-        amountIdr: resv.taxIdr,
-      });
-    }
-    if (lines.length > 0) await tx.insert(folioLines).values(lines);
-  }
+  // Write stay charge folio lines once (part A room/tax, part B extras) + immutable payment folio line in part A.
+  await ensureStayFolioLinesInTx(tx, input.accountId, resv, businessDate);
 
   await tx.insert(folioLines).values({
     accountId: input.accountId,
     reservationId: resv.id,
+    folioWindow: 'A',
     businessDate,
     ledgerType: defaultLedgerForPayment(resv.status as BookingStatus),
     lineType: 'payment',
@@ -435,16 +509,27 @@ export async function settleGatewayPaymentInTx(
     receiptNumber,
   });
 
+  const allBillLines = await tx
+    .select({ folioWindow: folioLines.folioWindow, lineType: folioLines.lineType, amountIdr: folioLines.amountIdr })
+    .from(folioLines)
+    .where(eq(folioLines.reservationId, resv.id));
+  const billTotals = computeBillTotals(allBillLines);
+  const balanceIdr = Math.max(0, billTotals.all.balanceIdr);
+
   const baseInfo = {
     propertyId: resv.propertyId,
     reservationId: resv.id,
     reference: resv.reference,
     receiptNumber,
     paidAmountIdr: input.paidAmountIdr,
-    totalIdr: resv.totalIdr,
+    totalIdr: billTotals.all.chargesIdr > 0 ? billTotals.all.chargesIdr : resv.totalIdr,
+    balanceIdr,
     guestName: guest?.fullName ?? 'Guest',
     guestEmail: guest?.email ?? null,
     guestLocale: guest?.preferredLocale ?? 'en',
+    bookingTokenEnc: resv.stayPortalTokenEnc,
+    accountSlug: business?.slug ?? '',
+    customDomain: business?.customDomain ?? null,
   };
 
   // Case A: normal payment before hold expires (3.5.13, 3.5.14, T-43).
@@ -619,27 +704,41 @@ export async function settleGatewayPaymentInTx(
     return { kind: 'paid_needs_rebooking', ...baseInfo };
   }
 
-  // Case C: payment arrived on a cancelled booking -> alert staff for refund review.
-  if (resv.status === 'cancelled') {
-    await tx.insert(staffAlerts).values({
-      accountId: input.accountId,
-      propertyId: resv.propertyId,
-      reservationId: resv.id,
-      alertType: 'payment_on_cancelled_booking',
-      severity: 'critical',
-      title: `Payment received on cancelled booking ${resv.reference}`,
-      details: { receipt_number: receiptNumber, amount_idr: input.paidAmountIdr },
-      createdAt: input.now,
-    });
-    return { kind: 'payment_on_cancelled', ...baseInfo };
-  }
-
-  // Case D: balance payment on an already confirmed / checked-in booking.
+  // Case C (4.3.4, T-76): balance payment on an already confirmed / checked-in booking.
+  // One transaction marks the part, adds the bill line and receipt number, and queues M03.
   await tx
     .update(reservations)
     .set({ paymentStatus: nextPaymentStatus, updatedAt: input.now })
     .where(eq(reservations.id, resv.id));
-  return { kind: 'payment_recorded', ...baseInfo };
+
+  let queuedMessageId: number | null = null;
+  if (guest?.email) {
+    const [queued] = await tx
+      .insert(messageLogs)
+      .values({
+        accountId: input.accountId,
+        reservationId: resv.id,
+        channel: 'email',
+        recipient: guest.email,
+        templateKey: 'M03',
+        status: 'queued',
+        sendKey: `M03:${payment.id}`,
+      })
+      .onConflictDoNothing()
+      .returning({ id: messageLogs.id });
+    queuedMessageId = queued?.id ?? null;
+  }
+
+  await tx.insert(activityLogs).values({
+    accountId: input.accountId,
+    actorType: 'system',
+    action: 'booking.balance_paid',
+    subjectType: 'reservation',
+    subjectId: resv.id,
+    metadata: { receipt_number: receiptNumber, amount_idr: input.paidAmountIdr, balance_idr: balanceIdr },
+  });
+
+  return { kind: 'payment_recorded', ...baseInfo, queuedMessageId };
 }
 
 /** Finds unpaid holds older than 3 minutes that have not yet received M02 (3.5.21, T-48). */
@@ -705,6 +804,186 @@ export async function markPaymentReminderSentInTx(tx: Transaction, reservationId
   await tx.update(reservations).set({ paymentReminderSentAt: now }).where(eq(reservations.id, reservationId));
 }
 
+/**
+ * Finds open balance parts due for M15 at 09:00 hotel time: 3 days before due date and on due date (4.3.5 to 4.3.7, T-77).
+ * Strictly skips paid parts and cancelled/non-active bookings.
+ */
+export async function listDueBalanceRemindersInTx(tx: Transaction, accountId: number, encKeys: Keys, now: Date) {
+  const [business] = await tx
+    .select({ slug: accounts.slug, customDomain: accounts.customDomain, timezone: accounts.timezone })
+    .from(accounts);
+  if (!business) return [];
+
+  const clock = hotelLocalClock(business.timezone, now);
+  if (clock.hour !== 9) return [];
+
+  const rows = await tx
+    .select({
+      scheduleId: paymentSchedules.id,
+      dueDate: paymentSchedules.dueDate,
+      amountIdr: paymentSchedules.amountIdr,
+      reminder3dSentAt: paymentSchedules.reminder3dSentAt,
+      reminderDueSentAt: paymentSchedules.reminderDueSentAt,
+      reservationId: reservations.id,
+      reference: reservations.reference,
+      stayPortalTokenEnc: reservations.stayPortalTokenEnc,
+      guestName: guests.fullName,
+      guestEmail: guests.email,
+      guestLocale: guests.preferredLocale,
+    })
+    .from(paymentSchedules)
+    .innerJoin(reservations, eq(reservations.id, paymentSchedules.reservationId))
+    .innerJoin(guests, eq(guests.id, reservations.guestId))
+    .where(
+      and(
+        eq(paymentSchedules.status, 'pending'),
+        gt(paymentSchedules.amountIdr, 0),
+        inArray(reservations.status, ['confirmed', 'checked_in']),
+      ),
+    )
+    .orderBy(asc(paymentSchedules.id));
+
+  const due: {
+    scheduleId: number;
+    milestone: '3d' | 'due';
+    dueDate: string;
+    amountIdr: number;
+    reservationId: number;
+    reference: string;
+    guestName: string;
+    guestEmail: string;
+    guestLocale: string;
+    accountSlug: string;
+    customDomain: string | null;
+    bookingToken: string | null;
+  }[] = [];
+
+  for (const row of rows) {
+    if (!row.guestEmail) continue;
+    const milestone = balanceReminderMilestone({
+      dueDate: row.dueDate,
+      hotelDate: clock.date,
+      hotelHour: clock.hour,
+      reminder3dSentAt: row.reminder3dSentAt,
+      reminderDueSentAt: row.reminderDueSentAt,
+    });
+    if (!milestone) continue;
+
+    let bookingToken: string | null = null;
+    if (row.stayPortalTokenEnc) {
+      try {
+        bookingToken = openValue(encKeys, row.stayPortalTokenEnc, {
+          table: 'reservations',
+          column: 'stay_portal_token_enc',
+          accountId,
+          rowId: row.reservationId,
+        });
+      } catch {
+        bookingToken = null;
+      }
+    }
+
+    due.push({
+      scheduleId: row.scheduleId,
+      milestone,
+      dueDate: row.dueDate,
+      amountIdr: row.amountIdr,
+      reservationId: row.reservationId,
+      reference: row.reference,
+      guestName: row.guestName,
+      guestEmail: row.guestEmail,
+      guestLocale: row.guestLocale,
+      accountSlug: business.slug,
+      customDomain: business.customDomain,
+      bookingToken,
+    });
+  }
+  return due;
+}
+
+export async function markBalanceReminderSentInTx(
+  tx: Transaction,
+  scheduleId: number,
+  milestone: '3d' | 'due',
+  now: Date,
+): Promise<void> {
+  if (milestone === '3d') {
+    await tx.update(paymentSchedules).set({ reminder3dSentAt: now }).where(eq(paymentSchedules.id, scheduleId));
+  } else {
+    await tx.update(paymentSchedules).set({ reminderDueSentAt: now }).where(eq(paymentSchedules.id, scheduleId));
+  }
+}
+
+/**
+ * Creates 1 staff alert per overdue open balance part at 10:00 hotel time on the day after due date (4.3.8, 4.3.9, T-77).
+ * Never cancels any booking.
+ */
+export async function createOverdueBalanceAlertsInTx(
+  tx: Transaction,
+  accountId: number,
+  now: Date,
+): Promise<{ alerted: number }> {
+  const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
+  if (!business) return { alerted: 0 };
+
+  const clock = hotelLocalClock(business.timezone, now);
+  if (clock.hour < 10) return { alerted: 0 };
+
+  const rows = await tx
+    .select({
+      scheduleId: paymentSchedules.id,
+      dueDate: paymentSchedules.dueDate,
+      amountIdr: paymentSchedules.amountIdr,
+      overdueAlertSentAt: paymentSchedules.overdueAlertSentAt,
+      reservationId: reservations.id,
+      propertyId: reservations.propertyId,
+      reference: reservations.reference,
+    })
+    .from(paymentSchedules)
+    .innerJoin(reservations, eq(reservations.id, paymentSchedules.reservationId))
+    .where(
+      and(
+        eq(paymentSchedules.status, 'pending'),
+        gt(paymentSchedules.amountIdr, 0),
+        isNull(paymentSchedules.overdueAlertSentAt),
+        inArray(reservations.status, ['confirmed', 'checked_in']),
+      ),
+    )
+    .orderBy(asc(paymentSchedules.id));
+
+  let alerted = 0;
+  for (const row of rows) {
+    if (
+      !isOverdueBalanceAlertDue({
+        dueDate: row.dueDate,
+        hotelDate: clock.date,
+        hotelHour: clock.hour,
+        overdueAlertSentAt: row.overdueAlertSentAt,
+      })
+    ) {
+      continue;
+    }
+
+    await tx.insert(staffAlerts).values({
+      accountId,
+      propertyId: row.propertyId,
+      reservationId: row.reservationId,
+      alertType: 'balance_overdue',
+      severity: 'high',
+      title: `Overdue balance on ${row.reference}`,
+      details: {
+        payment_schedule_id: row.scheduleId,
+        due_date: row.dueDate,
+        amount_idr: row.amountIdr,
+      },
+      createdAt: now,
+    });
+    await tx.update(paymentSchedules).set({ overdueAlertSentAt: now }).where(eq(paymentSchedules.id, row.scheduleId));
+    alerted += 1;
+  }
+  return { alerted };
+}
+
 /** Finds expired pending/expired payment links due for a +5m, +30m or +6h gateway status check (3.5.22, T-48). */
 export async function listPaymentsDueForStatusCheckInTx(tx: Transaction, accountId: number, encKeys: Keys, now: Date) {
   const rows = await tx
@@ -764,20 +1043,39 @@ export async function logEmailMessageInTx(
   tx: Transaction,
   entry: {
     accountId: number;
+    reservationId?: number | null;
     recipient: string;
     templateKey: string;
-    status: 'sent' | 'failed';
+    status: 'queued' | 'sent' | 'failed';
     errorMessage?: string;
+    sendKey?: string;
   },
 ): Promise<void> {
-  await tx.insert(messageLogs).values({
-    accountId: entry.accountId,
-    channel: 'email',
-    recipient: entry.recipient,
-    templateKey: entry.templateKey,
-    status: entry.status,
-    errorMessage: entry.errorMessage,
-  });
+  await tx
+    .insert(messageLogs)
+    .values({
+      accountId: entry.accountId,
+      reservationId: entry.reservationId ?? null,
+      channel: 'email',
+      recipient: entry.recipient,
+      templateKey: entry.templateKey,
+      status: entry.status,
+      errorMessage: entry.errorMessage,
+      sendKey: entry.sendKey,
+    })
+    .onConflictDoNothing();
+}
+
+export async function updateMessageLogStatusInTx(
+  tx: Transaction,
+  messageLogId: number,
+  status: 'sent' | 'failed',
+  errorMessage?: string,
+): Promise<void> {
+  await tx
+    .update(messageLogs)
+    .set({ status, errorMessage: errorMessage ?? null })
+    .where(eq(messageLogs.id, messageLogId));
 }
 
 export async function listActiveStaffEmailsInTx(tx: Transaction, roles: readonly string[]): Promise<string[]> {

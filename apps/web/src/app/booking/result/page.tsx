@@ -22,7 +22,16 @@ export default async function Page({ searchParams }: Props) {
   const params = await searchParams;
   const slug = one(params, 'hotel') || undefined;
   const token = one(params, 'token');
+  const returned = one(params, 'returned') === '1';
   const found = await loadHotel(slug);
   if (!found) notFound();
-  return <GuestBookingResultPage data={found.data} initialLanguage={found.language} token={token} slug={slug} />;
+  return (
+    <GuestBookingResultPage
+      data={found.data}
+      initialLanguage={found.language}
+      token={token}
+      slug={slug}
+      returnedFromGateway={returned}
+    />
+  );
 }

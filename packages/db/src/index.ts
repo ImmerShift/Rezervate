@@ -1,3 +1,11 @@
+export {
+  type AddBillChargeInput,
+  addBillChargeInTx,
+  ensureStayFolioLinesInTx,
+  getBookingBillInTx,
+  moveBillLineInTx,
+  reverseBillLineInTx,
+} from './bills.ts';
 export { type Keys, openValue, readKeys, sealValue, UnreadableValueError } from './encryption.ts';
 export {
   type DueIotCommandBundle,
@@ -26,17 +34,21 @@ export { migrate } from './migrate.ts';
 export { firstNightInUse, lockHotel, openNights, releaseItemNights, setRoomsInside, takeNights } from './nights.ts';
 export { hashPassword, isWeakPassword, temporaryPassword, verifyPassword } from './password.ts';
 export {
+  createOverdueBalanceAlertsInTx,
   incrementPaymentStatusChecksInTx,
   listActiveStaffEmailsInTx,
+  listDueBalanceRemindersInTx,
   listDuePaymentRemindersInTx,
   listPaymentsDueForStatusCheckInTx,
   logEmailMessageInTx,
+  markBalanceReminderSentInTx,
   markPaymentReminderSentInTx,
   releaseExpiredHoldsInTx,
   releaseUnpaidHoldInTx,
   type SettlePaymentInput,
   type SettlePaymentOutcome,
   settleGatewayPaymentInTx,
+  updateMessageLogStatusInTx,
 } from './payments.ts';
 export { assertSafeDatabaseUser, createPool, type Pool, pingDatabase } from './pool.ts';
 export { type Recovery, recoverOwner } from './recover-owner.ts';
@@ -74,6 +86,7 @@ export {
   ratePlans,
   receiptNumbers,
   referenceNumbers,
+  refunds,
   reservationAddons,
   reservationItemNights,
   reservationItems,

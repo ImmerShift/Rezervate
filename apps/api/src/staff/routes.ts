@@ -19,6 +19,7 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
+import { billRoutes } from '../hotel/bill-routes.ts';
 import { iotRoutes } from '../hotel/iot-routes.ts';
 import { issueRoutes } from '../hotel/issue-routes.ts';
 import { paymentSettingsRoutes } from '../hotel/payment-settings-routes.ts';
@@ -68,6 +69,8 @@ export interface StaffOptions {
   googleClientId?: string | null;
   /** A test passes a mock gateway registry so no external payment API is called. */
   paymentGateways?: PaymentGatewayRegistry;
+  /** A test may override receipt PDF rendering to simulate file service failure (4.4.8, T-98). */
+  renderReceiptPdf?: (input: import('@rezervate/domain').ReceiptPdfInput) => Uint8Array;
 }
 
 const loginBody = z.object({
@@ -137,6 +140,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   closedDateRoutes(server, { pool, hotel, now });
   issueRoutes(server, { pool, send, hotel, now });
   iotRoutes(server, { pool, keys, webUrl, hotel, now });
+  billRoutes(server, { pool, hotel, now });
 
   // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   chargeTotalWithProfile,
+  computeBillTotals,
   defaultLedgerForPayment,
   expectedCashShiftIdr,
+  previewExtraCharge,
   scrubCardNumbers,
   taxRulesForProfile,
 } from './folio.ts';
@@ -73,5 +75,47 @@ describe('folio, tax profile, paid-out and PCI scrubbing rules (Revision V)', ()
       'Call +62 812 3456 7890 for EXV-2027-00001 Rp 2,662,000',
     );
     assert.equal(scrubCardNumbers('Ref 4532015112830367'), 'Ref 4532015112830367');
+  });
+
+  test('T-229 computes bill part totals where A + B + C equals All and balance = charges - net payments', () => {
+    const totals = computeBillTotals([
+      { folioWindow: 'A', lineType: 'charge', amountIdr: 2_500_000 },
+      { folioWindow: 'A', lineType: 'service_charge', amountIdr: 250_000 },
+      { folioWindow: 'A', lineType: 'tax', amountIdr: 275_000 },
+      { folioWindow: 'A', lineType: 'payment', amountIdr: -1_000_000 },
+      { folioWindow: 'B', lineType: 'charge', amountIdr: 200_000 },
+      { folioWindow: 'B', lineType: 'charge', amountIdr: 100_000 },
+      { folioWindow: 'B', lineType: 'adjustment', amountIdr: -100_000 },
+      { folioWindow: 'C', lineType: 'charge', amountIdr: 500_000 },
+      { folioWindow: 'A', lineType: 'refund', amountIdr: 200_000 },
+    ]);
+    assert.deepEqual(totals.A, { chargesIdr: 3_025_000, paymentsIdr: 800_000, balanceIdr: 2_225_000 });
+    assert.deepEqual(totals.B, { chargesIdr: 200_000, paymentsIdr: 0, balanceIdr: 200_000 });
+    assert.deepEqual(totals.C, { chargesIdr: 500_000, paymentsIdr: 0, balanceIdr: 500_000 });
+    assert.equal(totals.all.chargesIdr, totals.A.chargesIdr + totals.B.chargesIdr + totals.C.chargesIdr);
+    assert.equal(totals.all.paymentsIdr, totals.A.paymentsIdr + totals.B.paymentsIdr + totals.C.paymentsIdr);
+    assert.equal(totals.all.balanceIdr, totals.all.chargesIdr - totals.all.paymentsIdr);
+    assert.equal(totals.all.balanceIdr, totals.A.balanceIdr + totals.B.balanceIdr + totals.C.balanceIdr);
+  });
+
+  test('T-238 refuses amount <= 0 or quantity outside 1..999 and previews tax accurately', () => {
+    assert.throws(() => previewExtraCharge({ amountIdr: 0, quantity: 1, hotelTax: HOTEL_TAX }));
+    assert.throws(() => previewExtraCharge({ amountIdr: -50_000, quantity: 1, hotelTax: HOTEL_TAX }));
+    assert.throws(() => previewExtraCharge({ amountIdr: 50_000, quantity: 0, hotelTax: HOTEL_TAX }));
+    assert.throws(() => previewExtraCharge({ amountIdr: 50_000, quantity: 1000, hotelTax: HOTEL_TAX }));
+    assert.deepEqual(previewExtraCharge({ amountIdr: 50_000, quantity: 2, hotelTax: HOTEL_TAX }), {
+      subtotalIdr: 100_000,
+      price: 100_000,
+      serviceCharge: 10_000,
+      tax: 11_000,
+      total: 121_000,
+    });
+    assert.deepEqual(previewExtraCharge({ amountIdr: 50_000, quantity: 2, hotelTax: HOTEL_TAX, noTax: true }), {
+      subtotalIdr: 100_000,
+      price: 100_000,
+      serviceCharge: 0,
+      tax: 0,
+      total: 100_000,
+    });
   });
 });

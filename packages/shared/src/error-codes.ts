@@ -69,6 +69,7 @@ export const ERROR_CODES = {
   paymentProviderDown: 'PAYMENT_PROVIDER_DOWN',
   holdEnded: 'HOLD_ENDED',
   paymentNotDue: 'PAYMENT_NOT_DUE',
+  fileNotReady: 'FILE_NOT_READY',
   // The website scan, not yet in the SRS.
   siteUnreadable: 'SITE_UNREADABLE',
   siteParked: 'SITE_PARKED',
