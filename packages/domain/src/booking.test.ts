@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   allocateRoomDiscounts,
+  BOOKING_STATUS_ACTIONS,
+  calculateCancellationRefund,
   cancelSchedule,
+  canGuestCancelBooking,
   canMoveAssignedRoom,
   canRecoverBooking,
   canTransitionBooking,
   formatBookingReference,
   guestDetailsFaults,
+  isBookingLinkExpired,
   planRoomMove,
   suggestEmail,
   type UnitSpan,
@@ -237,5 +241,89 @@ describe('booking domain rules (3.3, 3.4)', () => {
     assert.deepEqual(canMoveAssignedRoom({ roomLocked: true, role: 'manager', reason: 'AC repair in Villa 1' }), {
       ok: true,
     });
+  });
+
+  test('T-70, T-73, T-79, T-80, T-81, T-99 guest booking page link expiry, status actions and refund math', () => {
+    // 4.1.4 (T-70): 90 days after departure is valid; 91 days after departure is expired.
+    assert.equal(isBookingLinkExpired('2027-03-14', '2027-06-12'), false); // +90 days
+    assert.equal(isBookingLinkExpired('2027-03-14', '2027-06-13'), true); // +91 days
+
+    // 4.2.5 (T-73): exact action matrix per status.
+    assert.deepEqual(BOOKING_STATUS_ACTIONS.hold, ['pay', 'cancel', 'whatsapp']);
+    assert.deepEqual(BOOKING_STATUS_ACTIONS.confirmed, [
+      'pay_balance',
+      'receipts',
+      'online_check_in',
+      'ask_cancel_or_change',
+    ]);
+    assert.deepEqual(BOOKING_STATUS_ACTIONS.paid_needs_rebooking, ['receipts', 'whatsapp']);
+    assert.deepEqual(BOOKING_STATUS_ACTIONS.checked_in, ['pay_balance', 'receipts', 'whatsapp']);
+    assert.deepEqual(BOOKING_STATUS_ACTIONS.checked_out, ['receipts', 'book_again']);
+    assert.deepEqual(BOOKING_STATUS_ACTIONS.cancelled, ['receipts', 'book_again']);
+    assert.deepEqual(BOOKING_STATUS_ACTIONS.expired, ['book_again']);
+    assert.deepEqual(BOOKING_STATUS_ACTIONS.no_show, ['receipts', 'whatsapp']);
+
+    // 4.5.6 (T-81): cancel allowed only on hold or confirmed with arrival strictly after today.
+    assert.equal(canGuestCancelBooking('confirmed', '2027-03-12', '2027-03-11'), true);
+    assert.equal(canGuestCancelBooking('confirmed', '2027-03-12', '2027-03-12'), false);
+    assert.equal(canGuestCancelBooking('checked_in', '2027-03-12', '2027-03-10'), false);
+
+    // 4.5.1 to 4.5.5 (T-79, T-80, T-99): example booking EXV-2027-00001.
+    const windows = [
+      { days_before: 14, refund_percent: 100 },
+      { days_before: 7, refund_percent: 50 },
+    ];
+    assert.deepEqual(
+      calculateCancellationRefund({
+        checkIn: '2027-03-12',
+        today: '2027-02-26',
+        paidIdr: 1_009_140,
+        totalIdr: 3_363_800,
+        windows,
+      }),
+      { daysLeft: 14, percent: 100, refundIdr: 1_009_140 },
+    );
+    assert.deepEqual(
+      calculateCancellationRefund({
+        checkIn: '2027-03-12',
+        today: '2027-02-27',
+        paidIdr: 1_009_140,
+        totalIdr: 3_363_800,
+        windows,
+      }),
+      { daysLeft: 13, percent: 50, refundIdr: 504_570 },
+    );
+    assert.deepEqual(
+      calculateCancellationRefund({
+        checkIn: '2027-03-12',
+        today: '2027-03-01',
+        paidIdr: 1_009_140,
+        totalIdr: 3_363_800,
+        windows,
+      }),
+      { daysLeft: 11, percent: 50, refundIdr: 504_570 },
+    );
+    assert.deepEqual(
+      calculateCancellationRefund({
+        checkIn: '2027-03-12',
+        today: '2027-03-06',
+        paidIdr: 1_009_140,
+        totalIdr: 3_363_800,
+        windows,
+      }),
+      { daysLeft: 6, percent: 0, refundIdr: 0 },
+    );
+    // T-80: percent_of_total never exceeds paid amount (1,009,140).
+    assert.deepEqual(
+      calculateCancellationRefund({
+        checkIn: '2027-03-12',
+        today: '2027-03-01',
+        paidIdr: 1_009_140,
+        totalIdr: 3_363_800,
+        windows,
+        refundBasis: 'percent_of_total',
+      }),
+      { daysLeft: 11, percent: 50, refundIdr: 1_009_140 },
+    );
   });
 });

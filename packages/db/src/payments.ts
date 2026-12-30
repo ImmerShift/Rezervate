@@ -19,6 +19,7 @@ import {
 import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { ensureStayFolioLinesInTx } from './bills.ts';
 import { type Keys, openValue } from './encryption.ts';
+import { createBookingLinkToken, deriveLinkSigningKey } from './link-secret.ts';
 import { queueGuestMessageInTx } from './messages.ts';
 import { lockHotel, releaseItemNights, takeNights } from './nights.ts';
 import {
@@ -148,6 +149,7 @@ export interface SettlePaymentInput {
   sanitizedPayload: Record<string, unknown>;
   now: Date;
   encKeys?: Keys | undefined;
+  linkSigningKey?: string | undefined;
   webUrl?: string | undefined;
   baseDomain?: string | undefined;
 }
@@ -182,7 +184,6 @@ export type SettlePaymentOutcome =
       guestEmail: string | null;
       guestLocale: string;
       queuedMessageId?: number | null;
-      bookingTokenEnc?: string | null;
       accountSlug?: string;
       customDomain?: string | null;
     };
@@ -545,7 +546,6 @@ export async function settleGatewayPaymentInTx(
     guestName: guest?.fullName ?? 'Guest',
     guestEmail: guest?.email ?? null,
     guestLocale: guest?.preferredLocale ?? 'en',
-    bookingTokenEnc: resv.stayPortalTokenEnc,
     accountSlug: business?.slug ?? '',
     customDomain: business?.customDomain ?? null,
   };
@@ -561,17 +561,9 @@ export async function settleGatewayPaymentInTx(
       .limit(1);
 
     let token: string | null = null;
-    if (input.encKeys && resv.stayPortalTokenEnc) {
-      try {
-        token = openValue(input.encKeys, resv.stayPortalTokenEnc, {
-          table: 'reservations',
-          column: 'stay_portal_token_enc',
-          accountId: input.accountId,
-          rowId: resv.id,
-        });
-      } catch {
-        token = null;
-      }
+    if (input.encKeys) {
+      const signingKey = deriveLinkSigningKey(input.encKeys, input.linkSigningKey);
+      token = createBookingLinkToken(signingKey, input.accountId, resv.reference, resv.linkVersion).token;
     }
     let bookingLink = '';
     if (input.webUrl && input.baseDomain && business?.slug) {
@@ -902,7 +894,13 @@ export async function markPaymentReminderSentInTx(tx: Transaction, reservationId
  * Finds open balance parts due for M15 at 09:00 hotel time: 3 days before due date and on due date (4.3.5 to 4.3.7, T-77).
  * Strictly skips paid parts and cancelled/non-active bookings.
  */
-export async function listDueBalanceRemindersInTx(tx: Transaction, accountId: number, encKeys: Keys, now: Date) {
+export async function listDueBalanceRemindersInTx(
+  tx: Transaction,
+  accountId: number,
+  encKeys: Keys,
+  now: Date,
+  linkSigningKey?: string,
+) {
   const [business] = await tx
     .select({ slug: accounts.slug, customDomain: accounts.customDomain, timezone: accounts.timezone })
     .from(accounts);
@@ -920,7 +918,7 @@ export async function listDueBalanceRemindersInTx(tx: Transaction, accountId: nu
       reminderDueSentAt: paymentSchedules.reminderDueSentAt,
       reservationId: reservations.id,
       reference: reservations.reference,
-      stayPortalTokenEnc: reservations.stayPortalTokenEnc,
+      linkVersion: reservations.linkVersion,
       guestName: guests.fullName,
       guestEmail: guests.email,
       guestLocale: guests.preferredLocale,
@@ -936,6 +934,8 @@ export async function listDueBalanceRemindersInTx(tx: Transaction, accountId: nu
       ),
     )
     .orderBy(asc(paymentSchedules.id));
+
+  const signingKey = deriveLinkSigningKey(encKeys, linkSigningKey);
 
   const due: {
     scheduleId: number;
@@ -963,19 +963,7 @@ export async function listDueBalanceRemindersInTx(tx: Transaction, accountId: nu
     });
     if (!milestone) continue;
 
-    let bookingToken: string | null = null;
-    if (row.stayPortalTokenEnc) {
-      try {
-        bookingToken = openValue(encKeys, row.stayPortalTokenEnc, {
-          table: 'reservations',
-          column: 'stay_portal_token_enc',
-          accountId,
-          rowId: row.reservationId,
-        });
-      } catch {
-        bookingToken = null;
-      }
-    }
+    const bookingToken = createBookingLinkToken(signingKey, accountId, row.reference, row.linkVersion).token;
 
     due.push({
       scheduleId: row.scheduleId,

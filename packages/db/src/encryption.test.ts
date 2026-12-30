@@ -201,6 +201,8 @@ describe('change of the encryption key', () => {
       'users.totp_enabled_at',
       'users.totp_last_counter',
       'user_sessions.password_sig',
+      'guest_users.password_changed_at',
+      'guest_sessions.password_sig',
     ]);
     const open = rows.filter(
       (c) => secretName.test(c.column) && !/(_enc|_hash)$/.test(c.column) && !notSecret.has(`${c.table}.${c.column}`),

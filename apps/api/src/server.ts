@@ -3,12 +3,41 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createLocalFileStore } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
-import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import Fastify, {
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from 'fastify';
 import * as z from 'zod';
 import { publicRoutes } from './hotel/public-routes.ts';
 import { type StaffOptions, staffRoutes } from './staff/routes.ts';
 
 const healthBody = z.object({ status: z.enum(['ok', 'down']), version: z.string() });
+
+/** 4.1.8 (T-71): Strips private booking tokens from URLs before they ever touch logs. */
+export function redactBookingTokensInUrl(rawUrl: string | undefined): string | undefined {
+  if (!rawUrl) return rawUrl;
+  return rawUrl
+    .replace(/(\/public\/bookings\/)([^/?#]+)/gi, '$1[REDACTED]')
+    .replace(/([?&]token=)([^&#]+)/gi, '$1[REDACTED]');
+}
+
+function buildSafeLogger(logger: FastifyServerOptions['logger']): FastifyServerOptions['logger'] {
+  if (!logger) return false;
+  const reqSerializer = (request: FastifyRequest) => ({
+    method: request.method,
+    url: redactBookingTokensInUrl(request.url),
+    hostname: request.hostname,
+    remoteAddress: request.ip,
+  });
+  if (logger === true) return { serializers: { req: reqSerializer } };
+  if (typeof logger === 'object') {
+    const existing = (logger as { serializers?: Record<string, unknown> }).serializers ?? {};
+    return { ...logger, serializers: { ...existing, req: reqSerializer } } as FastifyServerOptions['logger'];
+  }
+  return logger;
+}
 
 export interface ServerOptions {
   version: string;
@@ -38,7 +67,7 @@ export function buildServer({
   staff,
 }: ServerOptions): FastifyInstance {
   // The website runs on the same computer and passes on the address that the person typed.
-  const server = Fastify({ logger, trustProxy: 'loopback', genReqId: () => randomUUID() });
+  const server = Fastify({ logger: buildSafeLogger(logger), trustProxy: 'loopback', genReqId: () => randomUUID() });
 
   // An error message can hold query values, such as guest data. The caller and the log never get it.
   server.setErrorHandler((error: FastifyError, request, reply) => {

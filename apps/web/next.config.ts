@@ -14,6 +14,19 @@ const config: NextConfig = {
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${process.env.API_URL ?? 'http://127.0.0.1:3001'}/:path*` }];
   },
+  // 4.1.7 & 4.1.10 (T-71, T-91): Private booking and guest account pages must not be indexed, leak referrers or be cached.
+  async headers() {
+    return [
+      {
+        source: '/booking/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
+    ];
+  },
   poweredByHeader: false,
   devIndicators: false,
   // In development, each hotel has an address such as hotel-a.localhost.

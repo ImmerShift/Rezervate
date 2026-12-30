@@ -573,7 +573,6 @@ export const reservations = pgTable('reservations', {
   arrivalTime: varchar('arrival_time', { length: 16 }),
   specialRequests: text('special_requests'),
   stayPortalTokenHash: varchar('stay_portal_token_hash', { length: 128 }),
-  stayPortalTokenEnc: text('stay_portal_token_enc'),
   confirmedAt: moment('confirmed_at'),
   cancelledAt: moment('cancelled_at'),
   cancelReason: text('cancel_reason'),
@@ -795,6 +794,47 @@ export const refunds = pgTable('refunds', {
   approvedBy: bigint('approved_by', { mode: 'number' }),
   processedAt: moment('processed_at'),
   createdAt: time('created_at'),
+});
+
+export const bookingRequests = pgTable('booking_requests', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  reservationId: bigint('reservation_id', { mode: 'number' }).notNull(),
+  type: varchar('type', { length: 16 }).$type<'cancel' | 'change'>().notNull(),
+  message: varchar('message', { length: 1000 }).notNull(),
+  status: varchar('status', { length: 16 }).$type<'open' | 'done' | 'declined'>().notNull().default('open'),
+  requestedDate: night('requested_date').notNull(),
+  reply: varchar('reply', { length: 1000 }),
+  closedBy: bigint('closed_by', { mode: 'number' }),
+  closedAt: moment('closed_at'),
+  createdAt: time('created_at'),
+});
+
+export const guestUsers = pgTable('guest_users', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  fullName: varchar('full_name', { length: 160 }).notNull(),
+  email: varchar('email', { length: 190 }).notNull(),
+  passwordHash: text('password_hash'),
+  googleSub: varchar('google_sub', { length: 128 }),
+  whatsappE164: varchar('whatsapp_e164', { length: 24 }),
+  emailVerifiedAt: moment('email_verified_at'),
+  whatsappVerifiedAt: moment('whatsapp_verified_at'),
+  preferredLocale: varchar('preferred_locale', { length: 8 }).notNull().default('en'),
+  passwordChangedAt: time('password_changed_at'),
+  createdAt: time('created_at'),
+  updatedAt: time('updated_at'),
+});
+
+export const guestSessions = pgTable('guest_sessions', {
+  id: varchar('id', { length: 128 }).primaryKey(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  guestUserId: bigint('guest_user_id', { mode: 'number' }).notNull(),
+  passwordSig: varchar('password_sig', { length: 64 }).notNull(),
+  ipAddress: inet('ip_address'),
+  userAgent: text('user_agent'),
+  expiresAt: moment('expires_at').notNull(),
+  lastActiveAt: time('last_active_at'),
 });
 
 export const receiptNumbers = pgTable('receipt_numbers', {

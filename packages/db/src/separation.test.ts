@@ -8,6 +8,7 @@ import {
   addons,
   authTokens,
   blocks,
+  bookingRequests,
   brandLogos,
   chargeCategories,
   consents,
@@ -16,8 +17,10 @@ import {
   departmentNotificationRules,
   exchangeRates,
   folioLines,
+  guestSessions,
   guests,
   guestTexts,
+  guestUsers,
   houseRules,
   idempotencyKeys,
   iotCommands,
@@ -320,6 +323,23 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
       `INSERT INTO refunds (account_id, reservation_id, calculated_refundable_idr, reason)
        VALUES (${business}, 1, 10000, 'X')`,
   },
+  booking_requests: {
+    change: "message = 'changed'",
+    add: (business) =>
+      `INSERT INTO booking_requests (account_id, reservation_id, type, message, requested_date)
+       VALUES (${business}, 1, 'change', 'Need extra bed', '2031-01-01')`,
+  },
+  guest_users: {
+    change: "full_name = 'changed'",
+    add: (business) =>
+      `INSERT INTO guest_users (account_id, full_name, email) VALUES (${business}, 'X', 'gu-new@example.test')`,
+  },
+  guest_sessions: {
+    change: "user_agent = 'changed'",
+    add: (business) =>
+      `INSERT INTO guest_sessions (id, account_id, guest_user_id, password_sig, expires_at)
+       VALUES ('gs-x', ${business}, 1, 'x', NOW())`,
+  },
   receipt_numbers: {
     change: 'last_sequence = last_sequence + 1',
     add: (business) => `INSERT INTO receipt_numbers (account_id, year, last_sequence) VALUES (${business}, 2031, 1)`,
@@ -367,6 +387,7 @@ const BOOKINGS = [
   'iot_commands',
   'department_issues',
   'staff_alerts',
+  'booking_requests',
   'refunds',
   'folio_lines',
   'payments',
@@ -427,6 +448,7 @@ const POINTED_AT: Record<string, string[]> = {
     'iot_commands',
     'department_issues',
     'staff_alerts',
+    'booking_requests',
     'refunds',
     'folio_lines',
     'payments',
@@ -729,6 +751,9 @@ describe('separation of hotels', () => {
       chargeCategories,
       folioLines,
       refunds,
+      bookingRequests,
+      guestUsers,
+      guestSessions,
       receiptNumbers,
       staffAlerts,
       departmentNotificationRules,

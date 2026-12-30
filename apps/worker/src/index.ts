@@ -26,6 +26,7 @@ function settings() {
       REDIS_URL: redisUrl,
       DATABASE_URL: databaseUrl,
       ENCRYPTION_KEYS: requiredText,
+      LINK_SIGNING_KEY: optionalText,
       MAIL_OUTBOX: optionalText,
       EMAIL_PROVIDER_URL: optionalText,
       EMAIL_PROVIDER_API_KEY: optionalText,
@@ -69,6 +70,7 @@ try {
 const web = {
   webUrl: config.WEB_URL ?? 'http://localhost:3000',
   baseDomain: (config.BASE_DOMAIN ?? 'localhost').toLowerCase(),
+  linkSigningKey: config.LINK_SIGNING_KEY,
 };
 
 const system = startSystemQueue(config.REDIS_URL, undefined, {

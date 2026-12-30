@@ -3,7 +3,26 @@ import { messageLogs, type Pool, withAccount } from '@rezervate/db';
 import type { Email, SendEmail } from '@rezervate/integrations';
 
 export type EmailTemplate =
-  'M01' | 'M02' | 'M03' | 'M08' | 'M09' | 'M11' | 'M12' | 'M13' | 'M14' | 'M15' | 'M17' | 'M46' | 'M51' | 'M52' | 'M53';
+  | 'M01'
+  | 'M02'
+  | 'M03'
+  | 'M04'
+  | 'M05'
+  | 'M06'
+  | 'M07'
+  | 'M08'
+  | 'M09'
+  | 'M10'
+  | 'M11'
+  | 'M12'
+  | 'M13'
+  | 'M14'
+  | 'M15'
+  | 'M17'
+  | 'M46'
+  | 'M51'
+  | 'M52'
+  | 'M53';
 
 export async function sendStaffEmail(
   { pool, send }: { pool: Pool; send: SendEmail },

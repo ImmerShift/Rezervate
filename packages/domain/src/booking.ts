@@ -6,6 +6,74 @@ import type { RefundStep } from './price.ts';
 
 export const HOLD_MINUTES = 45;
 export const MAX_ACTIVE_HOLDS_PER_EMAIL = 2;
+/** 4.1.4 (T-70): Private booking links work until 90 days after the departure date. */
+export const BOOKING_LINK_EXPIRY_DAYS = 90;
+
+export type BookingPageAction =
+  | 'pay'
+  | 'pay_balance'
+  | 'cancel'
+  | 'ask_cancel_or_change'
+  | 'receipts'
+  | 'online_check_in'
+  | 'whatsapp'
+  | 'book_again';
+
+/** 4.2.5 (T-73): Exact actions permitted on the guest booking page for each stored status. */
+export const BOOKING_STATUS_ACTIONS: Record<BookingStatus, readonly BookingPageAction[]> = {
+  quote: [],
+  hold: ['pay', 'cancel', 'whatsapp'],
+  confirmed: ['pay_balance', 'receipts', 'online_check_in', 'ask_cancel_or_change'],
+  paid_needs_rebooking: ['receipts', 'whatsapp'],
+  checked_in: ['pay_balance', 'receipts', 'whatsapp'],
+  checked_out: ['receipts', 'book_again'],
+  cancelled: ['receipts', 'book_again'],
+  expired: ['book_again'],
+  no_show: ['receipts', 'whatsapp'],
+};
+
+/** 4.1.4 (T-70): True when hotel date `today` is more than 90 days after the booking's last departure date. */
+export function isBookingLinkExpired(lastCheckOut: string | null | undefined, today: string): boolean {
+  if (!lastCheckOut) return false;
+  return today > addDays(lastCheckOut, BOOKING_LINK_EXPIRY_DAYS);
+}
+
+/** 4.5.6 (T-81): Cancellation is offered only for hold or confirmed bookings with arrival strictly after today. */
+export function canGuestCancelBooking(status: BookingStatus, checkIn: string, today: string): boolean {
+  return (status === 'hold' || status === 'confirmed') && checkIn > today;
+}
+
+/**
+ * 4.5.1 to 4.5.5 (T-79, T-80, T-99): Computes the cancellation refund for a cancellation made today in hotel time.
+ * Uses the largest `days_before <= daysLeft` from the saved cancel rule (0% if none fits) and clamps to [0, paidIdr].
+ */
+export function calculateCancellationRefund(input: {
+  checkIn: string;
+  today: string;
+  paidIdr: number;
+  totalIdr: number;
+  windows: readonly RefundStep[];
+  refundBasis?: 'percent_of_paid' | 'percent_of_total' | undefined;
+}): { daysLeft: number; percent: number; refundIdr: number } {
+  const daysLeft = Math.round(
+    (Date.parse(`${input.checkIn}T00:00:00Z`) - Date.parse(`${input.today}T00:00:00Z`)) / 86_400_000,
+  );
+
+  let matched: RefundStep | null = null;
+  for (const step of input.windows) {
+    if (step.days_before <= daysLeft && (!matched || step.days_before > matched.days_before)) {
+      matched = step;
+    }
+  }
+  const percent = matched ? Math.max(0, Math.min(100, matched.refund_percent)) : 0;
+  const paidClamped = Math.max(0, Math.trunc(input.paidIdr));
+  const basisAmount = input.refundBasis === 'percent_of_total' ? Math.max(0, Math.trunc(input.totalIdr)) : paidClamped;
+  // Whole-Rupiah half-up rounding without float drift.
+  const rawRefund = Number((BigInt(basisAmount) * BigInt(percent) + 50n) / 100n);
+  const refundIdr = Math.max(0, Math.min(paidClamped, rawRefund));
+
+  return { daysLeft, percent, refundIdr };
+}
 
 export const BOOKING_STATUSES = [
   'quote',

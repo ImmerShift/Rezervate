@@ -233,6 +233,16 @@ export async function createTestDatabase() {
          VALUES ($1, 'A05', 'example-key', '0000000000000000000000000000000000000000000000000000000000000000')`,
         [accountId],
       );
+      const guestUser = await client.query<{ id: string }>(
+        `INSERT INTO guest_users (account_id, full_name, email, email_verified_at)
+         VALUES ($1, 'Example guest user', $2, NOW()) RETURNING id`,
+        [accountId, `guest-user@${slug}.example.test`],
+      );
+      await client.query(
+        `INSERT INTO guest_sessions (id, account_id, guest_user_id, password_sig, expires_at)
+         VALUES ($1, $2, $3, 'none', NOW() + INTERVAL '30 days')`,
+        [`guest-sess-${slug}`, accountId, guestUser.rows[0]?.id],
+      );
       if (withSampleBooking) {
         const resv = await client.query<{ id: string }>(
           `INSERT INTO reservations (account_id, property_id, guest_id, reference, status, price_snapshot, policy_snapshot)
@@ -273,6 +283,11 @@ export async function createTestDatabase() {
           `INSERT INTO refunds (account_id, reservation_id, payment_id, calculated_refundable_idr, reason)
            VALUES ($1, $2, $3, 100000, 'Example refund')`,
           [accountId, resv.rows[0]?.id, pay.rows[0]?.id],
+        );
+        await client.query(
+          `INSERT INTO booking_requests (account_id, reservation_id, type, message, requested_date)
+           VALUES ($1, $2, 'change', 'Example request', '2030-01-15')`,
+          [accountId, resv.rows[0]?.id],
         );
         await client.query(
           `INSERT INTO staff_alerts (account_id, property_id, reservation_id, alert_type, title)

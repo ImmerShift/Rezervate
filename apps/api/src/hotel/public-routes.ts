@@ -45,6 +45,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { sendStaffEmail } from '../staff/staff-email.ts';
+import { guestAuthRoutes } from './guest-auth-routes.ts';
 import { publicIotWebhookRoutes } from './iot-routes.ts';
 import { publicIssueRoutes } from './issue-routes.ts';
 import { publicMessageRoutes } from './message-routes.ts';
@@ -337,6 +338,7 @@ interface PublicDeps {
   pool: Pool;
   redis: Redis;
   keys: Keys;
+  linkSigningKey?: string | undefined;
   baseDomain: string;
   webUrl: string;
   files: FileStore;
@@ -356,6 +358,7 @@ export function publicRoutes(
     pool,
     redis,
     keys,
+    linkSigningKey,
     baseDomain,
     webUrl,
     files,
@@ -369,7 +372,30 @@ export function publicRoutes(
     renderReceiptPdf,
   }: PublicDeps,
 ) {
-  paymentRoutes(server, { pool, keys, send, sendWhatsApp, baseDomain, webUrl, now, paymentGateways, renderReceiptPdf });
+  paymentRoutes(server, {
+    pool,
+    redis,
+    keys,
+    linkSigningKey,
+    send,
+    sendWhatsApp,
+    baseDomain,
+    webUrl,
+    now,
+    paymentGateways,
+    renderReceiptPdf,
+  });
+  guestAuthRoutes(server, {
+    pool,
+    redis,
+    keys,
+    linkSigningKey,
+    send,
+    baseDomain,
+    webUrl,
+    now,
+    verifyTurnstile,
+  });
   publicIssueRoutes(server, { pool, send, baseDomain, now });
   publicIotWebhookRoutes(server, { pool, send, now });
   publicMessageRoutes(server, { pool, keys, now });
@@ -711,6 +737,7 @@ export function publicRoutes(
           visitId: parsed.data.visit_id,
           ipAddress: clientIp,
           keys,
+          linkSigningKey,
           now: now(),
         });
       });

@@ -5,8 +5,9 @@ import {
   activityLogs,
   addons,
   consents,
-  createLinkSecret,
+  createBookingLinkToken,
   dateOverrides,
+  deriveLinkSigningKey,
   guests,
   idempotencyKeys,
   type Keys,
@@ -25,7 +26,6 @@ import {
   reservationItemNights,
   reservationItems,
   reservations,
-  sealValue,
   seasonRates,
   seasons,
   type Transaction,
@@ -358,6 +358,7 @@ async function evaluateCart(
       policyName: policies.name,
       policyDescription: policies.description,
       policyTranslations: policies.translations,
+      refundBasis: policies.refundBasis,
       depositPercent: policies.depositPercent,
       balanceDueDays: policies.balanceDueDays,
       windows: policies.windows,
@@ -937,6 +938,7 @@ async function evaluateCart(
       policy_id: policy.policyId,
       name: policy.policyName,
       description: cancelText,
+      refund_basis: policy.refundBasis,
       deposit_percent: policy.depositPercent,
       balance_due_days: policy.balanceDueDays,
       windows: policy.windows,
@@ -976,6 +978,7 @@ export interface CreateBookingInput extends PublicQuoteRequest {
   visitId?: string | undefined;
   ipAddress: string | null;
   keys?: Keys | undefined;
+  linkSigningKey?: string | undefined;
 }
 
 export type CreateBookingOutcome =
@@ -1239,7 +1242,11 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
   const isPayAtHotel = quoted.answer.pay_now_idr === 0;
   const bookingStatus = isPayAtHotel ? 'confirmed' : 'hold';
   const holdExpiresAt = isPayAtHotel ? null : new Date(input.now.getTime() + HOLD_MINUTES * 60 * 1000);
-  const portal = createLinkSecret();
+  // 4.1.2 & 4.1.3 (T-69): Derive token deterministically with HMAC-SHA256; store ONLY its SHA-256 hash.
+  const signingKey = input.keys
+    ? deriveLinkSigningKey(input.keys, input.linkSigningKey)
+    : (input.linkSigningKey ?? 'dev-booking-link-key');
+  const portal = createBookingLinkToken(signingKey, input.accountId, reference, 1);
 
   const texts = await latestTexts(tx, input.propertyId);
   const textVersions = {
@@ -1278,6 +1285,7 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
       arrivalTime: input.arrivalTime?.trim() || null,
       specialRequests: input.specialRequests?.trim() ? scrubCardNumbers(input.specialRequests.trim()) : null,
       stayPortalTokenHash: portal.hash,
+      linkVersion: 1,
       confirmedAt: isPayAtHotel ? input.now : null,
       sourceTags: input.sourceTags,
       visitId: input.visitId ?? null,
@@ -1287,16 +1295,6 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
     })
     .returning({ id: reservations.id });
   const reservationId = reservation?.id as number;
-
-  if (input.keys) {
-    const tokenEnc = sealValue(input.keys, portal.secret, {
-      table: 'reservations',
-      column: 'stay_portal_token_enc',
-      accountId: input.accountId,
-      rowId: reservationId,
-    });
-    await tx.update(reservations).set({ stayPortalTokenEnc: tokenEnc }).where(eq(reservations.id, reservationId));
-  }
 
   // Insert reservation_items + take nights (direct + linked rooms via takeNights, 3.4.16 & 3.4.23).
   for (const room of quoted.allocated) {
@@ -1452,7 +1450,7 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
   void properties;
 
   const responseBody = {
-    booking_token: portal.secret,
+    booking_token: portal.token,
     reference,
     status: bookingStatus,
     hold_expires_at: holdExpiresAt ? holdExpiresAt.toISOString() : null,

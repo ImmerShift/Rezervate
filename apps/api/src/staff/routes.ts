@@ -21,6 +21,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
 import { billRoutes } from '../hotel/bill-routes.ts';
+import { bookingActionsRoutes } from '../hotel/booking-actions-routes.ts';
 import { iotRoutes } from '../hotel/iot-routes.ts';
 import { issueRoutes } from '../hotel/issue-routes.ts';
 import { staffMessageRoutes } from '../hotel/message-routes.ts';
@@ -55,6 +56,8 @@ export interface StaffOptions {
   baseDomain: string;
   /** For the secret of the code app. */
   keys: Keys;
+  /** Optional explicit secret LINK_SIGNING_KEY for booking links (4.1.2). */
+  linkSigningKey?: string | undefined;
   send: SendEmail;
   sendWhatsApp?: SendWhatsApp | undefined;
   /** The address of the website. A link in an email takes its "https" and port from here. */
@@ -96,6 +99,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
     redis,
     baseDomain,
     keys,
+    linkSigningKey,
     send,
     sendWhatsApp,
     webUrl,
@@ -145,6 +149,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   issueRoutes(server, { pool, send, hotel, now });
   iotRoutes(server, { pool, keys, webUrl, hotel, now });
   billRoutes(server, { pool, hotel, now });
+  bookingActionsRoutes(server, { pool, keys, linkSigningKey, send, sendWhatsApp, webUrl, baseDomain, hotel, now });
   staffMessageRoutes(server, { pool, keys, send, sendWhatsApp, webUrl, hotel, now });
 
   // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try

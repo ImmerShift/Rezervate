@@ -146,14 +146,17 @@ export async function queueDueStayMessagesJob(
   pool: Pool,
   encKeys: Keys,
   now = new Date(),
-  web = { webUrl: 'http://localhost:3000', baseDomain: 'localhost' },
+  web: { webUrl: string; baseDomain: string; linkSigningKey?: string | undefined } = {
+    webUrl: 'http://localhost:3000',
+    baseDomain: 'localhost',
+  },
 ): Promise<{ queued: number; held: number }> {
   const accountIds = await listActiveAccountIds(pool);
   let queued = 0;
   let held = 0;
   for (const accountId of accountIds) {
     const res = await withAccount(pool, accountId, (tx) =>
-      queueDueStayMessagesInTx(tx, accountId, encKeys, web.webUrl, web.baseDomain, now),
+      queueDueStayMessagesInTx(tx, accountId, encKeys, web.webUrl, web.baseDomain, now, web.linkSigningKey),
     );
     queued += res.queued;
     held += res.held;

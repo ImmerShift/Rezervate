@@ -18,7 +18,7 @@ import {
 } from '@rezervate/domain';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { type Keys, openValue, sealValue } from './encryption.ts';
-import { createLinkSecret } from './link-secret.ts';
+import { createBookingLinkToken, createLinkSecret, deriveLinkSigningKey } from './link-secret.ts';
 import {
   accounts,
   activityLogs,
@@ -787,6 +787,7 @@ export async function queueDueStayMessagesInTx(
   webUrl: string,
   baseDomain: string,
   now: Date,
+  linkSigningKey?: string,
 ): Promise<{ queued: number; held: number }> {
   const [business] = await tx
     .select({ slug: accounts.slug, customDomain: accounts.customDomain, timezone: accounts.timezone })
@@ -822,7 +823,7 @@ export async function queueDueStayMessagesInTx(
       reference: reservations.reference,
       status: reservations.status,
       totalIdr: reservations.totalIdr,
-      stayPortalTokenEnc: reservations.stayPortalTokenEnc,
+      linkVersion: reservations.linkVersion,
       checkOut: reservationItems.checkOut,
       guestName: guests.fullName,
       guestEmail: guests.email,
@@ -859,19 +860,8 @@ export async function queueDueStayMessagesInTx(
     const totals = computeBillTotals(billLines);
     const balanceIdr = billLines.length > 0 ? Math.max(0, totals.all.balanceIdr) : row.totalIdr;
 
-    let token: string | null = null;
-    if (row.stayPortalTokenEnc) {
-      try {
-        token = openValue(encKeys, row.stayPortalTokenEnc, {
-          table: 'reservations',
-          column: 'stay_portal_token_enc',
-          accountId,
-          rowId: row.reservationId,
-        });
-      } catch {
-        token = null;
-      }
-    }
+    const signingKey = deriveLinkSigningKey(encKeys, linkSigningKey);
+    const token = createBookingLinkToken(signingKey, accountId, row.reference, row.linkVersion).token;
     const hotel = hotelMap.get(row.propertyId);
     const res = await queueGuestMessageInTx(tx, {
       accountId,

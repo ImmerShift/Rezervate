@@ -29,6 +29,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMe } from '../staff/staff-shell.tsx';
 import { BookingMessagesCard } from './booking-messages.tsx';
+import { BookingRequestsCard } from './booking-requests.tsx';
 
 interface BillLine {
   id: number;
@@ -421,6 +422,12 @@ export function BookingBill({ bookingId }: { bookingId: number }) {
           ]}
         />
       </Card>
+
+      <BookingRequestsCard
+        bookingId={bookingId}
+        bookingStatus={bill.booking.status}
+        onBookingChanged={() => void load()}
+      />
 
       <BookingMessagesCard bookingId={bookingId} />
 

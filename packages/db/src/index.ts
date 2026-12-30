@@ -8,6 +8,16 @@ export {
 } from './bills.ts';
 export { type Keys, openValue, readKeys, sealValue, UnreadableValueError } from './encryption.ts';
 export {
+  cancelBookingByStaffInTx,
+  closeBookingRequestInTx,
+  computeBookingMoneyInTx,
+  computeCancelPreviewInTx,
+  listBookingRequestsInTx,
+  processRefundInTx,
+  rotateBookingLinkVersionInTx,
+  upsertGuestBookingRequestInTx,
+} from './guest-portal.ts';
+export {
   type DueIotCommandBundle,
   type EnqueueIotCommandInput,
   enqueueIotCommandInTx,
@@ -29,7 +39,13 @@ export {
   reportDepartmentIssueInTx,
   updateIssueStatusInTx,
 } from './issues.ts';
-export { createLinkSecret, hashLinkSecret, matchesLinkSecret } from './link-secret.ts';
+export {
+  createBookingLinkToken,
+  createLinkSecret,
+  deriveLinkSigningKey,
+  hashLinkSecret,
+  matchesLinkSecret,
+} from './link-secret.ts';
 export {
   applyProviderStatusEventsInTx,
   type DueMessageItem,
@@ -76,6 +92,7 @@ export {
   addons,
   authTokens,
   blocks,
+  bookingRequests,
   brandLogos,
   chargeCategories,
   consents,
@@ -84,8 +101,10 @@ export {
   departmentNotificationRules,
   exchangeRates,
   folioLines,
+  guestSessions,
   guests,
   guestTexts,
+  guestUsers,
   houseRules,
   idempotencyKeys,
   iotCommands,

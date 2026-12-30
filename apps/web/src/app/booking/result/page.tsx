@@ -15,7 +15,11 @@ const one = (params: Record<string, string | string[] | undefined>, key: string)
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const params = await searchParams;
   const found = await loadHotel(one(params, 'hotel') || undefined);
-  return found ? { title: found.hotel.name } : {};
+  return {
+    ...(found ? { title: found.hotel.name } : {}),
+    // 4.1.7 (T-71): Tell search engines not to index or follow private booking pages.
+    robots: { index: false, follow: false },
+  };
 }
 
 export default async function Page({ searchParams }: Props) {

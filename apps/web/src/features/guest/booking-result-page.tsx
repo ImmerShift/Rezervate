@@ -1,9 +1,15 @@
 'use client';
 
-// Guest payment result, balance payments and receipts page (3.5.20 to 3.5.27, 4.3, 4.4, T-45, T-47, T-49, T-74 to T-78, T-95 to T-98).
-import { BALANCE_POLL_INTERVAL_MS, BALANCE_POLL_MAX_MS, resultPollIntervalMs } from '@rezervate/domain';
+// Guest booking page: details, saved prices & cancel rule, added charges, payments, receipts,
+// refund status, hold countdown, and cancel/change request dialog (3.5, 4.1 to 4.6, 4.11).
+import {
+  BALANCE_POLL_INTERVAL_MS,
+  BALANCE_POLL_MAX_MS,
+  type BookingPageAction,
+  resultPollIntervalMs,
+} from '@rezervate/domain';
 import { fill, formatRupiah, type Language, messages } from '@rezervate/i18n';
-import { Button, buttonClass, Card, Failed, Loading, Note, StatusLabel } from '@rezervate/ui';
+import { Button, buttonClass, Card, Dialog, Loading, Note, StatusLabel, TextAreaField } from '@rezervate/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bookingErrorMessage } from './booking-parts.tsx';
 import { formatShortDate } from './date-selector.tsx';
@@ -13,15 +19,71 @@ import type { GuestHotelData } from './load-hotel.ts';
 import { GuestPage } from './page-frame.tsx';
 import { useGuestSearch } from './use-guest-search.ts';
 
+type StoredStatus =
+  'hold' | 'confirmed' | 'paid_needs_rebooking' | 'checked_in' | 'checked_out' | 'cancelled' | 'expired' | 'no_show';
+
 interface BookingStatusData {
   reference: string;
-  status: 'hold' | 'confirmed' | 'expired' | 'paid_needs_rebooking' | 'cancelled' | 'checked_in' | 'checked_out';
+  status: StoredStatus;
   payment_status: string;
   booking_language?: 'en' | 'id';
   check_in: string | null;
   check_out: string | null;
-  rooms: { room_name: string; rate_name: string; nights: number; adults: number; children: number }[];
-  extras: { name: string; quantity: number; total_idr: number }[];
+  nights?: number;
+  hotel?: {
+    name: string;
+    address: string;
+    whatsapp: string | null;
+    email: string | null;
+    check_in_time: string;
+    check_out_time: string;
+  };
+  rooms: {
+    id?: number;
+    room_name: string;
+    rate_name: string;
+    nights: number;
+    adults: number;
+    children: number;
+    accommodation_idr?: number;
+  }[];
+  extras: { id?: number; name: string; quantity: number; total_idr: number }[];
+  added_charges?: {
+    id: number;
+    date: string;
+    description: string;
+    category: string;
+    amount_idr: number;
+  }[];
+  cancel_rule?: {
+    name: string;
+    description: string;
+    schedule: { from: string | null; until: string | null; refund_percent: number }[];
+  };
+  actions?: BookingPageAction[];
+  can_cancel?: boolean;
+  can_request_change?: boolean;
+  open_request?: {
+    id: number;
+    type: 'cancel' | 'change';
+    message: string;
+    requested_date: string;
+    created_at: string;
+  } | null;
+  last_closed_request?: {
+    id: number;
+    type: 'cancel' | 'change';
+    message: string;
+    status: 'open' | 'done' | 'declined';
+    reply: string | null;
+    closed_at: string | null;
+  } | null;
+  refund_summary?: {
+    state: 'waiting' | 'sent' | 'not_due';
+    amount_idr: number;
+    sent_at: string | null;
+    reference_note: string | null;
+  };
   total_idr: number;
   paid_idr: number;
   due_idr: number;
@@ -60,6 +122,14 @@ interface BookingStatusData {
   can_retry_payment: boolean;
 }
 
+interface CancelPreviewData {
+  allowed: boolean;
+  refund_idr: number;
+  percent: number;
+  paid_idr: number;
+  days_left: number;
+}
+
 interface Props {
   data: GuestHotelData;
   initialLanguage: Language;
@@ -96,6 +166,20 @@ function formatIsoDate(iso: string, timeZone: string, language: Language): strin
   }
 }
 
+function formatRemaining(expiresIso: string, nowMs: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.parse(expiresIso) - nowMs) / 1000));
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function whatsappHref(phone: string | null | undefined, reference: string): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return null;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(`Booking ${reference}`)}`;
+}
+
 function newKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   return `pay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -115,17 +199,30 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
   const stateWords = {
     loading: text.loadingRooms,
     noAnswer: text.loadTimeout,
-    failed: text.loadError,
+    failed: text.bookingLoadError,
     tryAgain: text.tryAgain,
   };
   const searchHref = slug ? `/?hotel=${encodeURIComponent(slug)}` : '/';
+  const signInHref = slug ? `/booking/sign-in?hotel=${encodeURIComponent(slug)}` : '/booking/sign-in';
 
   const [booking, setBooking] = useState<BookingStatusData | null>(null);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'invalid' | 'error'>(token ? 'loading' : 'invalid');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [payingMode, setPayingMode] = useState<'none' | 'next' | 'all'>('none');
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const userPickedLanguageRef = useRef(false);
+
+  // Cancel / change request modal state (4.5.1 to 4.5.14, 4.6).
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestType, setRequestType] = useState<'cancel' | 'change'>('cancel');
+  const [requestMessage, setRequestMessage] = useState('');
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [sendingRequest, setSendingRequest] = useState(false);
+  const [cancelPreview, setCancelPreview] = useState<CancelPreviewData | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
 
   // 4.3.13, 4.3.14 (T-96): post-return 3-second polling for up to 2 minutes on balance payments.
   const [balancePolling, setBalancePolling] = useState<boolean>(returnedFromGateway);
@@ -159,6 +256,10 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
           const next = (await res.json()) as BookingStatusData;
           if (initialPaidRef.current === null) {
             initialPaidRef.current = next.paid_idr;
+            // 4.2.4 (T-73): open in the language of the booking unless the guest manually switched it.
+            if (next.booking_language && !userPickedLanguageRef.current) {
+              update({ language: next.booking_language });
+            }
           } else if (next.paid_idr > initialPaidRef.current || next.due_idr === 0) {
             setBalancePolling(false);
             setBalanceTimedOut(false);
@@ -167,12 +268,21 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
           setPhase('ready');
           return;
         }
-        setPhase(res.status === 404 ? 'invalid' : 'error');
+        if (res.status === 404) {
+          setBooking(null);
+          setPhase('invalid');
+          return;
+        }
+        setBooking(null);
+        setPhase('error');
       } catch {
-        if (!controller.signal.aborted && !silent) setPhase('error');
+        if (!controller.signal.aborted && !silent) {
+          setBooking(null);
+          setPhase('error');
+        }
       }
     },
-    [token],
+    [token, update],
   );
 
   useEffect(() => {
@@ -183,6 +293,13 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
     void load(false);
     return () => abortRef.current?.abort();
   }, [load, returnedFromGateway]);
+
+  // 4.2.8 (T-93): live countdown clock while booking status is hold.
+  useEffect(() => {
+    if (phase !== 'ready' || booking?.status !== 'hold' || !booking.hold_expires_at) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [phase, booking?.status, booking?.hold_expires_at]);
 
   // 3.5.23: while booking status is "hold", poll every 3s for the first 2 minutes, then every 15s.
   useEffect(() => {
@@ -222,6 +339,62 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
     return () => window.clearTimeout(timer);
   }, [balancePolling, phase, booking, load]);
 
+  async function openRequestModal() {
+    if (!booking || !token) return;
+    setRequestError(null);
+    setActionNotice(null);
+    const initialAllowCancel = booking.can_cancel !== false;
+    const existing = booking.open_request;
+    setRequestType(existing ? existing.type : initialAllowCancel ? 'cancel' : 'change');
+    setRequestMessage(existing?.message ?? '');
+    setRequestOpen(true);
+    setLoadingPreview(true);
+    try {
+      const res = await fetch(`/api/public/bookings/${encodeURIComponent(token)}/cancel-preview`, {
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const preview = (await res.json()) as CancelPreviewData;
+        setCancelPreview(preview);
+        // 4.5.13 (T-100): from the arrival date, offer ONLY "Change dates or rooms".
+        if (!preview.allowed) setRequestType('change');
+      }
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
+
+  async function onSubmitRequest() {
+    if (!token || sendingRequest) return;
+    const trimmed = requestMessage.trim();
+    if (trimmed.length < 3 || trimmed.length > 1000) {
+      setRequestError(text.requestMessageError);
+      return;
+    }
+    setSendingRequest(true);
+    setRequestError(null);
+    try {
+      const res = await fetch(`/api/public/bookings/${encodeURIComponent(token)}/requests`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ type: requestType, message: trimmed }),
+      });
+      const body = (await res.json().catch(() => null)) as { code?: string } | null;
+      if (res.ok) {
+        setRequestOpen(false);
+        setActionNotice(text.requestSentNotice);
+        await load(true);
+        return;
+      }
+      setRequestError(bookingErrorMessage(body?.code, state.language));
+    } catch {
+      setRequestError(text.bookingLoadError);
+    } finally {
+      setSendingRequest(false);
+    }
+  }
+
   async function onStartPay(payAll: boolean) {
     if (!token || payingMode !== 'none') return;
     setPayingMode(payAll ? 'all' : 'next');
@@ -241,7 +414,7 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
       setActionError(bookingErrorMessage(body?.code, state.language));
       await load(true);
     } catch {
-      setActionError(text.loadError);
+      setActionError(text.bookingLoadError);
     } finally {
       setPayingMode('none');
     }
@@ -271,7 +444,6 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
       anchor.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(url), 10_000);
     } catch {
-      // 4.4.8 (T-98): keep the payment row and show "The file is not ready. Try again."
       setReceiptErrors((prev) => ({ ...prev, [receiptNumber]: text.receiptFileNotReady }));
     } finally {
       setDownloadingReceipt(null);
@@ -297,24 +469,26 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
       }
       setActionError(bookingErrorMessage(body?.code, state.language));
     } catch {
-      setActionError(text.loadError);
+      setActionError(text.bookingLoadError);
     } finally {
       setCancelling(false);
     }
   }
 
-  const statusTone = (status: BookingStatusData['status']) => {
+  const statusTone = (status: StoredStatus) => {
     if (status === 'confirmed' || status === 'checked_in' || status === 'checked_out') return 'good' as const;
     if (status === 'hold' || status === 'paid_needs_rebooking') return 'waiting' as const;
     return 'bad' as const;
   };
 
-  const statusLabel = (status: BookingStatusData['status']) => {
-    if (status === 'checked_in' || status === 'checked_out') return text.resultStatus.confirmed;
-    return text.resultStatus[status];
-  };
-
+  const actions = new Set<BookingPageAction>(booking?.actions ?? []);
+  const hasAction = (a: BookingPageAction) => actions.has(a);
   const nextBalance = booking?.payment_parts.find((part) => part.status === 'pending' && part.amount_idr > 0) ?? null;
+  const hotelWaLink = booking ? whatsappHref(booking.hotel?.whatsapp ?? hotel.whatsapp, booking.reference) : null;
+  const nightsCount = booking?.nights ?? booking?.rooms[0]?.nights ?? 0;
+  const nightsLabel =
+    nightsCount === 1 ? text.nightsOne : fill(text.nightsMany, { count: String(Math.max(0, nightsCount)) });
+  const canOfferCancelOption = cancelPreview ? cancelPreview.allowed : booking?.can_cancel !== false;
 
   return (
     <GuestPage
@@ -328,7 +502,10 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
           languages={languages}
           currency={state.currency}
           currencies={currencies}
-          onLanguageChange={(language) => update({ language })}
+          onLanguageChange={(language) => {
+            userPickedLanguageRef.current = true;
+            update({ language });
+          }}
           onCurrencyChange={(currency) => update({ currency })}
         />
       }
@@ -336,70 +513,173 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
       <div className="mx-auto flex max-w-4xl flex-col gap-4 py-2 sm:py-4">
         {phase === 'loading' && <Loading words={stateWords} onRetry={() => void load(false)} />}
 
+        {/* 4.1.6 (T-70): Invalid, replaced, or expired link shows exact message, Sign in button, and zero booking data. */}
         {phase === 'invalid' && (
           <Card title={text.resultTitle}>
             <div className="flex flex-col items-start gap-3">
-              <p>{text.resultInvalidLink}</p>
-              <a href={searchHref} className={buttonClass('main')}>
-                {text.bookAnother}
-              </a>
+              <p className="text-body text-ink">{text.resultInvalidLink}</p>
+              <div className="flex flex-wrap gap-3">
+                <a href={signInHref} className={buttonClass('main')}>
+                  {text.signInButton}
+                </a>
+                <a href={searchHref} className={buttonClass('second')}>
+                  {text.bookAnother}
+                </a>
+              </div>
             </div>
           </Card>
         )}
 
-        {phase === 'error' && <Failed words={stateWords} onRetry={() => void load(false)} />}
+        {/* 4.2.10 (T-94): API failure shows exact fallback message, Try again button, and NO amounts. */}
+        {phase === 'error' && (
+          <Card title={text.resultTitle}>
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-body text-ink" role="alert">
+                {text.bookingLoadError}
+              </p>
+              <Button kind="main" onClick={() => void load(false)}>
+                {text.tryAgain}
+              </Button>
+            </div>
+          </Card>
+        )}
 
         {phase === 'ready' && booking && (
           <Card title={text.resultTitle}>
             <div className="flex flex-col gap-4">
+              {/* 1. Booking number and exact 8-status name (4.2.5, T-73). */}
               <div className="flex flex-wrap items-center gap-3">
-                <StatusLabel tone={statusTone(booking.status)}>{statusLabel(booking.status)}</StatusLabel>
+                <StatusLabel tone={statusTone(booking.status)}>{text.resultStatus[booking.status]}</StatusLabel>
                 <span className="text-section font-bold text-ink">
                   {text.bookingReference}: {booking.reference}
                 </span>
               </div>
 
-              {/* 3.5.25 (T-49): show only masked email (a***@example.com). */}
               {booking.guest_email_masked && (
                 <p className="text-body text-muted">
                   {text.resultEmail}: <span className="font-semibold text-ink">{booking.guest_email_masked}</span>
                 </p>
               )}
 
-              {booking.check_in && booking.check_out && (
-                <p className="text-body text-ink">
-                  {formatShortDate(booking.check_in, state.language)} -{' '}
-                  {formatShortDate(booking.check_out, state.language)}
-                  {booking.rooms.length > 0 ? ` · ${booking.rooms.map((r) => r.room_name).join(', ')}` : ''}
-                </p>
-              )}
-
-              {/* 3.5.26 (T-45): exact message when late payment arrived but room is no longer available. */}
+              {/* 4.2.9 (T-93): exact 3.5.26 message for paid_needs_rebooking, NO Pay button. */}
               {booking.status === 'paid_needs_rebooking' && <Note>{text.resultNeedsRoomNotice}</Note>}
 
+              {/* 4.2.8 (T-93): time remaining and expiry for hold. */}
               {booking.status === 'hold' && (
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2 rounded-md border border-outline bg-info-soft/30 p-3">
                   {booking.hold_expires_at && (
-                    <p className="text-body text-ink">
-                      {fill(text.holdExpiresNotice, {
-                        time: formatHotelTime(booking.hold_expires_at, hotel.time_zone, state.language),
-                      })}
-                    </p>
+                    <>
+                      <p className="text-body font-bold text-ink">
+                        {fill(text.holdTimeLeft, { time: formatRemaining(booking.hold_expires_at, nowMs) })}
+                      </p>
+                      <p className="text-small text-muted">
+                        {fill(text.holdExpiresNotice, {
+                          time: formatHotelTime(booking.hold_expires_at, hotel.time_zone, state.language),
+                        })}
+                      </p>
+                    </>
                   )}
                   <p className="text-small text-muted">{text.resultWaitingHint}</p>
                 </div>
               )}
 
-              {/* 4.3.13 & 4.3.14 (T-96): post-return balance status polling & exact timeout notice. */}
               {balancePolling &&
                 (booking.status === 'confirmed' || booking.status === 'checked_in') &&
                 booking.open_parts_count > 0 && <Note>{text.balancePollingHint}</Note>}
               {balanceTimedOut && <Note>{text.balanceWaitTimeout}</Note>}
 
               {booking.status === 'expired' && <Note>{text.resultExpiredNotice}</Note>}
-              {booking.status === 'cancelled' && <Note>{text.resultCancelledNotice}</Note>}
 
-              {/* 3.5.24 (T-49): paid amount, balance, balance due date and receipt numbers. */}
+              {/* 4.5.17 (T-83): Cancelled status shows refund state (waiting, sent with date, or not due) and no Pay button. */}
+              {booking.status === 'cancelled' && (
+                <div className="flex flex-col gap-2">
+                  <Note>{text.resultCancelledNotice}</Note>
+                  {booking.refund_summary && (
+                    <div className="rounded-md border border-outline bg-surface p-3 text-body font-semibold text-ink">
+                      {booking.refund_summary.state === 'waiting' &&
+                        fill(text.refundStateWaiting, { amount: formatRupiah(booking.refund_summary.amount_idr) })}
+                      {booking.refund_summary.state === 'sent' &&
+                        fill(text.refundStateSent, {
+                          amount: formatRupiah(booking.refund_summary.amount_idr),
+                          date: booking.refund_summary.sent_at
+                            ? formatIsoDate(booking.refund_summary.sent_at, hotel.time_zone, state.language)
+                            : '',
+                        })}
+                      {booking.refund_summary.state === 'not_due' && text.refundStateNotDue}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 2. Stay summary: dates, nights, each room's type/rate/guests, and extras (4.2.1, 4.2.6, T-92). */}
+              <div className="flex flex-col gap-2 rounded-md border border-outline p-3">
+                <h2 className="text-body font-bold text-ink">{text.stayDetailsTitle}</h2>
+                {booking.check_in && booking.check_out && (
+                  <p className="text-body text-ink">
+                    {formatShortDate(booking.check_in, state.language)} -{' '}
+                    {formatShortDate(booking.check_out, state.language)} ({nightsLabel})
+                  </p>
+                )}
+                {booking.rooms.length > 0 && (
+                  <ul className="flex flex-col gap-2 text-small">
+                    {booking.rooms.map((room) => (
+                      <li
+                        key={room.id ?? `${room.room_name}-${room.rate_name}-${room.adults}-${room.children}`}
+                        className="flex flex-wrap items-center justify-between gap-2 border-t border-outline/60 pt-2"
+                      >
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-ink">{room.room_name}</span>
+                          {room.rate_name && <span className="text-muted">{room.rate_name}</span>}
+                        </div>
+                        <span className="text-muted">
+                          {fill(text.roomAdultsChildren, {
+                            adults: String(room.adults),
+                            children: String(room.children),
+                          })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {booking.extras.length > 0 && (
+                  <div className="border-t border-outline/60 pt-2 text-small">
+                    <p className="font-semibold text-ink">{text.extrasTitle}</p>
+                    <ul className="mt-1 flex flex-col gap-1">
+                      {booking.extras.map((ex) => (
+                        <li
+                          key={ex.id ?? `${ex.name}-${ex.quantity}-${ex.total_idr}`}
+                          className="flex justify-between gap-4"
+                        >
+                          <span>
+                            {ex.name} x {ex.quantity}
+                          </span>
+                          <span className="font-semibold">{formatRupiah(ex.total_idr)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {/* 4.2.7 (T-92): Staff-added charges posted after booking with date and amount. */}
+              {booking.added_charges && booking.added_charges.length > 0 && (
+                <div className="flex flex-col gap-2 rounded-md border border-outline p-3">
+                  <h2 className="text-body font-bold text-ink">{text.addedChargesTitle}</h2>
+                  <ul className="flex flex-col gap-2 text-small">
+                    {booking.added_charges.map((chg) => (
+                      <li key={chg.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-ink">{chg.description}</span>
+                          <span className="text-muted">{formatLongDate(chg.date, state.language)}</span>
+                        </div>
+                        <span className="font-semibold text-ink">{formatRupiah(chg.amount_idr)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* 3. Money summary: saved total, net paid (payments - refunds), balance and due date (4.2.2, 4.2.3, T-72). */}
               <dl className="flex flex-col gap-2 rounded-md border border-outline p-3 text-body">
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted">{text.lineTotal}</dt>
@@ -421,39 +701,74 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
                 )}
               </dl>
 
-              {/* Payment schedule parts */}
-              {booking.payment_parts.length > 0 && (
-                <div className="flex flex-col gap-2">
-                  <h2 className="text-body font-bold text-ink">{text.paymentScheduleTitle}</h2>
-                  <ul className="flex flex-col gap-2">
-                    {booking.payment_parts.map((part) => {
-                      const statusText = text.partStatus[part.status as keyof typeof text.partStatus] ?? part.status;
-                      return (
-                        <li
-                          key={part.sequence}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-outline px-3 py-2 text-small"
-                        >
-                          <div className="flex flex-col">
-                            <span className="font-semibold text-ink">{part.label}</span>
-                            <span className="text-muted">{formatLongDate(part.due_date, state.language)}</span>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className="font-semibold text-ink">{formatRupiah(part.amount_idr)}</span>
-                            <StatusLabel
-                              tone={part.status === 'paid' ? 'good' : part.status === 'pending' ? 'waiting' : 'bad'}
-                            >
-                              {statusText}
-                            </StatusLabel>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
+              {/* 4.5.14 (T-100): Open guest request with type, time, text, and button to change the text. */}
+              {booking.open_request && (
+                <div className="flex flex-col gap-2 rounded-md border border-outline bg-info-soft/30 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-body font-bold text-ink">{text.openRequestTitle}</h2>
+                    <StatusLabel tone="waiting">{text.requestStatusLabels.open}</StatusLabel>
+                  </div>
+                  <p className="text-small font-semibold text-ink">
+                    {booking.open_request.type === 'cancel' ? text.requestTypeCancel : text.requestTypeChange} ·{' '}
+                    {formatHotelTime(booking.open_request.created_at, hotel.time_zone, state.language)}
+                  </p>
+                  <p className="text-body text-ink">{booking.open_request.message}</p>
+                  {booking.status === 'confirmed' && (
+                    <div>
+                      <Button kind="second" onClick={() => void openRequestModal()}>
+                        {text.editRequestButton}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* 4.4.1 to 4.4.8 (T-78, T-98): receipts list with PDF download and graceful error keeping the row visible. */}
-              {(booking.receipts.length > 0 || booking.refunds.length > 0) && (
+              {!booking.open_request && booking.last_closed_request && (
+                <div className="flex flex-col gap-1 rounded-md border border-outline p-3 text-small">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-ink">{text.requestClosedTitle}</span>
+                    <StatusLabel tone={booking.last_closed_request.status === 'done' ? 'good' : 'bad'}>
+                      {text.requestStatusLabels[booking.last_closed_request.status]}
+                    </StatusLabel>
+                  </div>
+                  {booking.last_closed_request.reply && (
+                    <p className="text-body text-ink">{booking.last_closed_request.reply}</p>
+                  )}
+                </div>
+              )}
+
+              {/* 6. Saved cancel rule with calendar dates (4.2.2, T-72). */}
+              {booking.cancel_rule && (booking.cancel_rule.schedule.length > 0 || booking.cancel_rule.description) && (
+                <div className="flex flex-col gap-2 rounded-md border border-outline p-3 text-small">
+                  <h2 className="text-body font-bold text-ink">{text.cancelRuleTitle}</h2>
+                  {booking.cancel_rule.name && <p className="font-semibold text-ink">{booking.cancel_rule.name}</p>}
+                  {booking.cancel_rule.schedule.length > 0 && (
+                    <ul className="flex flex-col gap-1 text-ink">
+                      {booking.cancel_rule.schedule.map((step) => (
+                        <li key={`${step.from ?? 'start'}-${step.until ?? 'end'}-${step.refund_percent}`}>
+                          {!step.from && step.until && step.refund_percent > 0
+                            ? fill(text.cancelBefore, {
+                                date: formatLongDate(step.until, state.language),
+                                percent: String(step.refund_percent),
+                              })
+                            : step.from && step.until && step.refund_percent > 0
+                              ? fill(text.cancelRange, {
+                                  from: formatLongDate(step.from, state.language),
+                                  until: formatLongDate(step.until, state.language),
+                                  percent: String(step.refund_percent),
+                                })
+                              : step.from && step.refund_percent === 0
+                                ? fill(text.cancelFromNone, { from: formatLongDate(step.from, state.language) })
+                                : text.cancelNone}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {/* 5. Receipts & sent refunds (shown only for statuses that include receipts per 4.2.5 table). */}
+              {hasAction('receipts') && (booking.receipts.length > 0 || booking.refunds.length > 0) && (
                 <div className="flex flex-col gap-2">
                   <h2 className="text-body font-bold text-ink">{text.resultReceipts}</h2>
                   <ul className="flex flex-col gap-2 text-small text-ink">
@@ -488,7 +803,6 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
                     ))}
                   </ul>
 
-                  {/* 4.4.7 (T-98): show each refund sent by staff with date, amount and bank reference. */}
                   {booking.refunds.length > 0 && (
                     <div className="mt-2 flex flex-col gap-2">
                       <h3 className="text-small font-bold text-ink">{text.refundsTitle}</h3>
@@ -519,52 +833,65 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
                 </div>
               )}
 
+              {actionNotice && <Note>{actionNotice}</Note>}
               {actionError && <Note>{actionError}</Note>}
 
-              {/* Action buttons: hold payment/cancel (3.5.6, 3.5.20) + balance payment (4.3.1, 4.3.2, T-74, T-75, T-95). */}
+              {/* Exact action buttons per 4.2.5 status table (T-73, T-81, T-93). */}
               <div className="flex flex-wrap gap-3">
-                {booking.status === 'hold' && booking.latest_payment_url && (
+                {hasAction('pay') && booking.latest_payment_url && (
                   <a href={booking.latest_payment_url} className={buttonClass('main')}>
                     {fill(text.payButton, { amount: formatRupiah(booking.due_idr) })}
                   </a>
                 )}
-                {booking.status === 'hold' && !booking.latest_payment_url && booking.can_retry_payment && (
+                {hasAction('pay') && !booking.latest_payment_url && booking.can_retry_payment && (
                   <Button kind="main" busy={payingMode === 'next'} onClick={() => void onStartPay(false)}>
                     {text.tryPaymentAgain}
                   </Button>
                 )}
-                {booking.status === 'hold' && !confirmCancel && (
-                  <Button kind="second" onClick={() => setConfirmCancel(true)}>
-                    {text.cancelHoldButton}
-                  </Button>
-                )}
 
-                {/* 4.3.1 (T-74): Pay button with amount of the next open part on confirmed/checked-in bookings. */}
-                {booking.can_pay_balance && booking.next_part_amount_idr > 0 && (
+                {hasAction('pay_balance') && booking.can_pay_balance && booking.next_part_amount_idr > 0 && (
                   <Button kind="main" busy={payingMode === 'next'} onClick={() => void onStartPay(false)}>
                     {booking.can_pay_all
                       ? fill(text.payNextPartButton, { amount: formatRupiah(booking.next_part_amount_idr) })
                       : fill(text.payButton, { amount: formatRupiah(booking.next_part_amount_idr) })}
                   </Button>
                 )}
+                {hasAction('pay_balance') &&
+                  booking.can_pay_balance &&
+                  booking.can_pay_all &&
+                  booking.all_open_amount_idr > 0 && (
+                    <Button kind="second" busy={payingMode === 'all'} onClick={() => void onStartPay(true)}>
+                      {fill(text.payAllPartsButton, { amount: formatRupiah(booking.all_open_amount_idr) })}
+                    </Button>
+                  )}
 
-                {/* 4.3.2 (T-75): Pay all open parts in 1 payment when 2 or more parts are open. */}
-                {booking.can_pay_balance && booking.can_pay_all && booking.all_open_amount_idr > 0 && (
-                  <Button kind="second" busy={payingMode === 'all'} onClick={() => void onStartPay(true)}>
-                    {fill(text.payAllPartsButton, { amount: formatRupiah(booking.all_open_amount_idr) })}
+                {hasAction('cancel') && booking.can_cancel !== false && !confirmCancel && (
+                  <Button kind="second" onClick={() => setConfirmCancel(true)}>
+                    {text.cancelHoldButton}
                   </Button>
                 )}
 
-                {(booking.status === 'expired' || booking.status === 'cancelled') && (
-                  <a href={searchHref} className={buttonClass('main')}>
-                    {text.searchAgain}
+                {hasAction('online_check_in') && (
+                  <Button kind="second" onClick={() => setActionNotice(text.onlineCheckInSoon)}>
+                    {text.onlineCheckInButton}
+                  </Button>
+                )}
+
+                {hasAction('ask_cancel_or_change') && (
+                  <Button kind="second" onClick={() => void openRequestModal()}>
+                    {text.askCancelOrChange}
+                  </Button>
+                )}
+
+                {hasAction('whatsapp') && hotelWaLink && (
+                  <a href={hotelWaLink} target="_blank" rel="noopener noreferrer" className={buttonClass('second')}>
+                    {text.whatsappHotel}
                   </a>
                 )}
-                {(booking.status === 'confirmed' ||
-                  booking.status === 'checked_in' ||
-                  booking.status === 'paid_needs_rebooking') && (
-                  <a href={searchHref} className={buttonClass('second')}>
-                    {text.bookAnother}
+
+                {hasAction('book_again') && (
+                  <a href={searchHref} className={buttonClass('main')}>
+                    {text.bookAgain}
                   </a>
                 )}
               </div>
@@ -582,10 +909,87 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
                   </div>
                 </div>
               )}
+
+              {/* Hotel contact summary (4.2.1). */}
+              {booking.hotel && (
+                <div className="border-t border-outline pt-3 text-small text-muted">
+                  <span className="font-semibold text-ink">{text.hotelContactTitle}:</span> {booking.hotel.name}
+                  {booking.hotel.address ? ` · ${booking.hotel.address}` : ''}
+                  {booking.hotel.email ? ` · ${booking.hotel.email}` : ''}
+                  {booking.hotel.whatsapp ? ` · ${booking.hotel.whatsapp}` : ''}
+                </div>
+              )}
             </div>
           </Card>
         )}
       </div>
+
+      {/* Request to cancel or change dialog (4.5.1 to 4.5.14, 4.6.1, 4.11.2, 4.11.5). */}
+      <Dialog
+        open={requestOpen}
+        onClose={() => setRequestOpen(false)}
+        closeText={text.backToBookingButton}
+        title={text.requestModalTitle}
+      >
+        <div className="flex flex-col gap-4">
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-body font-semibold text-ink">{text.requestTypeLabel}</legend>
+            {canOfferCancelOption && (
+              <label className="flex cursor-pointer items-center gap-2 text-body text-ink">
+                <input
+                  type="radio"
+                  name="booking-request-type"
+                  checked={requestType === 'cancel'}
+                  onChange={() => setRequestType('cancel')}
+                />
+                <span>{text.requestTypeCancel}</span>
+              </label>
+            )}
+            <label className="flex cursor-pointer items-center gap-2 text-body text-ink">
+              <input
+                type="radio"
+                name="booking-request-type"
+                checked={requestType === 'change'}
+                onChange={() => setRequestType('change')}
+              />
+              <span>{text.requestTypeChange}</span>
+            </label>
+          </fieldset>
+
+          {/* 4.5.1 & 4.5.8: Refund today shows ONLY when "Cancel the booking" is selected. */}
+          {requestType === 'cancel' && canOfferCancelOption && (
+            <div className="rounded-md border border-outline bg-info-soft/30 p-3 text-body font-semibold text-ink">
+              {loadingPreview
+                ? text.loadingRooms
+                : cancelPreview
+                  ? fill(text.refundTodayLabel, {
+                      amount: formatRupiah(cancelPreview.refund_idr),
+                      percent: String(cancelPreview.percent),
+                    })
+                  : null}
+            </div>
+          )}
+
+          <TextAreaField
+            label={text.requestMessageLabel}
+            hint={text.requestMessageHint}
+            value={requestMessage}
+            maxLength={1000}
+            onChange={(e) => setRequestMessage(e.target.value)}
+          />
+
+          {requestError && <Note>{requestError}</Note>}
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button kind="second" onClick={() => setRequestOpen(false)}>
+              {text.backToBookingButton}
+            </Button>
+            <Button kind="main" busy={sendingRequest} onClick={() => void onSubmitRequest()}>
+              {sendingRequest ? text.sendingRequest : text.sendRequestButton}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </GuestPage>
   );
 }

@@ -129,7 +129,10 @@ export async function reconcilePendingPaymentsJob(
   send: SendEmail,
   paymentGateways: PaymentGatewayRegistry = defaultPaymentGateways(),
   now = new Date(),
-  web = { webUrl: 'http://localhost:3000', baseDomain: 'localhost' },
+  web: { webUrl: string; baseDomain: string; linkSigningKey?: string | undefined } = {
+    webUrl: 'http://localhost:3000',
+    baseDomain: 'localhost',
+  },
 ): Promise<{ checked: number; settled: number }> {
   const accountIds = await listActiveAccountIds(pool);
   let checked = 0;
@@ -171,6 +174,7 @@ export async function reconcilePendingPaymentsJob(
             providerTxnId: statusResult.providerTxnId ?? item.invoiceNumber,
             sanitizedPayload: statusResult.sanitizedPayload ?? {},
             encKeys,
+            linkSigningKey: web.linkSigningKey,
             webUrl: web.webUrl,
             baseDomain: web.baseDomain,
             now,
@@ -229,13 +233,18 @@ export async function sendBalanceRemindersJob(
   encKeys: Keys,
   send: SendEmail,
   now = new Date(),
-  web = { webUrl: 'http://localhost:3000', baseDomain: 'localhost' },
+  web: { webUrl: string; baseDomain: string; linkSigningKey?: string | undefined } = {
+    webUrl: 'http://localhost:3000',
+    baseDomain: 'localhost',
+  },
 ): Promise<{ sent: number }> {
   const accountIds = await listActiveAccountIds(pool);
   let sent = 0;
 
   for (const accountId of accountIds) {
-    const due = await withAccount(pool, accountId, (tx) => listDueBalanceRemindersInTx(tx, accountId, encKeys, now));
+    const due = await withAccount(pool, accountId, (tx) =>
+      listDueBalanceRemindersInTx(tx, accountId, encKeys, now, web.linkSigningKey),
+    );
 
     for (const item of due) {
       const link = buildBookingLink(

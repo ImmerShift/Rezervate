@@ -27,6 +27,8 @@ export async function startTestServer(
     renderReceiptPdf?: (input: import('@rezervate/domain').ReceiptPdfInput) => Uint8Array;
     sendEmail?: SendEmail;
     sendWhatsApp?: SendWhatsApp;
+    linkSigningKey?: string;
+    logger?: import('fastify').FastifyServerOptions['logger'];
   } = {},
 ) {
   const redis = new Redis(readSettings({ REDIS_URL: redisUrl }).REDIS_URL, { maxRetriesPerRequest: 1 });
@@ -79,12 +81,14 @@ export async function startTestServer(
   const server = buildServer({
     version: 'test',
     checks: [],
+    ...(options.logger !== undefined ? { logger: options.logger } : {}),
     staff: {
       pool: database.pool,
       redis,
       baseDomain: 'rezervate.test',
       webUrl: 'https://rezervate.test',
       keys: encKeys,
+      ...(options.linkSigningKey ? { linkSigningKey: options.linkSigningKey } : {}),
       send:
         options.sendEmail ??
         (async (message) => {

@@ -2,7 +2,14 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
-import { createLinkSecret, createTestDatabase, readKeys, sealValue } from '@rezervate/db';
+import {
+  createBookingLinkToken,
+  createLinkSecret,
+  createTestDatabase,
+  deriveLinkSigningKey,
+  readKeys,
+  sealValue,
+} from '@rezervate/db';
 import type { Email, PaymentGatewayAdapter } from '@rezervate/integrations';
 import {
   alertOverdueBalancesJob,
@@ -225,13 +232,7 @@ describe('worker payment jobs (T-46, T-48)', () => {
       [accountId, propertyId, guestId],
     );
     const confirmedId = Number(confirmedResv.id);
-    const tokenEnc = sealValue(encKeys, 'secret-booking-token-t77', {
-      table: 'reservations',
-      column: 'stay_portal_token_enc',
-      accountId,
-      rowId: confirmedId,
-    });
-    await sql('UPDATE reservations SET stay_portal_token_enc = $1 WHERE id = $2', [tokenEnc, confirmedId]);
+    const expectedToken = createBookingLinkToken(deriveLinkSigningKey(encKeys), accountId, 'EXV-2027-00001', 1).token;
     await sql(
       `INSERT INTO payment_schedules (account_id, reservation_id, sequence, label, amount_idr, due_date, status)
        VALUES ($1, $2, 1, 'Deposit', 1009140, '2027-02-01', 'paid'),
@@ -304,7 +305,7 @@ describe('worker payment jobs (T-46, T-48)', () => {
 
     assert.equal(m15Emails.length, 2);
     assert.ok(m15Emails.every((m) => m.to === 'made-balance@example.test' && m.text.includes('EXV-2027-00001')));
-    assert.ok(m15Emails.every((m) => m.text.includes('secret-booking-token-t77')));
+    assert.ok(m15Emails.every((m) => m.text.includes(expectedToken)));
     assert.ok(m15Emails.every((m) => !m.text.includes('EXV-2027-00002')));
 
     const alerts = await sql(

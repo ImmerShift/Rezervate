@@ -167,6 +167,27 @@ export const MESSAGE_CATALOG: Record<string, MessageDefinition> = {
       },
     },
   },
+  M06: {
+    code: 'M06',
+    name: 'Request answer',
+    channels: ['email', 'whatsapp'],
+    allowedFields: ['hotel_name', 'guest_name', 'booking_number', 'staff_answer', 'booking_link'],
+    requiredFields: ['booking_number', 'staff_answer'],
+    isAutomatic: false,
+    defaultSendTime: null,
+    defaultRespectQuietHours: false,
+    isMarketing: false,
+    standard: {
+      en: {
+        subject: 'Update on your request for booking {booking_number}',
+        body: 'Hi {guest_name},\n\n{hotel_name} replied to your request for booking {booking_number}:\n{staff_answer}\n\nView your booking: {booking_link}',
+      },
+      id: {
+        subject: 'Jawaban untuk permintaan reservasi {booking_number}',
+        body: 'Halo {guest_name},\n\n{hotel_name} menjawab permintaan Anda untuk reservasi {booking_number}:\n{staff_answer}\n\nLihat reservasi Anda: {booking_link}',
+      },
+    },
+  },
   M15: {
     code: 'M15',
     name: 'Balance reminder',
@@ -324,6 +345,9 @@ export function sampleMessageFields(language: 'en' | 'id', hotelName = 'Sawah Vi
     refund_amount: formatMessageRupiah(500_000, language),
     refund_date: isId ? '15 Februari 2027' : '15 February 2027',
     bank_reference: 'BCA-20270215-001',
+    staff_answer: isId
+      ? 'Kami belum dapat mengubah tanggal tersebut karena kamar penuh.'
+      : 'We cannot move your stay to those dates because the room is full.',
     booking_link: 'https://sample.rezervate.com/booking/result?token=example',
     payment_link: 'https://checkout.example/pay/example',
     guide_link: 'https://sample.rezervate.com/guide/example',

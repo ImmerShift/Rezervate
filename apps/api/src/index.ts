@@ -24,6 +24,8 @@ function settings() {
       // The address of the website, for the links in emails.
       WEB_URL: z.url().default('http://localhost:3000'),
       ENCRYPTION_KEYS: z.string(),
+      // Optional dedicated HMAC secret for booking private links (4.1.2).
+      LINK_SIGNING_KEY: z.string().optional(),
       // A folder that receives each email as a file. For your own computer.
       MAIL_OUTBOX: z.string().optional(),
       EMAIL_PROVIDER_URL: z.url().optional(),
@@ -86,6 +88,7 @@ const server = buildServer({
     redis,
     baseDomain: config.BASE_DOMAIN,
     keys,
+    linkSigningKey: config.LINK_SIGNING_KEY,
     send,
     webUrl: config.WEB_URL,
     files: createLocalFileStore(config.FILE_DIR),
