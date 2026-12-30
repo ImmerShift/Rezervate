@@ -34,7 +34,12 @@ import {
   type ReceiptPdfInput,
 } from '@rezervate/domain';
 import { toLanguage } from '@rezervate/i18n';
-import { defaultPaymentGateways, type PaymentGatewayRegistry, type SendEmail } from '@rezervate/integrations';
+import {
+  defaultPaymentGateways,
+  type PaymentGatewayRegistry,
+  type SendEmail,
+  type SendWhatsApp,
+} from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -62,6 +67,7 @@ interface PaymentRouteDeps {
   pool: Pool;
   keys: Keys;
   send: SendEmail;
+  sendWhatsApp?: SendWhatsApp | undefined;
   baseDomain: string;
   webUrl: string;
   now: () => Date;
@@ -85,6 +91,7 @@ export function paymentRoutes(
     pool,
     keys,
     send,
+    sendWhatsApp,
     baseDomain,
     webUrl,
     now,
@@ -569,12 +576,18 @@ export function paymentRoutes(
         paidAmountIdr: verified.paidAmountIdr,
         providerTxnId: verified.providerTxnId,
         sanitizedPayload: verified.sanitizedPayload,
+        encKeys: keys,
+        webUrl,
+        baseDomain,
         now: time,
       }),
     );
 
-    await sendSettlementNotifications({ pool, send, keys, webUrl, baseDomain }, gwRow.accountId, outcome, (err, msg) =>
-      request.log.error({ errorName: err.name }, msg),
+    await sendSettlementNotifications(
+      { pool, send, sendWhatsApp, keys, webUrl, baseDomain, now },
+      gwRow.accountId,
+      outcome,
+      (err, msg) => request.log.error({ errorName: err.name }, msg),
     );
 
     return reply.code(200).send({ ok: true });

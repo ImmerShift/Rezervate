@@ -24,6 +24,8 @@ import {
   iotIntegrations,
   iotUnitDevices,
   messageLogs,
+  messageProviderWebhooks,
+  messageTemplates,
   paymentGatewayKeys,
   paymentGateways,
   paymentSchedules,
@@ -54,6 +56,7 @@ import {
   userSessions,
   users,
   weekdayRules,
+  whatsappTemplates,
 } from './schema.ts';
 import { findAccountByHost, parseHost, withAccount } from './tenant.ts';
 import { createTestDatabase } from './testing.ts';
@@ -207,9 +210,27 @@ const ATTACKS: Record<string, { change: string; add: (business: number) => strin
        VALUES (${business}, 'staff', 'email_2fa', 'x', 'x', NOW())`,
   },
   message_logs: {
-    change: "status = 'changed'",
+    change: "status = 'sent'",
     add: (business) =>
-      `INSERT INTO message_logs (account_id, channel, recipient, status) VALUES (${business}, 'email', 'x', 'x')`,
+      `INSERT INTO message_logs (account_id, channel, recipient, status) VALUES (${business}, 'email', 'x', 'sent')`,
+  },
+  message_templates: {
+    change: "body_template = 'changed'",
+    add: (business) =>
+      `INSERT INTO message_templates (account_id, scope_key, event_key, channel, locale, body_template)
+       VALUES (${business}, 'account', 'M03', 'email', 'en', 'x')`,
+  },
+  whatsapp_templates: {
+    change: "status = 'approved'",
+    add: (business) =>
+      `INSERT INTO whatsapp_templates (account_id, name, category, language, status)
+       VALUES (${business}, 'M03', 'utility', 'en', 'pending')`,
+  },
+  message_provider_webhooks: {
+    change: 'updated_at = NOW()',
+    add: (business) =>
+      `INSERT INTO message_provider_webhooks (account_id, provider, webhook_token_hash, webhook_token_enc, signing_secret_enc)
+       VALUES (${business}, 'whatsapp', '${'c'.repeat(64)}', 'x', 'x')`,
   },
   activity_logs: {
     change: "action = 'changed'",
@@ -668,6 +689,9 @@ describe('separation of hotels', () => {
       activityLogs,
       authTokens,
       messageLogs,
+      messageTemplates,
+      whatsappTemplates,
+      messageProviderWebhooks,
       exchangeRates,
       brandLogos,
       guestTexts,

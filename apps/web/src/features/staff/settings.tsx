@@ -7,6 +7,7 @@ import { Tabs } from '@rezervate/ui';
 import { DataTab } from './data-tab.tsx';
 import { HotelTab } from './hotel-tab.tsx';
 import { LookTab } from './look-tab.tsx';
+import { MessagesTab } from './messages-tab.tsx';
 import { MoneyTab } from './money-tab.tsx';
 import { PaymentTab } from './payment-tab.tsx';
 import { useMe } from './staff-shell.tsx';
@@ -24,7 +25,10 @@ export function Settings({ start }: { start?: string | undefined }) {
       </div>
     );
   }
-  const tabs = [{ key: 'hotel', title: words.settings.hotel, content: <HotelTab /> }];
+  const tabs = [
+    { key: 'hotel', title: words.settings.hotel, content: <HotelTab /> },
+    { key: 'messages', title: words.settings.messages, content: <MessagesTab /> },
+  ];
   // Only an owner sees and changes the money, the look, the web address and the guest data.
   if (can(user.role, 'manageStaff')) {
     tabs.push(

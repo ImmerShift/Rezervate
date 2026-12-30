@@ -11,6 +11,7 @@ import {
   type PaymentGatewayRegistry,
   pointsTo,
   type SendEmail,
+  type SendWhatsApp,
   scanWebsite,
   type VerifyTurnstile,
 } from '@rezervate/integrations';
@@ -22,6 +23,7 @@ import * as z from 'zod';
 import { billRoutes } from '../hotel/bill-routes.ts';
 import { iotRoutes } from '../hotel/iot-routes.ts';
 import { issueRoutes } from '../hotel/issue-routes.ts';
+import { staffMessageRoutes } from '../hotel/message-routes.ts';
 import { paymentSettingsRoutes } from '../hotel/payment-settings-routes.ts';
 import { profileRoutes } from '../hotel/profile-routes.ts';
 import { scanRoutes } from '../hotel/scan-routes.ts';
@@ -54,6 +56,7 @@ export interface StaffOptions {
   /** For the secret of the code app. */
   keys: Keys;
   send: SendEmail;
+  sendWhatsApp?: SendWhatsApp | undefined;
   /** The address of the website. A link in an email takes its "https" and port from here. */
   webUrl: string;
   now?: () => Date;
@@ -94,6 +97,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
     baseDomain,
     keys,
     send,
+    sendWhatsApp,
     webUrl,
     now = () => new Date(),
     scan = scanWebsite,
@@ -141,6 +145,7 @@ export const staffRoutes: FastifyPluginAsync<StaffOptions> = async (
   issueRoutes(server, { pool, send, hotel, now });
   iotRoutes(server, { pool, keys, webUrl, hotel, now });
   billRoutes(server, { pool, hotel, now });
+  staffMessageRoutes(server, { pool, keys, send, sendWhatsApp, webUrl, hotel, now });
 
   // shortcut: the limit counts each person, not each sender. 1 sender can try many names, and each try
   // costs the server 64 MB for a moment. Build file 20 adds the limit for each address.

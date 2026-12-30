@@ -2,7 +2,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
 import { hashLinkSecret } from './link-secret.ts';
-import { accounts, iotIntegrations, paymentGatewayKeys } from './schema.ts';
+import { accounts, guests, iotIntegrations, messageProviderWebhooks, paymentGatewayKeys } from './schema.ts';
 import { inTransaction } from './transaction-scope.ts';
 
 export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
@@ -134,6 +134,55 @@ export async function findIotIntegrationByWebhookToken(
             eq(iotIntegrations.isActive, true),
           ),
         )
+        .limit(1);
+      return row ?? null;
+    }),
+  );
+}
+
+/**
+ * Resolves the single guest row matching a public marketing opt-out stop token (23.5.9, F09).
+ */
+export async function findGuestByStopToken(
+  pool: pg.Pool,
+  token: string,
+): Promise<{ id: number; accountId: number; email: string | null; marketingOptedOutAt: Date | null } | null> {
+  if (!token || token.length < 16 || token.length > 200) return null;
+  const hash = hashLinkSecret(token);
+  return inTransaction(() =>
+    transactionOnOwnConnection(pool, async (tx) => {
+      await tx.execute(sql`select set_config('app.lookup_stop_token_hash', ${hash}, true)`);
+      const [row] = await tx
+        .select({
+          id: guests.id,
+          accountId: guests.accountId,
+          email: guests.email,
+          marketingOptedOutAt: guests.marketingOptedOutAt,
+        })
+        .from(guests)
+        .where(eq(guests.marketingStopTokenHash, hash))
+        .limit(1);
+      return row ?? null;
+    }),
+  );
+}
+
+/**
+ * Resolves the single message status webhook configuration row for an inbound provider callback token (23.2.11, F08).
+ */
+export async function findMessageWebhookByToken(
+  pool: pg.Pool,
+  token: string,
+): Promise<typeof messageProviderWebhooks.$inferSelect | null> {
+  if (!token || token.length < 16 || token.length > 200) return null;
+  const hash = hashLinkSecret(token);
+  return inTransaction(() =>
+    transactionOnOwnConnection(pool, async (tx) => {
+      await tx.execute(sql`select set_config('app.lookup_message_webhook_hash', ${hash}, true)`);
+      const [row] = await tx
+        .select()
+        .from(messageProviderWebhooks)
+        .where(eq(messageProviderWebhooks.webhookTokenHash, hash))
         .limit(1);
       return row ?? null;
     }),

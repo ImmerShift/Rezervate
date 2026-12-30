@@ -1,5 +1,11 @@
 import { assertSafeDatabaseUser, createPool, pingDatabase, readKeys } from '@rezervate/db';
-import { createLocalFileStore, createOutbox, createTurnstileVerifier, type SendEmail } from '@rezervate/integrations';
+import {
+  createHttpEmailProvider,
+  createLocalFileStore,
+  createOutbox,
+  createTurnstileVerifier,
+  type SendEmail,
+} from '@rezervate/integrations';
 import { databaseUrl, port, readSettings, redisUrl, SettingsError } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import * as z from 'zod';
@@ -20,6 +26,9 @@ function settings() {
       ENCRYPTION_KEYS: z.string(),
       // A folder that receives each email as a file. For your own computer.
       MAIL_OUTBOX: z.string().optional(),
+      EMAIL_PROVIDER_URL: z.url().optional(),
+      EMAIL_PROVIDER_API_KEY: z.string().optional(),
+      EMAIL_FROM_ADDRESS: z.string().optional(),
       // The folder of the hotel photos.
       // shortcut: a folder on this computer, use cloud storage when there is more than 1 server.
       FILE_DIR: z.string().default('.data/files'),
@@ -48,7 +57,16 @@ const keys = readKeys(config.ENCRYPTION_KEYS);
 const noEmail: SendEmail = async () => {
   throw new Error('No email provider is set.');
 };
-const send = config.MAIL_OUTBOX ? createOutbox(config.MAIL_OUTBOX) : noEmail;
+const send =
+  config.EMAIL_PROVIDER_URL && config.EMAIL_PROVIDER_API_KEY && config.EMAIL_FROM_ADDRESS
+    ? createHttpEmailProvider({
+        endpoint: config.EMAIL_PROVIDER_URL,
+        apiKey: config.EMAIL_PROVIDER_API_KEY,
+        fromAddress: config.EMAIL_FROM_ADDRESS,
+      })
+    : config.MAIL_OUTBOX
+      ? createOutbox(config.MAIL_OUTBOX)
+      : noEmail;
 const pool = createPool(config.DATABASE_URL);
 try {
   await assertSafeDatabaseUser(pool);

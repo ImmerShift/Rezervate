@@ -1,17 +1,18 @@
 // Payment link creation (outside DB transaction, 3.5.1 to 3.5.7, 4.3.1 to 4.3.12) and settlement notifications (M01, M03, M08, M09, M17).
+import { randomUUID } from 'node:crypto';
 import {
   accounts,
   guests,
   type Keys,
-  openValue,
+  listDueQueuedMessagesInTx,
   type Pool,
   paymentGatewayKeys,
   paymentSchedules,
   payments,
   properties,
+  recordMessageAttemptOutcomeInTx,
   reservations,
   type SettlePaymentOutcome,
-  updateMessageLogStatusInTx,
   users,
   withAccount,
 } from '@rezervate/db';
@@ -21,12 +22,14 @@ import {
   MAX_PAYMENT_LINKS_PER_PART,
   paymentLinkExpiry,
 } from '@rezervate/domain';
-import { formatRupiah, toLanguage } from '@rezervate/i18n';
+import { formatRupiah } from '@rezervate/i18n';
 import {
   defaultPaymentGateways,
+  isRecipientRefusedError,
   type PaymentEnvironment,
   type PaymentGatewayRegistry,
   type SendEmail,
+  type SendWhatsApp,
 } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
@@ -322,15 +325,87 @@ export async function issuePaymentLinkForBooking(
   }
 }
 
-/** Sends M01/M03/M17/M08/M09 emails outside the database transaction after payment settlement (3.5.12, 3.5.16, 3.5.17, 4.3.4). */
+/** Delivers queued outbox messages for a reservation outside DB transactions; failures never block bookings (23.2.9). */
+export async function flushQueuedMessagesForReservation(
+  {
+    pool,
+    send,
+    sendWhatsApp,
+    now = () => new Date(),
+  }: { pool: Pool; send: SendEmail; sendWhatsApp?: SendWhatsApp | undefined; now?: () => Date },
+  accountId: number,
+  reservationId: number,
+  logError: (err: Error, msg: string) => void = () => {},
+): Promise<void> {
+  const time = now();
+  const due = await withAccount(pool, accountId, (tx) =>
+    listDueQueuedMessagesInTx(tx, accountId, time, 50, reservationId),
+  );
+  for (const item of due) {
+    if (item.channel === 'email' && item.guestEmailBounced) continue;
+    try {
+      let providerMessageId = `msg-${randomUUID()}`;
+      if (item.channel === 'whatsapp') {
+        if (!sendWhatsApp) throw Object.assign(new Error('WhatsApp provider unavailable'), { refusedAddress: true });
+        const res = await sendWhatsApp({
+          to: item.recipient,
+          templateCode: item.templateKey,
+          locale: item.locale,
+          text: item.body,
+        });
+        if (res?.providerMessageId) providerMessageId = res.providerMessageId;
+      } else {
+        const res = await send({
+          to: item.recipient,
+          subject: item.subject,
+          text: item.body,
+          fromName: item.hotelName,
+          ...(item.hotelEmail ? { replyTo: item.hotelEmail } : {}),
+          ...(item.isMarketing && item.stopLink ? { listUnsubscribeUrl: item.stopLink } : {}),
+        });
+        if (res?.providerMessageId) providerMessageId = res.providerMessageId;
+      }
+      await withAccount(pool, accountId, (tx) =>
+        recordMessageAttemptOutcomeInTx(tx, {
+          accountId,
+          item,
+          outcome: { kind: 'sent', providerMessageId },
+          now: time,
+        }),
+      );
+    } catch (error) {
+      const err = error as Error;
+      logError(err, `${item.templateKey} delivery failed; scheduled for retry`);
+      await withAccount(pool, accountId, (tx) =>
+        recordMessageAttemptOutcomeInTx(tx, {
+          accountId,
+          item,
+          outcome: isRecipientRefusedError(err)
+            ? { kind: 'refused', reason: err.message || 'Recipient refused' }
+            : { kind: 'transient_error', reason: err.message || err.name || 'Send failed' },
+          now: time,
+        }),
+      );
+    }
+  }
+}
+
+/** Sends M01/M03/M17/M08/M09 emails outside the database transaction after payment settlement (3.5.12, 3.5.16, 3.5.17, 4.3.4, 23.2.1, 23.2.9). */
 export async function sendSettlementNotifications(
   {
     pool,
     send,
-    keys,
-    webUrl,
-    baseDomain,
-  }: { pool: Pool; send: SendEmail; keys?: Keys; webUrl?: string; baseDomain?: string },
+    sendWhatsApp,
+    now = () => new Date(),
+  }: {
+    pool: Pool;
+    send: SendEmail;
+    sendWhatsApp?: SendWhatsApp | undefined;
+    keys?: Keys;
+    webUrl?: string;
+    baseDomain?: string;
+    now?: () => Date;
+  },
   accountId: number,
   outcome: SettlePaymentOutcome,
   logError: (err: Error, msg: string) => void = () => {},
@@ -345,59 +420,14 @@ export async function sendSettlementNotifications(
     return;
   }
 
-  // 4.3.4 (T-76): M03 Payment received to guest with amount, receipt number, balance left and booking link.
+  // 4.3.4 & 23.2.1 (T-76, T-400): M03 was queued atomically inside settleGatewayPaymentInTx; deliver outside tx.
   if (outcome.kind === 'payment_recorded') {
-    if (!outcome.guestEmail) return;
-    let token: string | null = null;
-    if (keys && outcome.bookingTokenEnc) {
-      try {
-        token = openValue(keys, outcome.bookingTokenEnc, {
-          table: 'reservations',
-          column: 'stay_portal_token_enc',
-          accountId,
-          rowId: outcome.reservationId,
-        });
-      } catch {
-        token = null;
-      }
-    }
-    const link =
-      webUrl && baseDomain && outcome.accountSlug
-        ? bookingPageUrl(
-            webUrl,
-            baseDomain,
-            { slug: outcome.accountSlug, customDomain: outcome.customDomain ?? null },
-            token,
-          )
-        : null;
-    const isId = toLanguage(outcome.guestLocale) === 'id';
-    const receiptText = outcome.receiptNumber ?? '-';
-    const linkLine = link ? `\n${link}` : '';
-    const email = {
-      to: outcome.guestEmail,
-      subject: isId
-        ? `Pembayaran diterima untuk reservasi ${outcome.reference}`
-        : `Payment received for booking ${outcome.reference}`,
-      text: isId
-        ? `Halo ${outcome.guestName},\n\nKami telah menerima pembayaran Anda untuk reservasi ${outcome.reference}.\nJumlah dibayar: ${formatRupiah(outcome.paidAmountIdr)}\nNomor kwitansi: ${receiptText}\nSisa tagihan: ${formatRupiah(outcome.balanceIdr)}.${linkLine}`
-        : `Hi ${outcome.guestName},\n\nWe received your payment for booking ${outcome.reference}.\nAmount paid: ${formatRupiah(outcome.paidAmountIdr)}\nReceipt number: ${receiptText}\nBalance remaining: ${formatRupiah(outcome.balanceIdr)}.${linkLine}`,
-    };
-    if (outcome.queuedMessageId) {
-      let failure: Error | undefined;
-      try {
-        await send(email);
-      } catch (err) {
-        failure = err as Error;
-        logError(failure, 'M03 email failed');
-      }
-      await withAccount(pool, accountId, (tx) =>
-        updateMessageLogStatusInTx(tx, outcome.queuedMessageId as number, failure ? 'failed' : 'sent', failure?.name),
-      );
-    } else {
-      await sendStaffEmail({ pool, send }, accountId, 'M03', email).catch((err: Error) =>
-        logError(err, 'M03 email failed'),
-      );
-    }
+    await flushQueuedMessagesForReservation(
+      { pool, send, sendWhatsApp, now },
+      accountId,
+      outcome.reservationId,
+      logError,
+    );
     return;
   }
 
@@ -433,17 +463,13 @@ export async function sendSettlementNotifications(
   }
 
   if (outcome.kind === 'confirmed') {
-    // 3.5.17 (T-43): M01 to guest, M17 to owner, manager and front desk.
-    if (outcome.guestEmail) {
-      const isId = toLanguage(outcome.guestLocale) === 'id';
-      await sendStaffEmail({ pool, send }, accountId, 'M01', {
-        to: outcome.guestEmail,
-        subject: isId ? `Reservasi dikonfirmasi: ${outcome.reference}` : `Booking confirmed: ${outcome.reference}`,
-        text: isId
-          ? `Halo ${outcome.guestName},\n\nReservasi Anda ${outcome.reference} telah dikonfirmasi.\nDibayar: ${formatRupiah(outcome.paidAmountIdr)} (Kwitansi ${outcome.receiptNumber ?? '-'}).\nTotal: ${formatRupiah(outcome.totalIdr)}.`
-          : `Hi ${outcome.guestName},\n\nYour booking ${outcome.reference} is confirmed.\nPaid: ${formatRupiah(outcome.paidAmountIdr)} (Receipt ${outcome.receiptNumber ?? '-'}).\nTotal: ${formatRupiah(outcome.totalIdr)}.`,
-      }).catch((err: Error) => logError(err, 'M01 email failed'));
-    }
+    // 3.5.17 & 23.2.1 (T-43, T-400): deliver atomically queued M01 (email + WhatsApp) and M17 to staff.
+    await flushQueuedMessagesForReservation(
+      { pool, send, sendWhatsApp, now },
+      accountId,
+      outcome.reservationId,
+      logError,
+    );
 
     const receivers = staffRows.filter((u) => u.email && ['owner', 'manager', 'reservations'].includes(u.role));
     for (const staff of receivers) {

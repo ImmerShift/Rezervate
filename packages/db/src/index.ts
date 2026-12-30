@@ -30,6 +30,24 @@ export {
   updateIssueStatusInTx,
 } from './issues.ts';
 export { createLinkSecret, hashLinkSecret, matchesLinkSecret } from './link-secret.ts';
+export {
+  applyProviderStatusEventsInTx,
+  type DueMessageItem,
+  ensureGuestStopTokenInTx,
+  ensureMessageWebhookInTx,
+  listBookingMessagesInTx,
+  listDueQueuedMessagesInTx,
+  purgeOldMessageLogsInTx,
+  type QueueGuestMessageInput,
+  type QueueMessageOutcome,
+  queueDueStayMessagesInTx,
+  queueGuestMessageInTx,
+  recordMarketingOptOutInTx,
+  recordMessageAttemptOutcomeInTx,
+  resendBookingMessageInTx,
+  resolveMessageTemplateInTx,
+  updateBookingGuestEmailInTx,
+} from './messages.ts';
 export { migrate } from './migrate.ts';
 export { firstNightInUse, lockHotel, openNights, releaseItemNights, setRoomsInside, takeNights } from './nights.ts';
 export { hashPassword, isWeakPassword, temporaryPassword, verifyPassword } from './password.ts';
@@ -74,6 +92,8 @@ export {
   iotIntegrations,
   iotUnitDevices,
   messageLogs,
+  messageProviderWebhooks,
+  messageTemplates,
   paymentGatewayKeys,
   paymentGateways,
   paymentSchedules,
@@ -106,11 +126,14 @@ export {
   userSessions,
   users,
   weekdayRules,
+  whatsappTemplates,
 } from './schema.ts';
 export {
   findAccountByHost,
   findGatewayKeyByWebhookToken,
+  findGuestByStopToken,
   findIotIntegrationByWebhookToken,
+  findMessageWebhookByToken,
   listActiveAccountIds,
   parseHost,
   type Transaction,

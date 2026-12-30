@@ -173,6 +173,21 @@ export async function createTestDatabase() {
         [accountId, `owner@${slug}.example.test`],
       );
       await client.query(
+        `INSERT INTO message_templates (account_id, scope_key, event_key, channel, locale, subject, body_template)
+         VALUES ($1, 'account', 'M01', 'email', 'en', 'Booking confirmed: {booking_number}', 'Your booking {booking_number} is confirmed.')`,
+        [accountId],
+      );
+      await client.query(
+        `INSERT INTO whatsapp_templates (account_id, name, category, language, status)
+         VALUES ($1, 'M01', 'utility', 'en', 'pending')`,
+        [accountId],
+      );
+      await client.query(
+        `INSERT INTO message_provider_webhooks (account_id, provider, webhook_token_hash, webhook_token_enc, signing_secret_enc)
+         VALUES ($1, 'email', $2, 'v1:placeholder', 'v1:placeholder')`,
+        [accountId, `msgwh-${slug}`.padEnd(64, '0').slice(0, 64)],
+      );
+      await client.query(
         `INSERT INTO search_logs (account_id, check_in, check_out, nights, adults, children, result, locale, display_currency)
          VALUES ($1, '2030-01-01', '2030-01-03', 2, 2, 0, 'available', 'en', 'IDR')`,
         [accountId],

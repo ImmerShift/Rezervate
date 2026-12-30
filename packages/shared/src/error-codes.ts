@@ -70,6 +70,12 @@ export const ERROR_CODES = {
   holdEnded: 'HOLD_ENDED',
   paymentNotDue: 'PAYMENT_NOT_DUE',
   fileNotReady: 'FILE_NOT_READY',
+  // Messages by email and WhatsApp (23.12).
+  fieldUnknown: 'FIELD_UNKNOWN',
+  fieldRequired: 'FIELD_REQUIRED',
+  templateNotApproved: 'TEMPLATE_NOT_APPROVED',
+  noConsent: 'NO_CONSENT',
+  requestRefused: 'REQUEST_REFUSED',
   // The website scan, not yet in the SRS.
   siteUnreadable: 'SITE_UNREADABLE',
   siteParked: 'SITE_PARKED',

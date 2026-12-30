@@ -149,15 +149,78 @@ export const authTokens = pgTable('auth_verification_tokens', {
 export const messageLogs = pgTable('message_logs', {
   id: id(),
   accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  propertyId: bigint('property_id', { mode: 'number' }),
   reservationId: bigint('reservation_id', { mode: 'number' }),
+  guestId: bigint('guest_id', { mode: 'number' }),
   channel: varchar('channel', { length: 24 }).notNull(),
   recipient: varchar('recipient', { length: 190 }).notNull(),
+  locale: varchar('locale', { length: 8 }).notNull().default('en'),
   templateKey: varchar('template_key', { length: 64 }),
-  status: varchar('status', { length: 24 }).notNull(),
+  isMarketing: boolean('is_marketing').notNull().default(false),
+  respectQuietHours: boolean('respect_quiet_hours').notNull().default(false),
+  subject: varchar('subject', { length: 255 }),
+  body: text('body'),
+  payload: jsonb('payload').$type<Record<string, unknown>>(),
+  status: varchar('status', { length: 24 })
+    .$type<'queued' | 'held' | 'sent' | 'delivered' | 'read' | 'failed'>()
+    .notNull(),
+  attempts: smallint('attempts').notNull().default(0),
+  nextAttemptAt: moment('next_attempt_at'),
+  sentAt: moment('sent_at'),
+  deliveredAt: moment('delivered_at'),
+  readAt: moment('read_at'),
+  fallbackNote: varchar('fallback_note', { length: 255 }),
   providerMessageId: varchar('provider_message_id', { length: 160 }),
   errorMessage: text('error_message'),
   sendKey: varchar('send_key', { length: 160 }),
   createdAt: time('created_at'),
+});
+
+export const messageTemplates = pgTable('message_templates', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  scopeKey: varchar('scope_key', { length: 32 }).notNull().default('account'),
+  eventKey: varchar('event_key', { length: 48 }).notNull(),
+  channel: varchar('channel', { length: 16 }).$type<'email' | 'whatsapp'>().notNull(),
+  locale: varchar('locale', { length: 8 }).$type<'en' | 'id'>().notNull().default('en'),
+  subject: varchar('subject', { length: 200 }),
+  bodyTemplate: text('body_template').notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  sendTime: varchar('send_time', { length: 5 }),
+  updatedAt: time('updated_at'),
+});
+
+export const whatsappTemplates = pgTable('whatsapp_templates', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  metaTemplateId: varchar('meta_template_id', { length: 128 }),
+  name: varchar('name', { length: 128 }).notNull(),
+  category: varchar('category', { length: 24 })
+    .$type<'utility' | 'marketing' | 'authentication'>()
+    .notNull()
+    .default('utility'),
+  language: varchar('language', { length: 16 }).notNull().default('en'),
+  status: varchar('status', { length: 24 })
+    .$type<'approved' | 'pending' | 'rejected' | 'paused'>()
+    .notNull()
+    .default('pending'),
+  headerMediaType: varchar('header_media_type', { length: 16 })
+    .$type<'none' | 'image' | 'video' | 'document'>()
+    .notNull()
+    .default('none'),
+  componentsJson: jsonb('components_json').$type<Record<string, unknown>>().notNull().default({}),
+  lastSyncedAt: moment('last_synced_at'),
+  createdAt: time('created_at'),
+});
+
+export const messageProviderWebhooks = pgTable('message_provider_webhooks', {
+  id: id(),
+  accountId: bigint('account_id', { mode: 'number' }).notNull(),
+  provider: varchar('provider', { length: 24 }).$type<'email' | 'whatsapp'>().notNull(),
+  webhookTokenHash: char('webhook_token_hash', { length: 64 }).notNull(),
+  webhookTokenEnc: text('webhook_token_enc').notNull(),
+  signingSecretEnc: text('signing_secret_enc').notNull(),
+  updatedAt: time('updated_at'),
 });
 
 export const exchangeRates = pgTable('exchange_rates', {
@@ -463,6 +526,12 @@ export const guests = pgTable('guests', {
   countryCode: char('country_code', { length: 2 }),
   preferredLocale: varchar('preferred_locale', { length: 8 }).notNull().default('en'),
   marketingOptIn: boolean('marketing_opt_in').notNull().default(false),
+  marketingOptedOutAt: moment('marketing_opted_out_at'),
+  marketingStopTokenHash: char('marketing_stop_token_hash', { length: 64 }),
+  marketingStopTokenEnc: text('marketing_stop_token_enc'),
+  emailBouncedAt: moment('email_bounced_at'),
+  emailBounceReason: varchar('email_bounce_reason', { length: 255 }),
+  whatsappBouncedAt: moment('whatsapp_bounced_at'),
   status: varchar('status', { length: 24 }).$type<'none' | 'vip' | 'do_not_book'>().notNull().default('none'),
   notes: text('notes'),
   anonymizedAt: moment('anonymized_at'),

@@ -28,6 +28,7 @@ import {
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMe } from '../staff/staff-shell.tsx';
+import { BookingMessagesCard } from './booking-messages.tsx';
 
 interface BillLine {
   id: number;
@@ -420,6 +421,8 @@ export function BookingBill({ bookingId }: { bookingId: number }) {
           ]}
         />
       </Card>
+
+      <BookingMessagesCard bookingId={bookingId} />
 
       {/* C13 Add charge modal (T-238) */}
       <Dialog

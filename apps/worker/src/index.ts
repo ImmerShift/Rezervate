@@ -1,9 +1,16 @@
 import { assertSafeDatabaseUser, createPool, readKeys } from '@rezervate/db';
-import { createOutbox, defaultIotRegistry, defaultPaymentGateways, type SendEmail } from '@rezervate/integrations';
+import {
+  createHttpEmailProvider,
+  createOutbox,
+  defaultIotRegistry,
+  defaultPaymentGateways,
+  type SendEmail,
+} from '@rezervate/integrations';
 import { databaseUrl, optionalText, readSettings, redisUrl, requiredText, SettingsError } from '@rezervate/shared';
 import { refreshRates } from './exchange-rates.ts';
 import { dispatchDueIotCommandsJob } from './iot-jobs.ts';
 import { dispatchDueIssueNotificationsJob, escalateOverdueIssuesJob } from './issue-jobs.ts';
+import { processMessageQueueJob, purgeOldMessageLogsJob, queueDueStayMessagesJob } from './message-jobs.ts';
 import {
   alertOverdueBalancesJob,
   reconcilePendingPaymentsJob,
@@ -20,6 +27,9 @@ function settings() {
       DATABASE_URL: databaseUrl,
       ENCRYPTION_KEYS: requiredText,
       MAIL_OUTBOX: optionalText,
+      EMAIL_PROVIDER_URL: optionalText,
+      EMAIL_PROVIDER_API_KEY: optionalText,
+      EMAIL_FROM_ADDRESS: optionalText,
       WEB_URL: optionalText,
       BASE_DOMAIN: optionalText,
     });
@@ -36,7 +46,16 @@ const encKeys = readKeys(config.ENCRYPTION_KEYS);
 const noEmail: SendEmail = async () => {
   throw new Error('No email provider is set.');
 };
-const send = config.MAIL_OUTBOX ? createOutbox(config.MAIL_OUTBOX) : noEmail;
+const send =
+  config.EMAIL_PROVIDER_URL && config.EMAIL_PROVIDER_API_KEY && config.EMAIL_FROM_ADDRESS
+    ? createHttpEmailProvider({
+        endpoint: config.EMAIL_PROVIDER_URL,
+        apiKey: config.EMAIL_PROVIDER_API_KEY,
+        fromAddress: config.EMAIL_FROM_ADDRESS,
+      })
+    : config.MAIL_OUTBOX
+      ? createOutbox(config.MAIL_OUTBOX)
+      : noEmail;
 const paymentGateways = defaultPaymentGateways();
 const iotRegistry = defaultIotRegistry();
 
@@ -59,6 +78,9 @@ const system = startSystemQueue(config.REDIS_URL, undefined, {
   'payment-status': () => reconcilePendingPaymentsJob(pool, encKeys, send, paymentGateways, new Date(), web),
   'balance-reminders': () => sendBalanceRemindersJob(pool, encKeys, send, new Date(), web),
   'overdue-balances': () => alertOverdueBalancesJob(pool),
+  'message-queue': () => processMessageQueueJob(pool, { sendEmail: send }),
+  'stay-messages': () => queueDueStayMessagesJob(pool, encKeys, new Date(), web),
+  'purge-old-messages': () => purgeOldMessageLogsJob(pool),
   'issue-notifications': () => dispatchDueIssueNotificationsJob(pool, send),
   'issue-escalations': () => escalateOverdueIssuesJob(pool, send),
   'iot-commands': () => dispatchDueIotCommandsJob(pool, encKeys, send, iotRegistry),
@@ -80,6 +102,10 @@ await system.queue.upsertJobScheduler('payment-status', { every: 60_000 });
 // Hourly: M15 balance reminders at 09:00 hotel time (4.3.5 to 4.3.7) and overdue staff alerts at 10:00 hotel time (4.3.8).
 await system.queue.upsertJobScheduler('balance-reminders', { pattern: '0 * * * *' });
 await system.queue.upsertJobScheduler('overdue-balances', { pattern: '0 * * * *' });
+// Section 23.11 timed message jobs: queue every 10s, stay messages every 5m, 24-month purge daily 03:00 Bali time.
+await system.queue.upsertJobScheduler('message-queue', { every: 10_000 });
+await system.queue.upsertJobScheduler('stay-messages', { every: 300_000 });
+await system.queue.upsertJobScheduler('purge-old-messages', { pattern: '0 3 * * *', tz: 'Asia/Makassar' });
 await system.queue.upsertJobScheduler('issue-notifications', { every: 60_000 });
 await system.queue.upsertJobScheduler('issue-escalations', { every: 60_000 });
 await system.queue.upsertJobScheduler('iot-commands', { every: 60_000 });

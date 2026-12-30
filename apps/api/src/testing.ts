@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createTestDatabase, readKeys, withAccount } from '@rezervate/db';
 import { ROLES, type Role } from '@rezervate/domain';
-import { createLocalFileStore, type Email, type PaymentGatewayRegistry } from '@rezervate/integrations';
+import {
+  createLocalFileStore,
+  type Email,
+  type PaymentGatewayRegistry,
+  type SendEmail,
+  type SendWhatsApp,
+  type WhatsAppMessage,
+} from '@rezervate/integrations';
 import { readSettings, redisUrl } from '@rezervate/shared';
 import { Redis } from 'ioredis';
 import { buildServer } from './server.ts';
@@ -18,6 +25,8 @@ export async function startTestServer(
     skipSecondCode?: boolean;
     withSampleBooking?: boolean;
     renderReceiptPdf?: (input: import('@rezervate/domain').ReceiptPdfInput) => Uint8Array;
+    sendEmail?: SendEmail;
+    sendWhatsApp?: SendWhatsApp;
   } = {},
 ) {
   const redis = new Redis(readSettings({ REDIS_URL: redisUrl }).REDIS_URL, { maxRetriesPerRequest: 1 });
@@ -65,6 +74,8 @@ export async function startTestServer(
 
   const folder = await mkdtemp(path.join(tmpdir(), 'rzv-api-'));
   const sent: Email[] = [];
+  const sentWhatsApp: WhatsAppMessage[] = [];
+  const encKeys = readKeys(`1:${randomBytes(32).toString('base64')}`);
   const server = buildServer({
     version: 'test',
     checks: [],
@@ -73,10 +84,19 @@ export async function startTestServer(
       redis,
       baseDomain: 'rezervate.test',
       webUrl: 'https://rezervate.test',
-      keys: readKeys(`1:${randomBytes(32).toString('base64')}`),
-      send: async (message) => {
-        sent.push(message);
-      },
+      keys: encKeys,
+      send:
+        options.sendEmail ??
+        (async (message) => {
+          sent.push(message);
+          return { providerMessageId: `test-email-${sent.length}` };
+        }),
+      sendWhatsApp:
+        options.sendWhatsApp ??
+        (async (message) => {
+          sentWhatsApp.push(message);
+          return { providerMessageId: `test-wa-${sentWhatsApp.length}` };
+        }),
       files: createLocalFileStore(folder),
       now,
       ...(options.paymentGateways ? { paymentGateways: options.paymentGateways } : {}),
@@ -89,7 +109,9 @@ export async function startTestServer(
   return {
     database,
     redis,
+    keys: encKeys,
     sent,
+    sentWhatsApp,
     a,
     b,
     sql,

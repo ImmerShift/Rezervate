@@ -36,6 +36,7 @@ import {
   type FileStore,
   type PaymentGatewayRegistry,
   type SendEmail,
+  type SendWhatsApp,
   type VerifyTurnstile,
 } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
@@ -46,6 +47,7 @@ import * as z from 'zod';
 import { sendStaffEmail } from '../staff/staff-email.ts';
 import { publicIotWebhookRoutes } from './iot-routes.ts';
 import { publicIssueRoutes } from './issue-routes.ts';
+import { publicMessageRoutes } from './message-routes.ts';
 import { issuePaymentLinkForBooking } from './payment-flow.ts';
 import { paymentRoutes } from './payment-routes.ts';
 import { isPaymentTestMode } from './payment-settings-routes.ts';
@@ -339,6 +341,7 @@ interface PublicDeps {
   webUrl: string;
   files: FileStore;
   send: SendEmail;
+  sendWhatsApp?: SendWhatsApp | undefined;
   now: () => Date;
   verifyTurnstile?: VerifyTurnstile;
   turnstileSiteKey?: string | null;
@@ -357,6 +360,7 @@ export function publicRoutes(
     webUrl,
     files,
     send,
+    sendWhatsApp,
     now,
     verifyTurnstile = createTurnstileVerifier(undefined, baseDomain === 'localhost' || baseDomain === 'rezervate.test'),
     turnstileSiteKey = null,
@@ -365,9 +369,10 @@ export function publicRoutes(
     renderReceiptPdf,
   }: PublicDeps,
 ) {
-  paymentRoutes(server, { pool, keys, send, baseDomain, webUrl, now, paymentGateways, renderReceiptPdf });
+  paymentRoutes(server, { pool, keys, send, sendWhatsApp, baseDomain, webUrl, now, paymentGateways, renderReceiptPdf });
   publicIssueRoutes(server, { pool, send, baseDomain, now });
   publicIotWebhookRoutes(server, { pool, send, now });
+  publicMessageRoutes(server, { pool, keys, now });
   // The logo is public: it is on each guest page.
   server.get('/public/logo', async (request, reply) => {
     const accountId = await findAccountByHost(pool, request.hostname, baseDomain);

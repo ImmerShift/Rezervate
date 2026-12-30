@@ -1,4 +1,4 @@
-export { pointsTo } from './dns.ts';
+export { checkEmailDomainAuth, type EmailDomainAuthResult, pointsTo, type ReadTxt } from './dns.ts';
 export { fetchIdrRates } from './exchange-rates.ts';
 export { createLocalFileStore, type FileStore } from './file-store.ts';
 export {
@@ -10,7 +10,19 @@ export {
   type IotExecuteResult,
   type IotProviderAdapter,
 } from './iot.ts';
-export { createOutbox, type Email, type SendEmail } from './mail.ts';
+export {
+  createHttpEmailProvider,
+  createOutbox,
+  type Email,
+  type EmailSendResult,
+  isRecipientRefusedError,
+  type MessageAdapters,
+  RecipientRefusedError,
+  type SendEmail,
+  type SendWhatsApp,
+  type WhatsAppMessage,
+  type WhatsAppSendResult,
+} from './mail.ts';
 export {
   type CreateLinkInput,
   type CreateLinkResult,

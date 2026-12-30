@@ -6,6 +6,8 @@ import {
   canTransitionBooking,
   computeBillTotals,
   defaultLedgerForPayment,
+  formatMessageDate,
+  formatMessageRupiah,
   formatReceiptNumber,
   hotelLocalClock,
   isOverdueBalanceAlertDue,
@@ -17,10 +19,12 @@ import {
 import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { ensureStayFolioLinesInTx } from './bills.ts';
 import { type Keys, openValue } from './encryption.ts';
+import { queueGuestMessageInTx } from './messages.ts';
 import { lockHotel, releaseItemNights, takeNights } from './nights.ts';
 import {
   accounts,
   activityLogs,
+  consents,
   folioLines,
   guests,
   messageLogs,
@@ -28,6 +32,7 @@ import {
   paymentSchedules,
   payments,
   promoCodes,
+  properties,
   receiptNumbers,
   refunds,
   reservationItems,
@@ -142,6 +147,9 @@ export interface SettlePaymentInput {
   providerTxnId: string;
   sanitizedPayload: Record<string, unknown>;
   now: Date;
+  encKeys?: Keys | undefined;
+  webUrl?: string | undefined;
+  baseDomain?: string | undefined;
 }
 
 export type SettlePaymentOutcome =
@@ -266,9 +274,19 @@ export async function settleGatewayPaymentInTx(
   const receiptYear = Number(businessDate.slice(0, 4));
 
   const [guest] = await tx
-    .select({ fullName: guests.fullName, email: guests.email, preferredLocale: guests.preferredLocale })
+    .select({
+      id: guests.id,
+      fullName: guests.fullName,
+      email: guests.email,
+      whatsappE164: guests.whatsappE164,
+      preferredLocale: guests.preferredLocale,
+    })
     .from(guests)
     .where(eq(guests.id, resv.guestId));
+  const [hotelRow] = await tx
+    .select({ name: properties.name })
+    .from(properties)
+    .where(eq(properties.id, resv.propertyId));
 
   const allSchedules = await tx
     .select()
@@ -532,6 +550,96 @@ export async function settleGatewayPaymentInTx(
     customDomain: business?.customDomain ?? null,
   };
 
+  // Helper to resolve guest booking URL and queue M01/M03 atomically inside the settlement transaction (23.2.1, 23.2.2, 4.3.4).
+  const queueSettlementMessages = async (code: 'M01' | 'M03') => {
+    const locale: 'en' | 'id' = guest?.preferredLocale === 'id' ? 'id' : 'en';
+    const [firstItem] = await tx
+      .select({ checkIn: reservationItems.checkIn, checkOut: reservationItems.checkOut })
+      .from(reservationItems)
+      .where(eq(reservationItems.reservationId, resv.id))
+      .orderBy(asc(reservationItems.id))
+      .limit(1);
+
+    let token: string | null = null;
+    if (input.encKeys && resv.stayPortalTokenEnc) {
+      try {
+        token = openValue(input.encKeys, resv.stayPortalTokenEnc, {
+          table: 'reservations',
+          column: 'stay_portal_token_enc',
+          accountId: input.accountId,
+          rowId: resv.id,
+        });
+      } catch {
+        token = null;
+      }
+    }
+    let bookingLink = '';
+    if (input.webUrl && input.baseDomain && business?.slug) {
+      const base = new URL('/', input.webUrl);
+      base.hostname = business.customDomain ?? `${business.slug}.${input.baseDomain}`;
+      bookingLink = token
+        ? `${base.origin}/booking/result?token=${encodeURIComponent(token)}`
+        : `${base.origin}/booking/result`;
+    }
+
+    const fields: Record<string, string | undefined> = {
+      hotel_name: hotelRow?.name ?? 'Hotel',
+      guest_name: guest?.fullName ?? 'Guest',
+      booking_number: resv.reference,
+      arrival_date: firstItem?.checkIn ? formatMessageDate(firstItem.checkIn, locale, timeZone) : '',
+      departure_date: firstItem?.checkOut ? formatMessageDate(firstItem.checkOut, locale, timeZone) : '',
+      total_amount: formatMessageRupiah(baseInfo.totalIdr, locale),
+      amount_paid: formatMessageRupiah(input.paidAmountIdr, locale),
+      balance_due: formatMessageRupiah(balanceIdr, locale),
+      receipt_number: receiptNumber,
+      booking_link: bookingLink,
+    };
+
+    const keyPrefix = code === 'M01' ? `M01:${resv.id}` : `M03:${payment.id}`;
+    const emailRes = await queueGuestMessageInTx(tx, {
+      accountId: input.accountId,
+      propertyId: resv.propertyId,
+      reservationId: resv.id,
+      guestId: resv.guestId,
+      templateCode: code,
+      channel: 'email',
+      recipientEmail: guest?.email ?? null,
+      recipientPhone: guest?.whatsappE164 ?? null,
+      locale,
+      fields,
+      sendKey: `${keyPrefix}:email`,
+      respectQuietHours: false,
+      now: input.now,
+    });
+
+    // If the guest explicitly opted into WhatsApp booking messages (23.5.2), queue WhatsApp on the same transaction too (23.2.1, T-400).
+    if (guest?.whatsappE164) {
+      const [waConsent] = await tx
+        .select({ id: consents.id })
+        .from(consents)
+        .where(and(eq(consents.reservationId, resv.id), eq(consents.type, 'whatsapp')))
+        .limit(1);
+      if (waConsent) {
+        await queueGuestMessageInTx(tx, {
+          accountId: input.accountId,
+          propertyId: resv.propertyId,
+          reservationId: resv.id,
+          guestId: resv.guestId,
+          templateCode: code,
+          channel: 'whatsapp',
+          recipientEmail: guest.email ?? null,
+          recipientPhone: guest.whatsappE164,
+          locale,
+          fields,
+          sendKey: `${keyPrefix}:whatsapp`,
+          respectQuietHours: false,
+          now: input.now,
+        });
+      }
+    }
+    return emailRes.kind === 'queued' ? emailRes.logId : null;
+  };
+
   // Case A: normal payment before hold expires (3.5.13, 3.5.14, T-43).
   if (resv.status === 'hold') {
     const items = await tx
@@ -568,7 +676,8 @@ export async function settleGatewayPaymentInTx(
       metadata: { receipt_number: receiptNumber, amount_idr: input.paidAmountIdr },
     });
 
-    return { kind: 'confirmed', ...baseInfo };
+    const queuedMessageId = await queueSettlementMessages('M01');
+    return { kind: 'confirmed', ...baseInfo, queuedMessageId };
   }
 
   // Case B: late payment after hold expired (3.5.15, 3.5.16, T-44, T-45).
@@ -667,7 +776,8 @@ export async function settleGatewayPaymentInTx(
         metadata: { receipt_number: receiptNumber, amount_idr: input.paidAmountIdr },
       });
 
-      return { kind: 'confirmed', ...baseInfo };
+      const queuedMessageId = await queueSettlementMessages('M01');
+      return { kind: 'confirmed', ...baseInfo, queuedMessageId };
     }
 
     // Room taken after hold expiry -> roll back partial nights, mark paid_needs_rebooking and alert hotel (3.5.16, T-45).
@@ -704,30 +814,14 @@ export async function settleGatewayPaymentInTx(
     return { kind: 'paid_needs_rebooking', ...baseInfo };
   }
 
-  // Case C (4.3.4, T-76): balance payment on an already confirmed / checked-in booking.
+  // Case C (4.3.4, 23.2.1, T-76): balance payment on an already confirmed / checked-in booking.
   // One transaction marks the part, adds the bill line and receipt number, and queues M03.
   await tx
     .update(reservations)
     .set({ paymentStatus: nextPaymentStatus, updatedAt: input.now })
     .where(eq(reservations.id, resv.id));
 
-  let queuedMessageId: number | null = null;
-  if (guest?.email) {
-    const [queued] = await tx
-      .insert(messageLogs)
-      .values({
-        accountId: input.accountId,
-        reservationId: resv.id,
-        channel: 'email',
-        recipient: guest.email,
-        templateKey: 'M03',
-        status: 'queued',
-        sendKey: `M03:${payment.id}`,
-      })
-      .onConflictDoNothing()
-      .returning({ id: messageLogs.id });
-    queuedMessageId = queued?.id ?? null;
-  }
+  const queuedMessageId = await queueSettlementMessages('M03');
 
   await tx.insert(activityLogs).values({
     accountId: input.accountId,

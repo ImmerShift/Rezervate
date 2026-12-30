@@ -16,11 +16,9 @@ import {
   logEmailMessageInTx,
   markBalanceReminderSentInTx,
   markPaymentReminderSentInTx,
-  openValue,
   type Pool,
   releaseExpiredHoldsInTx,
   settleGatewayPaymentInTx,
-  updateMessageLogStatusInTx,
   withAccount,
 } from '@rezervate/db';
 import {
@@ -29,6 +27,7 @@ import {
   type PaymentGatewayRegistry,
   type SendEmail,
 } from '@rezervate/integrations';
+import { processAccountMessageQueue } from './message-jobs.ts';
 
 function formatIdr(amount: number): string {
   return `Rp ${Math.round(amount).toLocaleString('en-US')}`;
@@ -171,6 +170,9 @@ export async function reconcilePendingPaymentsJob(
             paidAmountIdr: statusResult.paidAmountIdr ?? item.amountIdr,
             providerTxnId: statusResult.providerTxnId ?? item.invoiceNumber,
             sanitizedPayload: statusResult.sanitizedPayload ?? {},
+            encKeys,
+            webUrl: web.webUrl,
+            baseDomain: web.baseDomain,
             now,
           }),
         );
@@ -182,13 +184,9 @@ export async function reconcilePendingPaymentsJob(
           settled += 1;
         }
         if (outcome.kind === 'confirmed') {
-          if (outcome.guestEmail) {
-            await sendLoggedEmail(pool, send, accountId, 'M01', {
-              to: outcome.guestEmail,
-              subject: `Booking confirmed: ${outcome.reference}`,
-              text: `Hi ${outcome.guestName},\n\nYour booking ${outcome.reference} is confirmed (Receipt ${outcome.receiptNumber ?? '-'}).`,
-            });
-          }
+          await processAccountMessageQueue(pool, accountId, { sendEmail: send }, now, {
+            reservationId: outcome.reservationId,
+          });
           const staffEmails = await withAccount(pool, accountId, (tx) =>
             listActiveStaffEmailsInTx(tx, ['owner', 'manager', 'reservations']),
           );
@@ -199,56 +197,10 @@ export async function reconcilePendingPaymentsJob(
               text: `${outcome.guestName} booked ${outcome.reference}. Paid: ${formatIdr(outcome.paidAmountIdr)} (Receipt ${outcome.receiptNumber ?? '-'}).`,
             });
           }
-        } else if (outcome.kind === 'payment_recorded' && outcome.guestEmail) {
-          let token: string | null = null;
-          if (outcome.bookingTokenEnc) {
-            try {
-              token = openValue(encKeys, outcome.bookingTokenEnc, {
-                table: 'reservations',
-                column: 'stay_portal_token_enc',
-                accountId,
-                rowId: outcome.reservationId,
-              });
-            } catch {
-              token = null;
-            }
-          }
-          const link = outcome.accountSlug
-            ? buildBookingLink(
-                web.webUrl,
-                web.baseDomain,
-                { slug: outcome.accountSlug, customDomain: outcome.customDomain ?? null },
-                token,
-              )
-            : '';
-          const isId = outcome.guestLocale.startsWith('id');
-          const mail = {
-            to: outcome.guestEmail,
-            subject: isId
-              ? `Pembayaran diterima untuk reservasi ${outcome.reference}`
-              : `Payment received for booking ${outcome.reference}`,
-            text: isId
-              ? `Halo ${outcome.guestName},\n\nKami menerima pembayaran ${formatIdr(outcome.paidAmountIdr)} untuk reservasi ${outcome.reference}.\nNomor kwitansi: ${outcome.receiptNumber ?? '-'}\nSisa tagihan: ${formatIdr(outcome.balanceIdr)}.${link ? `\n${link}` : ''}`
-              : `Hi ${outcome.guestName},\n\nWe received ${formatIdr(outcome.paidAmountIdr)} for booking ${outcome.reference}.\nReceipt number: ${outcome.receiptNumber ?? '-'}\nBalance remaining: ${formatIdr(outcome.balanceIdr)}.${link ? `\n${link}` : ''}`,
-          };
-          if (outcome.queuedMessageId) {
-            let failure: Error | undefined;
-            try {
-              await send(mail);
-            } catch (err) {
-              failure = err as Error;
-            }
-            await withAccount(pool, accountId, (tx) =>
-              updateMessageLogStatusInTx(
-                tx,
-                outcome.queuedMessageId as number,
-                failure ? 'failed' : 'sent',
-                failure?.name,
-              ),
-            );
-          } else {
-            await sendLoggedEmail(pool, send, accountId, 'M03', mail, { reservationId: outcome.reservationId });
-          }
+        } else if (outcome.kind === 'payment_recorded') {
+          await processAccountMessageQueue(pool, accountId, { sendEmail: send }, now, {
+            reservationId: outcome.reservationId,
+          });
         } else if (outcome.kind === 'paid_needs_rebooking') {
           const staffEmails = await withAccount(pool, accountId, (tx) =>
             listActiveStaffEmailsInTx(tx, ['owner', 'manager']),
