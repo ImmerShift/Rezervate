@@ -770,7 +770,7 @@ describe('Build 09: bill lines, receipts and balance payments', () => {
     const taxNow = ids.at(-1);
     const taxAway = await move(taxNow, 'C');
     await move(taxAway.at(-1), 'B');
-    await move(chargeNow, 'A');
+    const inA = await move(chargeNow, 'A');
     const after = await readBill();
     assert.equal(after.totals.B.balance_idr, 0);
     assert.equal(after.totals.C.balance_idr, 0);
@@ -783,6 +783,18 @@ describe('Build 09: bill lines, receipts and balance payments', () => {
       spa.map((line) => [line.date, line.amount_idr]),
       [[addedOn, 250_000]],
     );
+
+    // Reversing the charge also reverses its service charge and tax, also when the tax is in another part.
+    const chargeInA = inA[inA.length / 2];
+    const taxInA = inA.at(-1);
+    await move(taxInA, 'C');
+    const reversal = await app.ask('owner', 'POST', `/admin/bill-lines/${chargeInA}/reverse`, {
+      reason: 'Wrong room',
+    });
+    assert.equal(reversal.statusCode, 201, reversal.body);
+    const reversed = await readBill();
+    assert.equal(reversed.totals.C.balance_idr, 0);
+    assert.equal(reversed.totals.all.charges_idr, after.totals.all.charges_idr - 302_500);
   });
 
   test('4.5.5 a refund cannot be more than the guest paid', async () => {

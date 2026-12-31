@@ -1256,7 +1256,8 @@ export const id: Translation = {
     savingCharge: 'Menambahkan...',
     reverseButton: 'Balikkan',
     reverseTitle: 'Balikkan baris tagihan',
-    reverseHint: 'Menambahkan baris koreksi balik baru. Baris asli tetap tersimpan.',
+    reverseHint:
+      'Menambahkan baris koreksi balik. Biaya yang Anda tambahkan juga membatalkan pajak dan biaya layanannya.',
     reverseConfirm: 'Tambah baris koreksi',
     moveButton: 'Pindahkan',
     moveTitle: 'Pindahkan baris ke bagian lain',

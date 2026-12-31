@@ -56,6 +56,7 @@ T-01, T-02, T-05, T-09, T-12, T-14, T-18, T-20 and T-21.
 4. Try to move the first line of that charge again. Expect: it is not possible.
 5. Look at parts A, B and C. Expect: the service charge and tax of that charge moved with it.
 6. Open the booking page of the guest. Expect: the charge shows 1 time, with the date you added it.
+7. As owner, reverse that charge. Expect: its service charge and tax are reversed too.
 
 ## Test 6. Guest sign in
 

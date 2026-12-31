@@ -490,7 +490,8 @@ export async function addBillChargeInTx(
 }
 
 /**
- * Adds a single reversing line for an existing bill line (C14, 11.1.5, 11.1.6, T-228).
+ * Adds a reversing line for an existing bill line (C14, 11.1.5, 11.1.6, T-228). A charge that staff
+ * added also gets reversing lines for its service charge and tax.
  * Refuses reversing an already-reversed line or reversing a reversal line.
  */
 export async function reverseBillLineInTx(
@@ -530,32 +531,35 @@ export async function reverseBillLineInTx(
   const businessDate = todayIn(timezone, input.now);
   const cleanReason = scrubCardNumbers(input.reason.trim());
 
-  const reverseLineType =
-    target.lineType === 'payment' ? 'payment' : target.lineType === 'refund' ? 'refund' : 'adjustment';
-
-  const [inserted] = await tx
+  // A charge that staff added takes its service charge and tax with it, also from another part.
+  const reversing = [target, ...(await ownTaxLinesInTx(tx, target, 'any part'))];
+  const inserted = await tx
     .insert(folioLines)
-    .values({
-      accountId: input.accountId,
-      reservationId: target.reservationId,
-      folioWindow: target.folioWindow,
-      businessDate,
-      ledgerType: target.ledgerType,
-      lineType: reverseLineType,
-      category: target.category,
-      description: `Reversal: ${target.description}`.slice(0, 255),
-      amountIdr: -target.amountIdr,
-      method: target.method,
-      reversesFolioLineId: target.id,
-      reason: cleanReason,
-      createdBy: input.actorUserId,
-      createdAt: input.now,
-    })
+    .values(
+      reversing.map((line) => ({
+        accountId: input.accountId,
+        reservationId: line.reservationId,
+        folioWindow: line.folioWindow,
+        businessDate,
+        ledgerType: line.ledgerType,
+        lineType: line.lineType === 'payment' || line.lineType === 'refund' ? line.lineType : ('adjustment' as const),
+        category: line.category,
+        description: `Reversal: ${line.description}`.slice(0, 255),
+        amountIdr: -line.amountIdr,
+        method: line.method,
+        reversesFolioLineId: line.id,
+        reason: cleanReason,
+        createdBy: input.actorUserId,
+        createdAt: input.now,
+      })),
+    )
     .returning({ id: folioLines.id });
+  const lineId = inserted[0]?.id as number;
+  const reversedIdr = reversing.reduce((sum, line) => sum + line.amountIdr, 0);
 
   // If reversing a charge/service/tax/discount/adjustment, adjust open schedule and supersede open links (4.3.11).
   if (target.lineType !== 'payment' && target.lineType !== 'refund') {
-    await syncOpenScheduleAndSupersedeLinksInTx(tx, target.reservationId, -target.amountIdr);
+    await syncOpenScheduleAndSupersedeLinksInTx(tx, target.reservationId, -reversedIdr);
   }
 
   await tx.insert(activityLogs).values({
@@ -566,8 +570,8 @@ export async function reverseBillLineInTx(
     subjectId: target.id,
     metadata: {
       reservation_id: target.reservationId,
-      reversal_line_id: inserted?.id,
-      amount_idr: -target.amountIdr,
+      reversal_line_ids: inserted.map((row) => row.id),
+      amount_idr: -reversedIdr,
     },
   });
 
@@ -575,12 +579,16 @@ export async function reverseBillLineInTx(
     kind: 'ok',
     propertyId: resv.propertyId,
     reservationId: target.reservationId,
-    lineId: inserted?.id as number,
+    lineId,
   };
 }
 
 /** The service charge and tax lines that were written together with a charge that staff added. */
-async function ownTaxLinesInTx(tx: Transaction, charge: typeof folioLines.$inferSelect) {
+async function ownTaxLinesInTx(
+  tx: Transaction,
+  charge: typeof folioLines.$inferSelect,
+  scope: 'same part' | 'any part',
+) {
   if (charge.lineType !== 'charge' || charge.createdBy === null) return [];
   // The description of the charge can end with the quantity. Its tax lines carry the note only.
   const notes = [charge.description, charge.description.replace(/ x \d+$/, '')];
@@ -593,7 +601,7 @@ async function ownTaxLinesInTx(tx: Transaction, charge: typeof folioLines.$infer
     .where(
       and(
         eq(folioLines.reservationId, charge.reservationId),
-        eq(folioLines.folioWindow, charge.folioWindow),
+        scope === 'same part' ? eq(folioLines.folioWindow, charge.folioWindow) : undefined,
         eq(folioLines.createdBy, charge.createdBy),
         eq(folioLines.createdAt, charge.createdAt),
         inArray(folioLines.lineType, ['service_charge', 'tax']),
@@ -661,7 +669,7 @@ export async function moveBillLineInTx(
   const { timezone } = await readHotelTaxInTx(tx);
   const businessDate = todayIn(timezone, input.now);
 
-  const moving = [target, ...(await ownTaxLinesInTx(tx, target))];
+  const moving = [target, ...(await ownTaxLinesInTx(tx, target, 'same part'))];
   const inserted = await tx
     .insert(folioLines)
     .values([

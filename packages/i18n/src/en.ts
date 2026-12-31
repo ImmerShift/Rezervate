@@ -1261,7 +1261,7 @@ export const en = {
     savingCharge: 'Adding...',
     reverseButton: 'Reverse',
     reverseTitle: 'Reverse bill line',
-    reverseHint: 'Creates a new reversing line. The original line stays on the bill.',
+    reverseHint: 'Creates a new reversing line. A charge you added also takes back its tax and service charge.',
     reverseConfirm: 'Add reversing line',
     moveButton: 'Move',
     moveTitle: 'Move line to another part',
