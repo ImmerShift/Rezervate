@@ -2,7 +2,7 @@
 
 // Shared React hook for guest search inputs, persistence and language/currency sync (3.1.9 to 3.1.11).
 import type { Language } from '@rezervate/i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GuestCurrency } from './load-hotel.ts';
 import {
   defaultSearchState,
@@ -47,13 +47,17 @@ export function useGuestSearch({ initialLanguage, currencies, maxRooms, today, s
     saveGuestLanguageCookie(next.language);
   }, [slug, initialLanguage, currencyKey, maxRooms, today, urlKey]);
 
-  const update = (patch: Partial<GuestSearchState>) => {
-    const next = { ...stateRef.current, ...patch };
-    stateRef.current = next;
-    setState(next);
-    if (hydratedRef.current) saveStoredSearch(slug, next);
-    if (patch.language) saveGuestLanguageCookie(patch.language);
-  };
+  // Stays the same function, because pages call it from effects. A new one each time makes an endless loop.
+  const update = useCallback(
+    (patch: Partial<GuestSearchState>) => {
+      const next = { ...stateRef.current, ...patch };
+      stateRef.current = next;
+      setState(next);
+      if (hydratedRef.current) saveStoredSearch(slug, next);
+      if (patch.language) saveGuestLanguageCookie(patch.language);
+    },
+    [slug],
+  );
 
   return { state, update };
 }

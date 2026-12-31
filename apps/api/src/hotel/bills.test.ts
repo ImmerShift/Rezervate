@@ -838,6 +838,13 @@ describe('Build 09: bill lines, receipts and balance payments', () => {
 
     const mail = app.sent.slice(before);
     assert.equal(mail.filter((m) => m.to === 'payhotel@example.test').length, 1);
+    const page = await app.ask(null, 'GET', `/public/bookings/${booked.json().booking_token}`);
+    assert.equal(page.json().can_pay_balance, true);
+    // Without a payment gateway, the page shows no Pay button.
+    await app.sql('UPDATE accounts SET payment_provider = NULL WHERE id = $1', [app.a.accountId]);
+    const offline = await app.ask(null, 'GET', `/public/bookings/${booked.json().booking_token}`);
+    assert.equal(offline.json().can_pay_balance, false);
+    await app.sql("UPDATE accounts SET payment_provider = 'xendit' WHERE id = $1", [app.a.accountId]);
     assert.ok(mail.some((m) => m.subject === `New booking ${booked.json().reference}`));
 
     // A repeat of the same request sends nothing more (3.4.21).

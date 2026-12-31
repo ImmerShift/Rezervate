@@ -17,6 +17,7 @@ import {
   listActiveStaffEmailsInTx,
   matchesLinkSecret,
   type Pool,
+  paymentGatewayKeys,
   paymentSchedules,
   payments,
   properties,
@@ -374,7 +375,14 @@ export function paymentRoutes(
         (p) => p.status === 'pending' && p.checkoutUrl && (!p.expiresAt || p.expiresAt > time),
       );
       const isBalanceStatus = status === 'confirmed' || status === 'checked_in';
+      // Without a payment gateway, for example pay at hotel only, a Pay button can only fail.
+      const [gateway] = await tx
+        .select({ id: paymentGatewayKeys.id })
+        .from(paymentGatewayKeys)
+        .innerJoin(accounts, eq(accounts.paymentProvider, paymentGatewayKeys.gatewayCode))
+        .limit(1);
       const canRetryPayment =
+        Boolean(gateway) &&
         Boolean(firstOpenPart) &&
         (status === 'hold' || isBalanceStatus) &&
         attemptsOnPart < MAX_PAYMENT_LINKS_PER_PART &&
@@ -458,7 +466,7 @@ export function paymentRoutes(
         next_part_due_date: firstOpenPart?.dueDate ?? null,
         all_open_amount_idr: allOpenAmountIdr,
         can_pay_balance: isBalanceStatus && openParts.length > 0 && canRetryPayment,
-        can_pay_all: isBalanceStatus && openParts.length >= 2,
+        can_pay_all: Boolean(gateway) && isBalanceStatus && openParts.length >= 2,
         payment_parts: schedules.map((s) => ({
           sequence: s.sequence,
           label: s.label,
