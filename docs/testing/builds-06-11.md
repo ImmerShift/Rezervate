@@ -4,7 +4,7 @@ For the person who tests. Allow about 2 hours, plus the setup.
 Builds 06 to 11 are search, room hold, payment, bills, messages and the guest page.
 
 The full test cases are the "Test script" parts of [the build files](../build/release-1/).
-This page says which cases to run now, and adds 5 checks for problems that are now fixed.
+This page says which cases to run now, and adds checks for problems that are now fixed.
 
 ## Before you start
 
@@ -54,12 +54,14 @@ T-01, T-02, T-05, T-09, T-12, T-14, T-18, T-20 and T-21.
 2. Open the same bill in 2 browser tabs. Expect: the room charge shows 1 time.
 3. Add a charge of Rp 50.000. Move it to part B.
 4. Try to move the first line of that charge again. Expect: it is not possible.
-5. Open the booking page of the guest. Expect: the charge shows 1 time, with the date you added it.
+5. Look at parts A, B and C. Expect: the service charge and tax of that charge moved with it.
+6. Open the booking page of the guest. Expect: the charge shows 1 time, with the date you added it.
 
 ## Test 6. Guest sign in
 
 1. Open `/booking/sign-in` on the booking address. Ask for a code with the email of test 3.
 2. Read the code in `apps/api/.outbox`. Type it. Expect: the list shows the booking.
+3. Sign out. Ask for a code 2 times in 1 minute. Expect: the second time, no new email arrives.
 
 ## Test 7. Booking page with no payment gateway
 
@@ -83,9 +85,14 @@ WhatsApp messages do not work yet. No message service is connected.
 
 Do not report these again.
 
-- Search can show a room type as sold out when moving another booking would free it (T-35).
+- A change of bill part does not move the service charge and tax of the room charges of the booking.
 - The settings for messages M02, M15, M16, M25 and M27 change nothing.
 - The confirmation email of a pay at hotel booking says "Paid: Rp 0".
+
+## Test 9. Same email, other name
+
+1. Book with the email of test 3, but type a different name and number.
+2. As staff, open "Bookings". Expect: the booking of test 3 keeps its own name.
 
 ## Result
 
@@ -99,3 +106,4 @@ Do not report these again.
 | 6 | | |
 | 7 | | |
 | 8 | | |
+| 9 | | |
