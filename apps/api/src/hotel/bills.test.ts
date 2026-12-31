@@ -721,4 +721,132 @@ describe('Build 09: bill lines, receipts and balance payments', () => {
       failPdfRender = false;
     }
   });
+
+  test('11.1.5 4.2.7 a moved line cannot move again, and the guest sees 1 charge', async () => {
+    // Earlier tests move the clock forward. Go back, so the staff sessions are valid.
+    clock = new Date('2027-02-01T10:00:00Z');
+    const bk = await createConfirmedBooking({
+      checkIn: '2027-07-05',
+      checkOut: '2027-07-07',
+      email: 'moveonce@example.test',
+      fullName: 'Komang Ayu',
+    });
+    const added = await app.ask(
+      'owner',
+      'POST',
+      `/admin/bookings/${bk.reservationId}/bill/charges`,
+      { category: 'spa', amount_idr: 250_000, quantity: 1, note: 'Massage', part: 'B' },
+      'hotel-a',
+      { 'idempotency-key': randomUUID() },
+    );
+    assert.equal(added.statusCode, 201, added.body);
+    const lineId = (added.json().line_ids as number[])[0];
+    const first = await app.ask('owner', 'POST', `/admin/bill-lines/${lineId}/move`, { part: 'C' });
+    assert.equal(first.statusCode, 201, first.body);
+    const second = await app.ask('owner', 'POST', `/admin/bill-lines/${lineId}/move`, { part: 'C' });
+    assert.equal(second.statusCode, 409, second.body);
+
+    const page = await app.ask(null, 'GET', `/public/bookings/${bk.token}`);
+    const spa = (page.json().added_charges as { category: string; amount_idr: number }[]).filter(
+      (line) => line.category === 'spa',
+    );
+    assert.deepEqual(
+      spa.map((line) => line.amount_idr),
+      [250_000],
+    );
+  });
+
+  test('4.5.5 a refund cannot be more than the guest paid', async () => {
+    const bk = await createConfirmedBooking({
+      checkIn: '2027-07-10',
+      checkOut: '2027-07-12',
+      email: 'refundcap@example.test',
+      fullName: 'Nyoman Adi',
+    });
+    const cancel = await app.ask('owner', 'POST', `/admin/bookings/${bk.reservationId}/cancel`, {
+      reason: 'Guest asked',
+    });
+    assert.equal(cancel.statusCode, 200, cancel.body);
+    const url = `/admin/refunds/${cancel.json().refund_id}/process`;
+    const tooMuch = await app.ask('owner', 'POST', url, {
+      approved_amount_idr: bk.depositIdr + 1,
+      reference_note: 'BCA 1',
+    });
+    assert.equal(tooMuch.statusCode, 400, tooMuch.body);
+    const exact = await app.ask('owner', 'POST', url, {
+      approved_amount_idr: bk.depositIdr,
+      reference_note: 'BCA 1',
+    });
+    assert.equal(exact.statusCode, 200, exact.body);
+  });
+
+  test('3.5.17 11.1.4 pay at hotel sends a confirmation, and opening the bill many times writes it once', async () => {
+    const policy = await app.ask('owner', 'POST', '/admin/policies', {
+      property_id: hotel,
+      code: 'PAYHOTEL',
+      name: 'Pay at hotel',
+      preset: 'flexible',
+      windows: [{ days_before: 1, refund_percent: 100 }],
+      deposit_percent: 0,
+      balance_due_days: 0,
+      description: 'Pay at the hotel.',
+    });
+    assert.equal(policy.statusCode, 201, policy.body);
+    const rooms = await app.sql('SELECT id FROM units WHERE account_id = $1 ORDER BY id', [app.a.accountId]);
+    const plan = await app.ask('owner', 'POST', '/admin/rate-plans', {
+      property_id: hotel,
+      policy_id: policy.json().id,
+      code: 'PAYHOTEL',
+      name: 'Pay at hotel rate',
+      derivation_type: 'none',
+      derivation_value: 0,
+      meals_included: 'breakfast',
+      room_ids: rooms.map((room) => Number(room.id)),
+    });
+    assert.equal(plan.statusCode, 201, plan.body);
+
+    const quote = {
+      check_in: '2027-07-15',
+      check_out: '2027-07-17',
+      adults: 2,
+      child_ages: [],
+      rooms: [{ offer_id: `type:${gardenTypeId}`, rate_plan_id: plan.json().id }],
+      extras: [],
+      pay_full: false,
+      locale: 'en',
+    };
+    const priced = await app.ask(null, 'POST', '/public/quote', quote);
+    const request = {
+      ...quote,
+      display_currency: 'IDR',
+      full_name: 'Wayan Sari',
+      email: 'payhotel@example.test',
+      phone: '+6281234567890',
+      accept_terms: true,
+      expected_total_idr: priced.json().total_idr,
+      turnstile_token: DEV_TURNSTILE_TOKEN,
+    };
+    const headers = { 'idempotency-key': randomUUID(), 'x-forwarded-for': nextIp() };
+    const before = app.sent.length;
+    const booked = await app.ask(null, 'POST', '/public/bookings', request, 'hotel-a', headers);
+    assert.equal(booked.statusCode, 201, booked.body);
+    assert.equal(booked.json().status, 'confirmed');
+
+    const mail = app.sent.slice(before);
+    assert.equal(mail.filter((m) => m.to === 'payhotel@example.test').length, 1);
+    assert.ok(mail.some((m) => m.subject === `New booking ${booked.json().reference}`));
+
+    // A repeat of the same request sends nothing more (3.4.21).
+    const again = await app.ask(null, 'POST', '/public/bookings', request, 'hotel-a', headers);
+    assert.equal(again.statusCode, 201, again.body);
+    assert.equal(app.sent.length, before + mail.length);
+
+    const [resv] = await app.sql('SELECT id FROM reservations WHERE reference = $1', [booked.json().reference]);
+    await Promise.all(Array.from({ length: 8 }, () => app.ask('owner', 'GET', `/admin/bookings/${resv.id}/bill`)));
+    const [rooms1] = await app.sql(
+      "SELECT count(*)::int AS n FROM folio_lines WHERE reservation_id = $1 AND category = 'accommodation'",
+      [resv.id],
+    );
+    assert.equal(rooms1.n, 1);
+  });
 });

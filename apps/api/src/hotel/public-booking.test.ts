@@ -610,4 +610,50 @@ describe('public cart quote and room hold (A04, A05)', () => {
     assert.equal(Number(benRow.unit_id), gv2Id);
     assert.equal(Number(anaRow.unit_id), gv1Id);
   });
+
+  test('a room move checks all nights of the booking that moves (3.4.27, 3.4.23)', async () => {
+    const stay = async (offer: string, checkIn: string, checkOut: string, name: string) => {
+      const body = {
+        check_in: checkIn,
+        check_out: checkOut,
+        adults: 2,
+        rooms: [{ offer_id: offer, rate_plan_id: flexPlanId }],
+      };
+      const q = (await quote(body)).json();
+      return book({
+        ...body,
+        full_name: name,
+        email: `${name.toLowerCase()}-move@example.test`,
+        phone: '+6281234567000',
+        accept_terms: true,
+        expected_total_idr: q.total_idr,
+        turnstile_token: DEV_TURNSTILE_TOKEN,
+      });
+    };
+    const nightsOf = async (reference: string) =>
+      app.sql(
+        `SELECT n.unit_id, to_char(n.night_date, 'YYYY-MM-DD') AS night FROM unit_nights n
+           JOIN reservation_items i ON i.id = n.reservation_item_id
+           JOIN reservations r ON r.id = i.reservation_id
+          WHERE r.reference = $1 ORDER BY n.night_date, n.unit_id`,
+        [reference],
+      );
+
+    // Ben: GV1 10-14. Sari: GV2 10-12. Tom: GV2 14-16. Neither room is free for 12-16 as it is.
+    const ben = await stay(`type:${gardenTypeId}`, '2027-09-10', '2027-09-14', 'Ben');
+    const sari = await stay(`room:${gv2Id}`, '2027-09-10', '2027-09-12', 'Sari');
+    const tom = await stay(`room:${gv2Id}`, '2027-09-14', '2027-09-16', 'Tom');
+    for (const res of [ben, sari, tom]) assert.equal(res.statusCode, 201, res.body);
+    const benBefore = await nightsOf(ben.json().reference);
+    assert.equal(benBefore.length, 4);
+
+    // Ana wants 12-16. Ben cannot move to GV2, because Sari has 10-12 there. Tom can move to GV1.
+    const ana = await stay(`type:${gardenTypeId}`, '2027-09-12', '2027-09-16', 'Ana');
+    assert.equal(ana.statusCode, 201, ana.body);
+    assert.deepEqual(await nightsOf(ben.json().reference), benBefore);
+    assert.deepEqual(await nightsOf(tom.json().reference), [
+      { unit_id: String(gv1Id), night: '2027-09-14' },
+      { unit_id: String(gv1Id), night: '2027-09-15' },
+    ]);
+  });
 });

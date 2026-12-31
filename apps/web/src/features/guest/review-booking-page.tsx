@@ -14,6 +14,7 @@ import { GuestPage } from './page-frame.tsx';
 import { toSearchQuery } from './search-state.ts';
 import { useGuestCart } from './use-guest-cart.ts';
 import { useGuestSearch } from './use-guest-search.ts';
+import { useTurnstile } from './use-turnstile.ts';
 
 interface Props {
   data: GuestHotelData;
@@ -31,8 +32,6 @@ interface BookingResult {
   total_idr: number;
   pay_now_idr: number;
 }
-
-const DEV_TURNSTILE_TOKEN = 'dev-turnstile-ok';
 
 function newRequestKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -90,7 +89,6 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
   const [loadError, setLoadError] = useState<string | null>(null);
   // 3.4.5: terms checkbox MUST start empty every time the review page opens.
   const [acceptTerms, setAcceptTerms] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState<string>(turnstileSiteKey ? '' : DEV_TURNSTILE_TOKEN);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [created, setCreated] = useState<BookingResult | null>(null);
@@ -104,8 +102,13 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
   const submittingRef = useRef(false);
   const idempotencyKeyRef = useRef<string>(newRequestKey());
   const abortRef = useRef<AbortController | null>(null);
-  const turnstileRef = useRef<HTMLDivElement>(null);
-  const turnstileWidgetIdRef = useRef<string | null>(null);
+
+  // 3.4.8: the widget shows with the quote, when a site key is configured.
+  const {
+    ref: turnstileRef,
+    reset: resetTurnstile,
+    token: turnstileToken,
+  } = useTurnstile(turnstileSiteKey, Boolean(quote) && !created);
 
   const detailsMissing = hydrated && guestDetailsFaults(cart.details, false).length > 0;
   const roomsPayload = JSON.stringify(
@@ -189,51 +192,6 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
     return () => abortRef.current?.abort();
   }, [loadQuote]);
 
-  // 3.4.8: render Cloudflare Turnstile widget when configured in production.
-  useEffect(() => {
-    if (!turnstileSiteKey || !quote || created || !turnstileRef.current) return;
-    const container = turnstileRef.current;
-
-    const mountWidget = () => {
-      const api = (
-        window as Window & {
-          turnstile?: {
-            render: (el: HTMLElement, opts: Record<string, unknown>) => string;
-            remove: (id: string) => void;
-          };
-        }
-      ).turnstile;
-      if (!api || turnstileWidgetIdRef.current) return;
-      turnstileWidgetIdRef.current = api.render(container, {
-        sitekey: turnstileSiteKey,
-        callback: (token: string) => setTurnstileToken(token),
-        'expired-callback': () => setTurnstileToken(''),
-        'error-callback': () => setTurnstileToken(''),
-      });
-    };
-
-    const existing = document.querySelector<HTMLScriptElement>('script[data-rzv-turnstile="1"]');
-    if (existing) {
-      mountWidget();
-    } else {
-      const script = document.createElement('script');
-      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      script.async = true;
-      script.defer = true;
-      script.dataset.rzvTurnstile = '1';
-      script.onload = mountWidget;
-      document.head.appendChild(script);
-    }
-
-    return () => {
-      const api = (window as Window & { turnstile?: { remove: (id: string) => void } }).turnstile;
-      if (api && turnstileWidgetIdRef.current) {
-        api.remove(turnstileWidgetIdRef.current);
-        turnstileWidgetIdRef.current = null;
-      }
-    };
-  }, [turnstileSiteKey, quote, created]);
-
   const priceOf = (idr: number) => formatGuestPrice(idr, state.currency, currencies);
 
   function choosePaymentMode(payFull: boolean) {
@@ -246,7 +204,7 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
   async function onPay() {
     // 3.4.5 and 3.4.7: never fire when terms are unchecked or while a request is already in flight.
     if (!acceptTerms || !quote || submittingRef.current) return;
-    if (turnstileSiteKey && !turnstileToken) {
+    if (!turnstileToken) {
       setSubmitError(text.securityCheckWait);
       return;
     }
@@ -285,7 +243,7 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
           whatsapp_opt_in: cart.details.whatsapp_opt_in,
           accept_terms: true,
           expected_total_idr: quote.total_idr,
-          turnstile_token: turnstileSiteKey ? turnstileToken : DEV_TURNSTILE_TOKEN,
+          turnstile_token: turnstileToken,
         }),
       });
 
@@ -330,6 +288,7 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
+      resetTurnstile();
     }
   }
 
@@ -729,7 +688,7 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
                         kind="main"
                         busy={submitting}
                         busyText={text.submittingBooking}
-                        disabled={!acceptTerms || loading || (Boolean(turnstileSiteKey) && !turnstileToken)}
+                        disabled={!acceptTerms || loading || !turnstileToken}
                         onClick={onPay}
                       >
                         {quote.pay_now_idr > 0

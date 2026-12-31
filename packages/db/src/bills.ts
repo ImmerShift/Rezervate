@@ -34,6 +34,8 @@ export async function ensureStayFolioLinesInTx(
   resv: typeof reservations.$inferSelect,
   businessDate: string,
 ): Promise<void> {
+  // 2 requests at the same time must not both write the stay lines, because a bill line cannot be deleted.
+  await tx.select({ id: reservations.id }).from(reservations).where(eq(reservations.id, resv.id)).for('update');
   const existing = await tx
     .select({ id: folioLines.id })
     .from(folioLines)
@@ -629,6 +631,8 @@ export async function moveBillLineInTx(
         method: target.method,
         createdBy: input.actorUserId,
         createdAt: input.now,
+        // Marks the old line as used, so it cannot be moved or reversed a second time.
+        reversesFolioLineId: target.id,
       },
       {
         accountId: input.accountId,
@@ -641,7 +645,8 @@ export async function moveBillLineInTx(
         description: target.description,
         amountIdr: target.amountIdr,
         method: target.method,
-        createdBy: input.actorUserId,
+        // Keeps who added the charge. The guest page uses this to list charges added after booking.
+        createdBy: target.createdBy,
         createdAt: input.now,
       },
     ])

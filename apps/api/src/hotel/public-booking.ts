@@ -16,6 +16,7 @@ import {
   policies,
   promoCodes,
   properties,
+  queueBookingMessageInTx,
   type RoomTexts,
   ratePlanDateOverrides,
   ratePlans,
@@ -416,7 +417,52 @@ async function evaluateCart(
 
   const weekdayRows = await tx.select().from(weekdayRules).where(inArray(weekdayRules.unitId, unitIds));
 
-  // Unexpired occupancy nights across the stay window (for direct availability check).
+  // Active linked units (a room with unit_links cannot safely be shuffled blindly without checking links).
+  const linkRows = await tx.select().from(unitLinks).where(eq(unitLinks.propertyId, input.propertyId));
+  const linkedUnitSet = new Set<number>();
+  for (const link of linkRows) {
+    linkedUnitSet.add(link.wholeUnitId);
+    linkedUnitSet.add(link.partUnitId);
+  }
+
+  // Active bookings that overlap a date range, for pooled room moves (3.4.27).
+  const itemsBetween = (from: string, to: string) =>
+    tx
+      .select({
+        id: reservationItems.id,
+        unitId: reservationItems.unitId,
+        unitTypeId: reservationItems.unitTypeId,
+        roomAssignedAt: reservationItems.roomAssignedAt,
+        roomLocked: reservationItems.roomLocked,
+        checkIn: reservationItems.checkIn,
+        checkOut: reservationItems.checkOut,
+        reservationStatus: reservations.status,
+        holdExpiresAt: reservations.holdExpiresAt,
+      })
+      .from(reservationItems)
+      .innerJoin(reservations, eq(reservations.id, reservationItems.reservationId))
+      .where(
+        and(
+          eq(reservations.propertyId, input.propertyId),
+          eq(reservationItems.status, 'active'),
+          lt(reservationItems.checkIn, to),
+          gt(reservationItems.checkOut, from),
+          or(
+            eq(reservations.status, 'confirmed'),
+            eq(reservations.status, 'checked_in'),
+            and(eq(reservations.status, 'hold'), gt(reservations.holdExpiresAt, input.now)),
+          ),
+        ),
+      );
+
+  // A booking that moves must fit in its new room for all of its own nights, also those outside
+  // the new stay. So first find the longest reach of the bookings in the way, then load that range.
+  const inTheWay = await itemsBetween(input.checkIn, input.checkOut);
+  const from = [input.checkIn, ...inTheWay.map((item) => item.checkIn)].sort()[0] as string;
+  const to = [input.checkOut, ...inTheWay.map((item) => item.checkOut)].sort().at(-1) as string;
+  const activeItemRows = await itemsBetween(from, to);
+
+  // Unexpired occupancy nights across the same range.
   const activeNightRows = await tx
     .select({
       unitId: unitNights.unitId,
@@ -429,45 +475,8 @@ async function evaluateCart(
     .where(
       and(
         inArray(unitNights.unitId, unitIds),
-        between(unitNights.nightDate, input.checkIn, addDays(input.checkOut, -1)),
+        between(unitNights.nightDate, from, addDays(to, -1)),
         or(ne(unitNights.kind, 'hold'), gt(unitNights.holdExpiresAt, input.now)),
-      ),
-    );
-
-  // Active linked units (a room with unit_links cannot safely be shuffled blindly without checking links).
-  const linkRows = await tx.select().from(unitLinks).where(eq(unitLinks.propertyId, input.propertyId));
-  const linkedUnitSet = new Set<number>();
-  for (const link of linkRows) {
-    linkedUnitSet.add(link.wholeUnitId);
-    linkedUnitSet.add(link.partUnitId);
-  }
-
-  // Active reservation items & blocks overlapping the stay window for pooled defragmentation (3.4.27).
-  const activeItemRows = await tx
-    .select({
-      id: reservationItems.id,
-      unitId: reservationItems.unitId,
-      unitTypeId: reservationItems.unitTypeId,
-      roomAssignedAt: reservationItems.roomAssignedAt,
-      roomLocked: reservationItems.roomLocked,
-      checkIn: reservationItems.checkIn,
-      checkOut: reservationItems.checkOut,
-      reservationStatus: reservations.status,
-      holdExpiresAt: reservations.holdExpiresAt,
-    })
-    .from(reservationItems)
-    .innerJoin(reservations, eq(reservations.id, reservationItems.reservationId))
-    .where(
-      and(
-        eq(reservations.propertyId, input.propertyId),
-        eq(reservationItems.status, 'active'),
-        lt(reservationItems.checkIn, input.checkOut),
-        gt(reservationItems.checkOut, input.checkIn),
-        or(
-          eq(reservations.status, 'confirmed'),
-          eq(reservations.status, 'checked_in'),
-          and(eq(reservations.status, 'hold'), gt(reservations.holdExpiresAt, input.now)),
-        ),
       ),
     );
 
@@ -979,10 +988,18 @@ export interface CreateBookingInput extends PublicQuoteRequest {
   ipAddress: string | null;
   keys?: Keys | undefined;
   linkSigningKey?: string | undefined;
+  /** For the booking link in the confirmation email. */
+  webUrl: string;
+  baseDomain: string;
 }
 
 export type CreateBookingOutcome =
-  | { status: number; body: Record<string, unknown> }
+  | {
+      status: number;
+      body: Record<string, unknown>;
+      /** Set only when this request confirmed a new booking, so a repeated request sends nothing again. */
+      confirmed?: { reservationId: number; reference: string; guestName: string; totalIdr: number };
+    }
   | {
       holdExists: {
         reference: string;
@@ -1165,7 +1182,8 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
     await releaseItemNights(tx, moveIds);
     for (const move of quoted.moves) {
       const info = metaById.get(move.reservationItemId);
-      if (!info) return { status: 409, body: { code: ERROR_CODES.roomTaken } };
+      // Throw, never return: a return would commit the freed nights of every moved booking.
+      if (!info) throw Object.assign(new Error('Room taken'), { code: 'RZV_ROOM_TAKEN' });
       await tx
         .update(reservationItems)
         .set({ unitId: move.toUnitId })
@@ -1191,7 +1209,7 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
         to: info.checkOut,
         use,
       });
-      if (clash) return { status: 409, body: { code: ERROR_CODES.roomTaken } };
+      if (clash) throw Object.assign(new Error('Room taken'), { code: 'RZV_ROOM_TAKEN' });
     }
   }
 
@@ -1475,5 +1493,28 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
       set: { responseStatus: 201, responseBody },
     });
 
-  return { status: 201, body: responseBody };
+  if (!isPayAtHotel) return { status: 201, body: responseBody };
+
+  // 3.5.17 and 3.4.22: a pay at hotel booking is confirmed now, so its confirmation is queued now.
+  const totalIdr = quoted.answer.total_idr;
+  await queueBookingMessageInTx(tx, {
+    code: 'M01',
+    sendKey: `M01:${reservationId}`,
+    accountId: input.accountId,
+    reservationId,
+    amountPaidIdr: 0,
+    receiptNumber: '-',
+    totalIdr,
+    balanceIdr: totalIdr,
+    encKeys: input.keys,
+    linkSigningKey: input.linkSigningKey,
+    webUrl: input.webUrl,
+    baseDomain: input.baseDomain,
+    now: input.now,
+  });
+  return {
+    status: 201,
+    body: responseBody,
+    confirmed: { reservationId, reference, guestName: input.fullName.trim(), totalIdr },
+  };
 }

@@ -341,13 +341,16 @@ export function paymentRoutes(
 
       const receiptLines = allFolioLines.filter((line) => line.lineType === 'payment' && Boolean(line.receiptNumber));
       // 4.2.7 (T-92): list each charge that staff added to the bill after the booking, with date and amount.
+      // A reversed line and its reversing line cancel out (a removed or moved charge), so the guest sees neither.
+      const reversedIds = new Set(allFolioLines.map((line) => line.reversesFolioLineId));
       const addedCharges = allFolioLines
         .filter(
           (line) =>
             line.createdBy !== null &&
             line.lineType !== 'payment' &&
             line.lineType !== 'refund' &&
-            !line.description.startsWith('Move '),
+            line.reversesFolioLineId === null &&
+            !reversedIds.has(line.id),
         )
         .map((line) => ({
           id: line.id,

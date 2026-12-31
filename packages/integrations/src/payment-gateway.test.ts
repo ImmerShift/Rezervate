@@ -79,4 +79,21 @@ describe('payment gateway adapters', () => {
 
     assert.equal(midtrans.verifyWebhook(keys, {}, { ...body, signature_key: 'bad' }, now).ok, false);
   });
+
+  test('3.5.22 Midtrans "pending" and "challenge" are not a result, only an accepted card is paid', () => {
+    const midtrans = createMidtransAdapter();
+    const keys = { server_key: 'SB-Mid-server-secret123', client_key: 'SB-Mid-client-123' };
+    const statusOf = (transaction_status: string, fraud_status: string) => {
+      const signature_key = createHash('sha512').update(`INV-1200100000.00${keys.server_key}`).digest('hex');
+      const body = { order_id: 'INV-1', status_code: '200', gross_amount: '100000.00', signature_key };
+      const out = midtrans.verifyWebhook(keys, {}, { ...body, transaction_status, fraud_status }, now);
+      return out.ok ? out.status : out.reason;
+    };
+    assert.equal(statusOf('pending', 'accept'), 'pending');
+    assert.equal(statusOf('capture', 'challenge'), 'pending');
+    assert.equal(statusOf('capture', 'accept'), 'paid');
+    assert.equal(statusOf('capture', 'deny'), 'failed');
+    assert.equal(statusOf('cancel', 'accept'), 'failed');
+    assert.equal(statusOf('expire', ''), 'expired');
+  });
 });

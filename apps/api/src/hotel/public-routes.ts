@@ -49,7 +49,7 @@ import { guestAuthRoutes } from './guest-auth-routes.ts';
 import { publicIotWebhookRoutes } from './iot-routes.ts';
 import { publicIssueRoutes } from './issue-routes.ts';
 import { publicMessageRoutes } from './message-routes.ts';
-import { issuePaymentLinkForBooking } from './payment-flow.ts';
+import { issuePaymentLinkForBooking, sendConfirmedNotifications } from './payment-flow.ts';
 import { paymentRoutes } from './payment-routes.ts';
 import { isPaymentTestMode } from './payment-settings-routes.ts';
 import { createPublicBooking, quotePublicCart } from './public-booking.ts';
@@ -738,6 +738,8 @@ export function publicRoutes(
           ipAddress: clientIp,
           keys,
           linkSigningKey,
+          webUrl,
+          baseDomain,
           now: now(),
         });
       });
@@ -770,6 +772,13 @@ export function publicRoutes(
         reference,
         hold_expires_at: holdExpiresAt.toISOString(),
       });
+    }
+
+    // 3.5.17: pay at hotel is confirmed at once. Email after the commit; a send failure keeps the booking.
+    if (outcome.confirmed) {
+      await sendConfirmedNotifications({ pool, send, sendWhatsApp, now }, accountId, outcome.confirmed, (err, msg) =>
+        request.log.error({ errorName: err.name }, msg),
+      ).catch((err: Error) => request.log.error({ errorName: err.name }, 'confirmation send failed'));
     }
 
     // 3.5.1, 3.5.2, 3.5.5 (T-37): after the hold transaction commits, ask the payment gateway for a link outside any DB transaction.

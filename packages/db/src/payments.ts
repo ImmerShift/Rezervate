@@ -143,7 +143,7 @@ export interface SettlePaymentInput {
   accountId: number;
   provider: string;
   invoiceNumber: string;
-  status: 'paid' | 'expired' | 'failed';
+  status: 'paid' | 'pending' | 'expired' | 'failed';
   paidAmountIdr: number;
   providerTxnId: string;
   sanitizedPayload: Record<string, unknown>;
@@ -188,6 +188,107 @@ export type SettlePaymentOutcome =
       customDomain?: string | null;
     };
 
+export interface BookingMessageInput {
+  code: 'M01' | 'M03';
+  /** Makes sure 1 event queues 1 message on each way (23.2.2). */
+  sendKey: string;
+  accountId: number;
+  reservationId: number;
+  amountPaidIdr: number;
+  /** "-" when no money was paid, for example pay at hotel. */
+  receiptNumber: string;
+  totalIdr: number;
+  balanceIdr: number;
+  encKeys?: Keys | undefined;
+  linkSigningKey?: string | undefined;
+  webUrl?: string | undefined;
+  baseDomain?: string | undefined;
+  now: Date;
+}
+
+/**
+ * Queues the booking confirmation (M01) or payment received (M03) message by email, and also by WhatsApp
+ * when the guest agreed. Call it in the transaction of the event (23.2.1). Returns the email message id.
+ */
+export async function queueBookingMessageInTx(tx: Transaction, input: BookingMessageInput): Promise<number | null> {
+  const [resv] = await tx.select().from(reservations).where(eq(reservations.id, input.reservationId));
+  if (!resv) return null;
+  const [business] = await tx
+    .select({ slug: accounts.slug, customDomain: accounts.customDomain, timezone: accounts.timezone })
+    .from(accounts);
+  const timeZone = business?.timezone ?? 'Asia/Makassar';
+  const [guest] = await tx
+    .select({
+      fullName: guests.fullName,
+      email: guests.email,
+      whatsappE164: guests.whatsappE164,
+      preferredLocale: guests.preferredLocale,
+    })
+    .from(guests)
+    .where(eq(guests.id, resv.guestId));
+  const [hotel] = await tx.select({ name: properties.name }).from(properties).where(eq(properties.id, resv.propertyId));
+  const [firstItem] = await tx
+    .select({ checkIn: reservationItems.checkIn, checkOut: reservationItems.checkOut })
+    .from(reservationItems)
+    .where(eq(reservationItems.reservationId, resv.id))
+    .orderBy(asc(reservationItems.id))
+    .limit(1);
+  const locale: 'en' | 'id' = guest?.preferredLocale === 'id' ? 'id' : 'en';
+
+  let bookingLink = '';
+  if (input.webUrl && input.baseDomain && business?.slug) {
+    const base = new URL('/', input.webUrl);
+    base.hostname = business.customDomain ?? `${business.slug}.${input.baseDomain}`;
+    let query = '';
+    if (input.encKeys) {
+      const signingKey = deriveLinkSigningKey(input.encKeys, input.linkSigningKey);
+      const { token } = createBookingLinkToken(signingKey, input.accountId, resv.reference, resv.linkVersion);
+      query = `?token=${encodeURIComponent(token)}`;
+    }
+    bookingLink = `${base.origin}/booking/result${query}`;
+  }
+
+  const message = {
+    accountId: input.accountId,
+    propertyId: resv.propertyId,
+    reservationId: resv.id,
+    guestId: resv.guestId,
+    templateCode: input.code,
+    recipientEmail: guest?.email ?? null,
+    recipientPhone: guest?.whatsappE164 ?? null,
+    locale,
+    fields: {
+      hotel_name: hotel?.name ?? 'Hotel',
+      guest_name: guest?.fullName ?? 'Guest',
+      booking_number: resv.reference,
+      arrival_date: firstItem?.checkIn ? formatMessageDate(firstItem.checkIn, locale, timeZone) : '',
+      departure_date: firstItem?.checkOut ? formatMessageDate(firstItem.checkOut, locale, timeZone) : '',
+      total_amount: formatMessageRupiah(input.totalIdr, locale),
+      amount_paid: formatMessageRupiah(input.amountPaidIdr, locale),
+      balance_due: formatMessageRupiah(input.balanceIdr, locale),
+      receipt_number: input.receiptNumber,
+      booking_link: bookingLink,
+    },
+    respectQuietHours: false,
+    now: input.now,
+  };
+
+  const email = await queueGuestMessageInTx(tx, { ...message, channel: 'email', sendKey: `${input.sendKey}:email` });
+
+  // 23.5.2 (T-400): WhatsApp only when the guest agreed for this booking.
+  if (guest?.whatsappE164) {
+    const [consent] = await tx
+      .select({ id: consents.id })
+      .from(consents)
+      .where(and(eq(consents.reservationId, resv.id), eq(consents.type, 'whatsapp')))
+      .limit(1);
+    if (consent) {
+      await queueGuestMessageInTx(tx, { ...message, channel: 'whatsapp', sendKey: `${input.sendKey}:whatsapp` });
+    }
+  }
+  return email.kind === 'queued' ? email.logId : null;
+}
+
 /**
  * Atomically settles a verified payment message or gateway status poll (3.5.10 to 3.5.17, 4.3.4, 4.3.15, 4.3.16, 7.6.2, 7.6.3).
  * Locks payment and reservation rows, checks amount, handles overpay/cancelled refunds, confirms nights, writes folio lines and queues M03.
@@ -222,7 +323,8 @@ export async function settleGatewayPaymentInTx(
   if (payment.status === 'paid') return { kind: 'already_paid' };
 
   if (input.status !== 'paid') {
-    if (payment.status === 'pending') {
+    // 3.5.22: a "pending" message keeps the payment open, so the status check still runs.
+    if (payment.status === 'pending' && input.status !== 'pending') {
       await tx
         .update(payments)
         .set({
@@ -284,10 +386,6 @@ export async function settleGatewayPaymentInTx(
     })
     .from(guests)
     .where(eq(guests.id, resv.guestId));
-  const [hotelRow] = await tx
-    .select({ name: properties.name })
-    .from(properties)
-    .where(eq(properties.id, resv.propertyId));
 
   const allSchedules = await tx
     .select()
@@ -550,87 +648,23 @@ export async function settleGatewayPaymentInTx(
     customDomain: business?.customDomain ?? null,
   };
 
-  // Helper to resolve guest booking URL and queue M01/M03 atomically inside the settlement transaction (23.2.1, 23.2.2, 4.3.4).
-  const queueSettlementMessages = async (code: 'M01' | 'M03') => {
-    const locale: 'en' | 'id' = guest?.preferredLocale === 'id' ? 'id' : 'en';
-    const [firstItem] = await tx
-      .select({ checkIn: reservationItems.checkIn, checkOut: reservationItems.checkOut })
-      .from(reservationItems)
-      .where(eq(reservationItems.reservationId, resv.id))
-      .orderBy(asc(reservationItems.id))
-      .limit(1);
-
-    let token: string | null = null;
-    if (input.encKeys) {
-      const signingKey = deriveLinkSigningKey(input.encKeys, input.linkSigningKey);
-      token = createBookingLinkToken(signingKey, input.accountId, resv.reference, resv.linkVersion).token;
-    }
-    let bookingLink = '';
-    if (input.webUrl && input.baseDomain && business?.slug) {
-      const base = new URL('/', input.webUrl);
-      base.hostname = business.customDomain ?? `${business.slug}.${input.baseDomain}`;
-      bookingLink = token
-        ? `${base.origin}/booking/result?token=${encodeURIComponent(token)}`
-        : `${base.origin}/booking/result`;
-    }
-
-    const fields: Record<string, string | undefined> = {
-      hotel_name: hotelRow?.name ?? 'Hotel',
-      guest_name: guest?.fullName ?? 'Guest',
-      booking_number: resv.reference,
-      arrival_date: firstItem?.checkIn ? formatMessageDate(firstItem.checkIn, locale, timeZone) : '',
-      departure_date: firstItem?.checkOut ? formatMessageDate(firstItem.checkOut, locale, timeZone) : '',
-      total_amount: formatMessageRupiah(baseInfo.totalIdr, locale),
-      amount_paid: formatMessageRupiah(input.paidAmountIdr, locale),
-      balance_due: formatMessageRupiah(balanceIdr, locale),
-      receipt_number: receiptNumber,
-      booking_link: bookingLink,
-    };
-
-    const keyPrefix = code === 'M01' ? `M01:${resv.id}` : `M03:${payment.id}`;
-    const emailRes = await queueGuestMessageInTx(tx, {
+  // Queues M01 or M03 in the settlement transaction (23.2.1, 23.2.2, 4.3.4).
+  const queueSettlementMessages = (code: 'M01' | 'M03') =>
+    queueBookingMessageInTx(tx, {
+      code,
+      sendKey: code === 'M01' ? `M01:${resv.id}` : `M03:${payment.id}`,
       accountId: input.accountId,
-      propertyId: resv.propertyId,
       reservationId: resv.id,
-      guestId: resv.guestId,
-      templateCode: code,
-      channel: 'email',
-      recipientEmail: guest?.email ?? null,
-      recipientPhone: guest?.whatsappE164 ?? null,
-      locale,
-      fields,
-      sendKey: `${keyPrefix}:email`,
-      respectQuietHours: false,
+      amountPaidIdr: input.paidAmountIdr,
+      receiptNumber,
+      totalIdr: baseInfo.totalIdr,
+      balanceIdr,
+      encKeys: input.encKeys,
+      linkSigningKey: input.linkSigningKey,
+      webUrl: input.webUrl,
+      baseDomain: input.baseDomain,
       now: input.now,
     });
-
-    // If the guest explicitly opted into WhatsApp booking messages (23.5.2), queue WhatsApp on the same transaction too (23.2.1, T-400).
-    if (guest?.whatsappE164) {
-      const [waConsent] = await tx
-        .select({ id: consents.id })
-        .from(consents)
-        .where(and(eq(consents.reservationId, resv.id), eq(consents.type, 'whatsapp')))
-        .limit(1);
-      if (waConsent) {
-        await queueGuestMessageInTx(tx, {
-          accountId: input.accountId,
-          propertyId: resv.propertyId,
-          reservationId: resv.id,
-          guestId: resv.guestId,
-          templateCode: code,
-          channel: 'whatsapp',
-          recipientEmail: guest.email ?? null,
-          recipientPhone: guest.whatsappE164,
-          locale,
-          fields,
-          sendKey: `${keyPrefix}:whatsapp`,
-          respectQuietHours: false,
-          now: input.now,
-        });
-      }
-    }
-    return emailRes.kind === 'queued' ? emailRes.logId : null;
-  };
 
   // Case A: normal payment before hold expires (3.5.13, 3.5.14, T-43).
   if (resv.status === 'hold') {

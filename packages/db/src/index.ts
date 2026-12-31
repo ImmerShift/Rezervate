@@ -77,6 +77,7 @@ export {
   logEmailMessageInTx,
   markBalanceReminderSentInTx,
   markPaymentReminderSentInTx,
+  queueBookingMessageInTx,
   releaseExpiredHoldsInTx,
   releaseUnpaidHoldInTx,
   type SettlePaymentInput,
