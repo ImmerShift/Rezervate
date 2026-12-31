@@ -26,6 +26,7 @@ import {
   guestAges,
   type NightInput,
   percentValue,
+  planRoomMove,
   type SearchOfferInput,
   type SearchPlanInput,
   type SearchUnitInput,
@@ -35,6 +36,7 @@ import {
 } from '@rezervate/domain';
 import type { Language } from '@rezervate/i18n';
 import { and, asc, between, eq, gt, gte, inArray, lte, ne, or } from 'drizzle-orm';
+import { loadRoomSpans } from './room-spans.ts';
 
 export interface PublicPhoto {
   id: number;
@@ -591,6 +593,8 @@ export async function runPublicSearch(
     voucherCode: input.voucherCode,
   });
 
+  if (input.takesBookings) await markRoomsFreedByMoves(tx, ctx.offers, input);
+
   const evaluated = evaluateSearch({
     today: ctx.today,
     checkIn: input.checkIn,
@@ -659,6 +663,46 @@ export async function runPublicSearch(
   return { answer };
 }
 
+/**
+ * A pooled type is not sold out when moving other bookings frees a room (3.4.27). This marks each room
+ * that the planner of booking can free, so the sale rules then decide which of them the guest can have.
+ * It also counts how many rooms of the type the guest can have at the same time.
+ */
+async function markRoomsFreedByMoves(
+  tx: Transaction,
+  offers: readonly SearchOfferInput[],
+  stay: { propertyId: number; checkIn: string; checkOut: string; now: Date },
+) {
+  const pooled = offers.filter((offer) => offer.offerId.startsWith('type:') && offer.units.length > 1);
+  if (!pooled.length || stay.checkOut <= stay.checkIn) return;
+  const unitIds = pooled.flatMap((offer) => offer.units.map((unit) => unit.id));
+  const spans = await loadRoomSpans(tx, { ...stay, unitIds });
+
+  for (const offer of pooled) {
+    const ids = offer.units.map((unit) => unit.id);
+    for (const unit of offer.units) {
+      if (planRoomMove([unit.id], spans, stay.checkIn, stay.checkOut, ids)) {
+        unit.freeByMove = { checkIn: stay.checkIn, checkOut: stay.checkOut };
+      }
+    }
+
+    // 1 by 1, as booking does, until no room is left.
+    const working = spans.map((span) => ({ ...span }));
+    let atOnce = 0;
+    for (let found = planRoomMove(ids, working, stay.checkIn, stay.checkOut); found; atOnce++) {
+      for (const move of found.moves) {
+        for (const span of working) {
+          if (span.reservationItemId === move.reservationItemId) span.unitId = move.toUnitId;
+        }
+      }
+      const { unitId } = found;
+      working.push({ reservationItemId: null, unitId, checkIn: stay.checkIn, checkOut: stay.checkOut, movable: false });
+      found = planRoomMove(ids, working, stay.checkIn, stay.checkOut);
+    }
+    offer.roomsAtOnce = atOnce;
+  }
+}
+
 /** Executes request A03 (GET /public/offers/:offer_id). Returns null when the offer is not found or offline. */
 export async function loadPublicOffer(
   tx: Transaction,
@@ -690,6 +734,12 @@ export async function loadPublicOffer(
   let unavailableReason: string | null = null;
 
   if (hasDates) {
+    await markRoomsFreedByMoves(tx, ctx.offers, {
+      propertyId: input.propertyId,
+      checkIn: input.checkIn as string,
+      checkOut: input.checkOut as string,
+      now: input.now,
+    });
     const evaluated = evaluateSearch({
       today: ctx.today,
       checkIn: input.checkIn as string,

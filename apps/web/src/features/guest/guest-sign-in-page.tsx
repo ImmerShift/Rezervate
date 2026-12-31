@@ -8,6 +8,7 @@ import { GuestHeaderControls } from './guest-controls.tsx';
 import type { GuestHotelData } from './load-hotel.ts';
 import { GuestPage } from './page-frame.tsx';
 import { useGuestSearch } from './use-guest-search.ts';
+import { useTurnstile } from './use-turnstile.ts';
 
 interface GuestBookingRow {
   reference: string;
@@ -26,7 +27,7 @@ interface Props {
 }
 
 export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
-  const { hotel, currencies, languages, limits } = data;
+  const { hotel, currencies, languages, limits, turnstile_site_key: turnstileSiteKey } = data;
   const { state, update } = useGuestSearch({
     initialLanguage,
     currencies,
@@ -44,6 +45,12 @@ export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 4.11.2: the request for a sign in code needs the spam check.
+  const {
+    ref: turnstileRef,
+    reset: resetTurnstile,
+    token: turnstileToken,
+  } = useTurnstile(turnstileSiteKey, step === 'email');
 
   const loadBookings = useCallback(async () => {
     const res = await fetch('/api/public/me/bookings', { cache: 'no-store' });
@@ -64,7 +71,7 @@ export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
 
   async function onSendCode(event: React.FormEvent) {
     event.preventDefault();
-    if (busy || !email.trim()) return;
+    if (busy || !email.trim() || !turnstileToken) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -72,7 +79,7 @@ export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
       const res = await fetch('/api/public/auth/code', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), turnstile_token: 'dev-turnstile-ok' }),
+        body: JSON.stringify({ email: email.trim(), turnstile_token: turnstileToken }),
       });
       const body = (await res.json().catch(() => null)) as { code?: string } | null;
       if (res.ok) {
@@ -80,11 +87,18 @@ export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
         setNotice(text.guestCodeSent);
         return;
       }
+      // 4.7.3: the address has a code already. Let the guest type it.
+      if (body?.code === 'CODE_WAIT') {
+        setStep('code');
+        setNotice(text.guestCodeWait);
+        return;
+      }
       setError(authErrorText(body?.code));
     } catch {
       setError(text.bookingLoadError);
     } finally {
       setBusy(false);
+      resetTurnstile();
     }
   }
 
@@ -155,12 +169,14 @@ export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
                   <TextField
                     label={text.email}
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
+                  {turnstileSiteKey && <div ref={turnstileRef} />}
                   <div>
-                    <Button type="submit" kind="main" busy={busy}>
+                    <Button type="submit" kind="main" busy={busy} disabled={!turnstileToken}>
                       {text.guestSendCode}
                     </Button>
                   </div>
@@ -170,6 +186,7 @@ export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
                   <TextField
                     label={text.guestCodeLabel}
                     inputMode="numeric"
+                    autoComplete="one-time-code"
                     maxLength={6}
                     required
                     value={code}

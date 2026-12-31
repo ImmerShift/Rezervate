@@ -1081,6 +1081,7 @@ export const id: Translation = {
     guestMyBookingsTitle: 'Reservasi Anda',
     guestNoBookings: 'Tidak ada reservasi untuk alamat email ini.',
     guestOpenBooking: 'Buka',
+    guestCodeWait: 'Kode baru belum bisa dikirim. Masukkan kode terakhir jika ada, atau coba lagi nanti.',
     guestCodeSent: 'Kami mengirim kode 6 angka ke email Anda.',
     guestAuthErrors: {
       CODE_WRONG: 'Kode ini tidak benar.',
@@ -1255,7 +1256,8 @@ export const id: Translation = {
     savingCharge: 'Menambahkan...',
     reverseButton: 'Balikkan',
     reverseTitle: 'Balikkan baris tagihan',
-    reverseHint: 'Menambahkan baris koreksi balik baru. Baris asli tetap tersimpan.',
+    reverseHint:
+      'Menambahkan baris koreksi balik. Biaya yang Anda tambahkan juga membatalkan pajak dan biaya layanannya.',
     reverseConfirm: 'Tambah baris koreksi',
     moveButton: 'Pindahkan',
     moveTitle: 'Pindahkan baris ke bagian lain',

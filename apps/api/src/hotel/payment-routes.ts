@@ -17,6 +17,7 @@ import {
   listActiveStaffEmailsInTx,
   matchesLinkSecret,
   type Pool,
+  paymentGatewayKeys,
   paymentSchedules,
   payments,
   properties,
@@ -341,17 +342,21 @@ export function paymentRoutes(
 
       const receiptLines = allFolioLines.filter((line) => line.lineType === 'payment' && Boolean(line.receiptNumber));
       // 4.2.7 (T-92): list each charge that staff added to the bill after the booking, with date and amount.
+      // A reversed line and its reversing line cancel out (a removed or moved charge), so the guest sees neither.
+      const reversedIds = new Set(allFolioLines.map((line) => line.reversesFolioLineId));
       const addedCharges = allFolioLines
         .filter(
           (line) =>
             line.createdBy !== null &&
             line.lineType !== 'payment' &&
             line.lineType !== 'refund' &&
-            !line.description.startsWith('Move '),
+            line.reversesFolioLineId === null &&
+            !reversedIds.has(line.id),
         )
         .map((line) => ({
           id: line.id,
-          date: line.businessDate,
+          // The day the charge was added. A move to a different part keeps it.
+          date: todayIn(timeZone, line.createdAt),
           description: line.description,
           category: line.category,
           amount_idr: line.amountIdr,
@@ -370,7 +375,14 @@ export function paymentRoutes(
         (p) => p.status === 'pending' && p.checkoutUrl && (!p.expiresAt || p.expiresAt > time),
       );
       const isBalanceStatus = status === 'confirmed' || status === 'checked_in';
+      // Without a payment gateway, for example pay at hotel only, a Pay button can only fail.
+      const [gateway] = await tx
+        .select({ id: paymentGatewayKeys.id })
+        .from(paymentGatewayKeys)
+        .innerJoin(accounts, eq(accounts.paymentProvider, paymentGatewayKeys.gatewayCode))
+        .limit(1);
       const canRetryPayment =
+        Boolean(gateway) &&
         Boolean(firstOpenPart) &&
         (status === 'hold' || isBalanceStatus) &&
         attemptsOnPart < MAX_PAYMENT_LINKS_PER_PART &&
@@ -454,7 +466,7 @@ export function paymentRoutes(
         next_part_due_date: firstOpenPart?.dueDate ?? null,
         all_open_amount_idr: allOpenAmountIdr,
         can_pay_balance: isBalanceStatus && openParts.length > 0 && canRetryPayment,
-        can_pay_all: isBalanceStatus && openParts.length >= 2,
+        can_pay_all: Boolean(gateway) && isBalanceStatus && openParts.length >= 2,
         payment_parts: schedules.map((s) => ({
           sequence: s.sequence,
           label: s.label,

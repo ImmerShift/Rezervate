@@ -210,6 +210,12 @@ export function bookingActionsRoutes(
       if (res.kind === 'state_not_allowed') {
         return { status: 409 as const, body: { code: ERROR_CODES.stateNotAllowed } };
       }
+      if (res.kind === 'over_paid') {
+        return {
+          status: 400 as const,
+          body: { code: ERROR_CODES.validationFailed, details: { fields: ['approved_amount_idr'] } },
+        };
+      }
       return {
         status: 200 as const,
         reservationId: res.reservationId,

@@ -627,4 +627,27 @@ describe('Build 10: messages by email, templates, consent and webhooks', () => {
       false,
     );
   });
+
+  test('23.2.2 2 senders at the same time send 1 message 1 time', async () => {
+    await app.sql(
+      `INSERT INTO message_logs (account_id, property_id, channel, recipient, locale, template_key, subject, body, status, next_attempt_at, reservation_id)
+       SELECT $1, $2, 'email', 'once@example.test', 'en', 'M06', 'Once only', 'Body', 'queued', $3, min(id)
+       FROM reservations WHERE account_id = $1`,
+      [app.a.accountId, hotel, clock],
+    );
+    const [row] = await app.sql("SELECT reservation_id FROM message_logs WHERE subject = 'Once only'");
+    const subjects: string[] = [];
+    const slow = async (message: Email) => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      subjects.push(message.subject);
+    };
+    const run = () =>
+      flushQueuedMessagesForReservation(
+        { pool: app.database.pool, send: slow, now: () => clock },
+        app.a.accountId,
+        Number(row.reservation_id),
+      );
+    await Promise.all([run(), run(), run()]);
+    assert.equal(subjects.filter((subject) => subject === 'Once only').length, 1);
+  });
 });

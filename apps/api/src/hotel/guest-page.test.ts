@@ -697,9 +697,30 @@ describe('Build 11 guest booking page and cancellation (4.1, 4.2, 4.5, 4.6, 4.11
     assert.equal(sendRes.statusCode, 200);
     const codeEmail = app.sent.find((m) => m.to === seeded.email);
     assert.ok(codeEmail);
-    const match = /\b(\d{6})\b/.exec(codeEmail.text);
-    assert.ok(match);
-    const validCode = match[1] as string;
+
+    // 4.7.3: the same address gets no second code for 60 seconds, also from a different network address.
+    const askAgain = (ip: string) =>
+      app.ask(
+        null,
+        'POST',
+        '/public/auth/code',
+        { email: seeded.email, turnstile_token: DEV_TURNSTILE_TOKEN },
+        'hotel-a',
+        { 'x-forwarded-for': ip },
+      );
+    const startedAt = clock;
+    assert.equal((await askAgain('10.10.0.92')).json().code, 'CODE_WAIT');
+    // After 60 seconds it works, up to 5 codes in 1 hour.
+    for (let i = 1; i <= 4; i++) {
+      clock = new Date(startedAt.getTime() + i * 61_000);
+      assert.equal((await askAgain(`10.10.1.${i}`)).statusCode, 200);
+    }
+    clock = new Date(startedAt.getTime() + 5 * 61_000);
+    assert.equal((await askAgain('10.10.1.5')).statusCode, 429);
+    const lastCode = /\b(\d{6})\b/.exec(app.sent.filter((m) => m.to === seeded.email).at(-1)?.text ?? '')?.[1];
+    assert.ok(lastCode);
+    assert.equal(app.sent.filter((m) => m.to === seeded.email).length, 5);
+    clock = startedAt;
 
     // Send 10 verify requests from IP 10.10.0.90 (all within rate limit), then 11th MUST get 429.
     for (let i = 0; i < 10; i++) {
@@ -729,7 +750,7 @@ describe('Build 11 guest booking page and cancellation (4.1, 4.2, 4.5, 4.6, 4.11
       null,
       'POST',
       '/public/auth/verify',
-      { email: seeded.email, code: validCode },
+      { email: seeded.email, code: lastCode },
       'hotel-a',
       { 'x-forwarded-for': '10.10.0.91' },
     );

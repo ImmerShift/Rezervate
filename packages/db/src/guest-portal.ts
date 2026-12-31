@@ -410,6 +410,18 @@ export async function processRefundInTx(
     return { kind: 'state_not_allowed' as const, propertyId: resv.propertyId };
   }
 
+  // 4.5.5: a refund is never more than the money the guest paid and did not get back yet.
+  // The booking row is locked above, so 2 approvals at the same time cannot both use the same money.
+  const money = await tx
+    .select({ lineType: folioLines.lineType, amountIdr: folioLines.amountIdr })
+    .from(folioLines)
+    .where(and(eq(folioLines.reservationId, resv.id), inArray(folioLines.lineType, ['payment', 'refund'])));
+  // A payment line is negative and a refund line is positive.
+  const notRefundedIdr = -money.reduce((sum, line) => sum + line.amountIdr, 0);
+  if (input.approvedAmountIdr > notRefundedIdr) {
+    return { kind: 'over_paid' as const, propertyId: resv.propertyId };
+  }
+
   const [business] = await tx.select({ timezone: accounts.timezone }).from(accounts);
   const timeZone = business?.timezone ?? 'Asia/Makassar';
   const businessDate = todayIn(timeZone, input.now);

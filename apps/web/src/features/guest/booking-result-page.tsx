@@ -696,7 +696,7 @@ export function GuestBookingResultPage({ data, initialLanguage, token, slug, ret
                         ? fill(text.resultBalanceDue, { date: formatLongDate(nextBalance.due_date, state.language) })
                         : text.resultBalance}
                     </dt>
-                    <dd className="font-semibold text-ink">{formatRupiah(booking.due_idr)}</dd>
+                    <dd className="whitespace-nowrap font-semibold text-ink">{formatRupiah(booking.due_idr)}</dd>
                   </div>
                 )}
               </dl>

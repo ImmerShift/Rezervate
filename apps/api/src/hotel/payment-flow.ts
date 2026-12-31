@@ -463,21 +463,49 @@ export async function sendSettlementNotifications(
   }
 
   if (outcome.kind === 'confirmed') {
-    // 3.5.17 & 23.2.1 (T-43, T-400): deliver atomically queued M01 (email + WhatsApp) and M17 to staff.
-    await flushQueuedMessagesForReservation(
-      { pool, send, sendWhatsApp, now },
-      accountId,
-      outcome.reservationId,
-      logError,
-    );
+    await sendConfirmedNotifications({ pool, send, sendWhatsApp, now }, accountId, outcome, logError);
+  }
+}
 
-    const receivers = staffRows.filter((u) => u.email && ['owner', 'manager', 'reservations'].includes(u.role));
-    for (const staff of receivers) {
-      await sendStaffEmail({ pool, send }, accountId, 'M17', {
-        to: staff.email as string,
-        subject: `New booking ${outcome.reference}`,
-        text: `${outcome.guestName} booked ${outcome.reference}. Total: ${formatRupiah(outcome.totalIdr)}, paid: ${formatRupiah(outcome.paidAmountIdr)} (Receipt ${outcome.receiptNumber ?? '-'}).`,
-      }).catch((err: Error) => logError(err, 'M17 email failed'));
-    }
+/** Sends the queued M01 to the guest and M17 to the staff for a booking that just became Confirmed (3.5.17). */
+export async function sendConfirmedNotifications(
+  {
+    pool,
+    send,
+    sendWhatsApp,
+    now = () => new Date(),
+  }: { pool: Pool; send: SendEmail; sendWhatsApp?: SendWhatsApp | undefined; now?: () => Date },
+  accountId: number,
+  booking: {
+    reservationId: number;
+    reference: string;
+    guestName: string;
+    totalIdr: number;
+    paidAmountIdr?: number;
+    receiptNumber?: string | null;
+  },
+  logError: (err: Error, msg: string) => void = () => {},
+): Promise<void> {
+  // M01 (email and WhatsApp) was queued in the transaction that confirmed the booking (23.2.1).
+  await flushQueuedMessagesForReservation(
+    { pool, send, sendWhatsApp, now },
+    accountId,
+    booking.reservationId,
+    logError,
+  );
+
+  const receivers = await withAccount(pool, accountId, (tx) =>
+    tx
+      .select({ email: users.email })
+      .from(users)
+      .where(and(eq(users.isActive, true), inArray(users.role, ['owner', 'manager', 'reservations']))),
+  );
+  for (const staff of receivers) {
+    if (!staff.email) continue;
+    await sendStaffEmail({ pool, send }, accountId, 'M17', {
+      to: staff.email,
+      subject: `New booking ${booking.reference}`,
+      text: `${booking.guestName} booked ${booking.reference}. Total: ${formatRupiah(booking.totalIdr)}, paid: ${formatRupiah(booking.paidAmountIdr ?? 0)} (Receipt ${booking.receiptNumber ?? '-'}).`,
+    }).catch((err: Error) => logError(err, 'M17 email failed'));
   }
 }

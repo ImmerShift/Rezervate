@@ -21,7 +21,7 @@ import {
 } from '@rezervate/db';
 import type { SendEmail, VerifyTurnstile } from '@rezervate/integrations';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import * as z from 'zod';
@@ -32,6 +32,9 @@ export const GUEST_COOKIE = 'rzv_guest';
 const CODE_LIFE_MS = 10 * 60 * 1000;
 const GUEST_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const CODE_MAX_WRONG = 5;
+const CODE_WAIT_MS = 60 * 1000;
+// Each new code gives 5 new tries, so 1 address gets 5 codes in 1 hour at most.
+const CODES_PER_HOUR = 5;
 const IP_CODE_SEND_LIMIT = 5;
 const IP_CODE_VERIFY_LIMIT = 10;
 const PER_PAGE = 25;
@@ -159,7 +162,24 @@ export function guestAuthRoutes(
 
     const code = String(randomInt(1_000_000)).padStart(6, '0');
     const time = now();
-    await withAccount(pool, accountId, async (tx) => {
+    const issued = await withAccount(pool, accountId, async (tx) => {
+      // 1 request at a time for each address, so 2 presses cannot both pass the limit.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${accountId}, hashtext(${parsed.data.email}))`);
+      // 4.7.3: the limit is for the email address, from any network address.
+      const recent = await tx
+        .select({ at: authTokens.createdAt })
+        .from(authTokens)
+        .where(
+          and(
+            eq(authTokens.guardScope, 'guest'),
+            eq(authTokens.purpose, 'email_verify'),
+            eq(authTokens.target, parsed.data.email),
+            gt(authTokens.createdAt, new Date(time.getTime() - 60 * 60 * 1000)),
+          ),
+        )
+        .orderBy(desc(authTokens.createdAt));
+      const last = recent[0]?.at;
+      if (recent.length >= CODES_PER_HOUR || (last && time.getTime() - last.getTime() < CODE_WAIT_MS)) return false;
       await tx
         .update(authTokens)
         .set({ consumedAt: time })
@@ -178,8 +198,11 @@ export function guestAuthRoutes(
         target: parsed.data.email,
         tokenHash: hashLinkSecret(code),
         expiresAt: new Date(time.getTime() + CODE_LIFE_MS),
+        createdAt: time,
       });
+      return true;
     });
+    if (!issued) return reply.code(429).send({ code: ERROR_CODES.codeWait });
 
     await sendStaffEmail({ pool, send }, accountId, 'M10', {
       to: parsed.data.email,
@@ -257,7 +280,7 @@ export function guestAuthRoutes(
           .select({ fullName: guests.fullName })
           .from(guests)
           .where(sql`lower(${guests.email}) = ${parsed.data.email}`)
-          .orderBy(desc(guests.id))
+          .orderBy(asc(guests.id))
           .limit(1);
         const fallbackName = parsed.data.email.split('@')[0] || 'Guest';
         const [created] = await tx

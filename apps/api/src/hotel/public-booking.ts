@@ -16,6 +16,7 @@ import {
   policies,
   promoCodes,
   properties,
+  queueBookingMessageInTx,
   type RoomTexts,
   ratePlanDateOverrides,
   ratePlans,
@@ -30,15 +31,12 @@ import {
   seasons,
   type Transaction,
   takeNights,
-  unitLinks,
-  unitNights,
   unitRatePlans,
   units,
   unitTypes,
   weekdayRules,
 } from '@rezervate/db';
 import {
-  addDays,
   allocateRoomDiscounts,
   BOOKING_MAX_ROOMS,
   type CalendarOverride,
@@ -68,13 +66,13 @@ import {
   stayTotal,
   type TaxRules,
   todayIn,
-  type UnitSpan,
   voucherValid,
   weekdayOf,
 } from '@rezervate/domain';
 import { type Language, STANDARD_TEXT_VERSION } from '@rezervate/i18n';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, asc, between, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, between, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { loadRoomSpans } from './room-spans.ts';
 import { latestTexts } from './text-routes.ts';
 
 const NO_CHANGE: Change = { type: 'none', value: 0 };
@@ -416,61 +414,6 @@ async function evaluateCart(
 
   const weekdayRows = await tx.select().from(weekdayRules).where(inArray(weekdayRules.unitId, unitIds));
 
-  // Unexpired occupancy nights across the stay window (for direct availability check).
-  const activeNightRows = await tx
-    .select({
-      unitId: unitNights.unitId,
-      date: unitNights.nightDate,
-      kind: unitNights.kind,
-      linkedUnitId: unitNights.linkedUnitId,
-      reservationItemId: unitNights.reservationItemId,
-    })
-    .from(unitNights)
-    .where(
-      and(
-        inArray(unitNights.unitId, unitIds),
-        between(unitNights.nightDate, input.checkIn, addDays(input.checkOut, -1)),
-        or(ne(unitNights.kind, 'hold'), gt(unitNights.holdExpiresAt, input.now)),
-      ),
-    );
-
-  // Active linked units (a room with unit_links cannot safely be shuffled blindly without checking links).
-  const linkRows = await tx.select().from(unitLinks).where(eq(unitLinks.propertyId, input.propertyId));
-  const linkedUnitSet = new Set<number>();
-  for (const link of linkRows) {
-    linkedUnitSet.add(link.wholeUnitId);
-    linkedUnitSet.add(link.partUnitId);
-  }
-
-  // Active reservation items & blocks overlapping the stay window for pooled defragmentation (3.4.27).
-  const activeItemRows = await tx
-    .select({
-      id: reservationItems.id,
-      unitId: reservationItems.unitId,
-      unitTypeId: reservationItems.unitTypeId,
-      roomAssignedAt: reservationItems.roomAssignedAt,
-      roomLocked: reservationItems.roomLocked,
-      checkIn: reservationItems.checkIn,
-      checkOut: reservationItems.checkOut,
-      reservationStatus: reservations.status,
-      holdExpiresAt: reservations.holdExpiresAt,
-    })
-    .from(reservationItems)
-    .innerJoin(reservations, eq(reservations.id, reservationItems.reservationId))
-    .where(
-      and(
-        eq(reservations.propertyId, input.propertyId),
-        eq(reservationItems.status, 'active'),
-        lt(reservationItems.checkIn, input.checkOut),
-        gt(reservationItems.checkOut, input.checkIn),
-        or(
-          eq(reservations.status, 'confirmed'),
-          eq(reservations.status, 'checked_in'),
-          and(eq(reservations.status, 'hold'), gt(reservations.holdExpiresAt, input.now)),
-        ),
-      ),
-    );
-
   // Lock promo_codes row when creating a hold so 2 guests cannot consume the last use concurrently (3.4.18, T-30).
   const normalizedCode = input.voucherCode?.trim().toUpperCase() || '';
   const voucherRow = normalizedCode
@@ -564,33 +507,14 @@ async function evaluateCart(
   );
   if (placement.fault) return { fault: placement.fault };
 
-  // Build mutable span list for availability + pooled defragmentation across all rooms in this cart.
-  const allSpans: UnitSpan[] = [];
-  const itemUnitMap = new Map<number, number>();
-  for (const item of activeItemRows) {
-    itemUnitMap.set(item.id, item.unitId);
-    allSpans.push({
-      reservationItemId: item.id,
-      unitId: item.unitId,
-      checkIn: item.checkIn,
-      checkOut: item.checkOut,
-      // Movable only if room is not fixed/locked by staff and unit has no linked-room constraints (3.4.27, IMP-3.6).
-      movable: item.roomAssignedAt === null && !item.roomLocked && !linkedUnitSet.has(item.unitId),
-    });
-  }
-  // Add non-item nights (blocks & linked shadow nights) as immovable 1-night spans.
-  for (const night of activeNightRows) {
-    if (night.reservationItemId !== null && night.linkedUnitId === null && itemUnitMap.has(night.reservationItemId)) {
-      continue;
-    }
-    allSpans.push({
-      reservationItemId: null,
-      unitId: night.unitId,
-      checkIn: night.date,
-      checkOut: addDays(night.date, 1),
-      movable: false,
-    });
-  }
+  // 1 span list for all rooms in this cart. A later room sees the rooms that an earlier one took.
+  const allSpans = await loadRoomSpans(tx, {
+    propertyId: input.propertyId,
+    unitIds,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+    now: input.now,
+  });
 
   const plannedMoves: RoomMove[] = [];
   const allocatedRooms: AllocatedRoom[] = [];
@@ -727,7 +651,13 @@ async function evaluateCart(
     // Choose a free unit (or defragment movable stays in the same pooled room type, 3.4.27).
     const eligibleIds = rulePassing.map((entry) => entry.unit.unitId);
     const allocation = req.isPooled
-      ? planRoomMove(eligibleIds, allSpans, input.checkIn, input.checkOut)
+      ? planRoomMove(
+          eligibleIds,
+          allSpans,
+          input.checkIn,
+          input.checkOut,
+          unitRows.filter((row) => row.unitTypeId === req.sampleUnit.unitTypeId).map((row) => row.unitId),
+        )
       : planRoomMove(
           eligibleIds,
           allSpans.map((span) => ({ ...span, movable: false })),
@@ -979,10 +909,18 @@ export interface CreateBookingInput extends PublicQuoteRequest {
   ipAddress: string | null;
   keys?: Keys | undefined;
   linkSigningKey?: string | undefined;
+  /** For the booking link in the confirmation email. */
+  webUrl: string;
+  baseDomain: string;
 }
 
 export type CreateBookingOutcome =
-  | { status: number; body: Record<string, unknown> }
+  | {
+      status: number;
+      body: Record<string, unknown>;
+      /** Set only when this request confirmed a new booking, so a repeated request sends nothing again. */
+      confirmed?: { reservationId: number; reference: string; guestName: string; totalIdr: number };
+    }
   | {
       holdExists: {
         reference: string;
@@ -1040,23 +978,29 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
 
   const normalizedEmail = input.email.trim().toLowerCase();
   const normalizedPhone = normalizePhone(input.phone) as string;
-  const [existingGuest] = await tx
+  const sameEmail = await tx
     .select()
     .from(guests)
     .where(and(sql`lower(${guests.email}) = ${normalizedEmail}`, isNull(guests.mergedIntoId)))
-    .orderBy(asc(guests.id))
-    .limit(1);
+    .orderBy(asc(guests.id));
+  // Anyone can type another person's email. So a record is used again only when the name and the number
+  // are the same too. A public booking never changes the name or number that an earlier booking shows.
+  const typedName = input.fullName.trim().toLowerCase();
+  const existingGuest = sameEmail.find(
+    (guest) => guest.fullName.toLowerCase() === typedName && guest.whatsappE164 === normalizedPhone,
+  );
 
   // 3.4.10: refuse do_not_book guests without reserving any room.
-  if (existingGuest?.status === 'do_not_book') {
+  if (sameEmail.some((guest) => guest.status === 'do_not_book')) {
     return { status: 403, body: { code: ERROR_CODES.bookingNotAllowed } };
   }
 
   // 3.4.11 & 3.4.12: check existing unexpired unpaid holds for this email.
-  if (existingGuest) {
+  if (sameEmail.length) {
     const activeHolds = await tx
       .select({
         id: reservations.id,
+        guestId: reservations.guestId,
         reference: reservations.reference,
         holdExpiresAt: reservations.holdExpiresAt,
         amountDueNowIdr: reservations.amountDueNowIdr,
@@ -1065,7 +1009,10 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
       .where(
         and(
           eq(reservations.propertyId, input.propertyId),
-          eq(reservations.guestId, existingGuest.id),
+          inArray(
+            reservations.guestId,
+            sameEmail.map((guest) => guest.id),
+          ),
           eq(reservations.status, 'hold'),
           eq(reservations.paymentStatus, 'unpaid'),
           gt(reservations.holdExpiresAt, input.now),
@@ -1108,7 +1055,7 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
               holdExpiresAt: hold.holdExpiresAt,
               amountDueNowIdr: hold.amountDueNowIdr,
               guestEmail: normalizedEmail,
-              guestName: existingGuest.fullName,
+              guestName: sameEmail.find((guest) => guest.id === hold.guestId)?.fullName ?? input.fullName.trim(),
               locale: input.locale,
             },
           };
@@ -1165,7 +1112,8 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
     await releaseItemNights(tx, moveIds);
     for (const move of quoted.moves) {
       const info = metaById.get(move.reservationItemId);
-      if (!info) return { status: 409, body: { code: ERROR_CODES.roomTaken } };
+      // Throw, never return: a return would commit the freed nights of every moved booking.
+      if (!info) throw Object.assign(new Error('Room taken'), { code: 'RZV_ROOM_TAKEN' });
       await tx
         .update(reservationItems)
         .set({ unitId: move.toUnitId })
@@ -1191,7 +1139,7 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
         to: info.checkOut,
         use,
       });
-      if (clash) return { status: 409, body: { code: ERROR_CODES.roomTaken } };
+      if (clash) throw Object.assign(new Error('Room taken'), { code: 'RZV_ROOM_TAKEN' });
     }
   }
 
@@ -1202,8 +1150,6 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
     await tx
       .update(guests)
       .set({
-        fullName: input.fullName.trim(),
-        whatsappE164: normalizedPhone,
         countryCode: input.countryCode?.trim().toUpperCase() || existingGuest.countryCode,
         preferredLocale: input.locale,
         marketingOptIn: existingGuest.marketingOptIn || input.marketingOptIn,
@@ -1475,5 +1421,28 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
       set: { responseStatus: 201, responseBody },
     });
 
-  return { status: 201, body: responseBody };
+  if (!isPayAtHotel) return { status: 201, body: responseBody };
+
+  // 3.5.17 and 3.4.22: a pay at hotel booking is confirmed now, so its confirmation is queued now.
+  const totalIdr = quoted.answer.total_idr;
+  await queueBookingMessageInTx(tx, {
+    code: 'M01',
+    sendKey: `M01:${reservationId}`,
+    accountId: input.accountId,
+    reservationId,
+    amountPaidIdr: 0,
+    receiptNumber: '-',
+    totalIdr,
+    balanceIdr: totalIdr,
+    encKeys: input.keys,
+    linkSigningKey: input.linkSigningKey,
+    webUrl: input.webUrl,
+    baseDomain: input.baseDomain,
+    now: input.now,
+  });
+  return {
+    status: 201,
+    body: responseBody,
+    confirmed: { reservationId, reference, guestName: input.fullName.trim(), totalIdr },
+  };
 }

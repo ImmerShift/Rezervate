@@ -57,6 +57,8 @@ export interface SearchUnitInput {
   overrides: ReadonlyMap<string, CalendarOverride>;
   weekdays: ReadonlyMap<number, Change & { arrivalAllowed: boolean }>;
   takenDates: ReadonlySet<string>;
+  /** The stay that this room can take when other bookings move to equal rooms (3.4.27). */
+  freeByMove?: { checkIn: string; checkOut: string };
   plans: readonly SearchPlanInput[];
 }
 
@@ -69,6 +71,8 @@ export interface SearchOfferInput {
   cleaningFeeIdr: number;
   defaultMinNights: number;
   units: readonly SearchUnitInput[];
+  /** How many of these rooms one search can have at the same time, after moves (3.4.27). */
+  roomsAtOnce?: number;
 }
 
 export interface SearchVoucherInput extends VoucherLimits {
@@ -197,7 +201,9 @@ function evaluateForDates(
     const bestByPlan = new Map<number, EvaluatedPlan>();
 
     for (const unit of offer.units) {
-      const roomFree = !stayNights.some((date) => unit.takenDates.has(date));
+      const roomFree =
+        !stayNights.some((date) => unit.takenDates.has(date)) ||
+        (unit.freeByMove?.checkIn === checkIn && unit.freeByMove.checkOut === checkOut);
       const arrivalWeekday = unit.weekdays.get(weekdayOf(checkIn));
       const arrivalSeason = coveringSeason(unit.seasons, checkIn);
 
@@ -327,7 +333,6 @@ function evaluateForDates(
         };
 
         passingUnits.add(unit.id);
-        passingUnitsAll.add(unit.id);
         const existing = bestByPlan.get(plan.id);
         if (!existing || candidate.totalIdr < existing.totalIdr) {
           bestByPlan.set(plan.id, candidate);
@@ -336,11 +341,13 @@ function evaluateForDates(
     }
 
     if (bestByPlan.size === 0) continue;
+    const atOnce = Math.min(passingUnits.size, offer.roomsAtOnce ?? passingUnits.size);
+    for (const id of [...passingUnits].slice(0, atOnce)) passingUnitsAll.add(id);
     const plans = [...bestByPlan.values()].sort((a, b) => a.totalIdr - b.totalIdr || a.ratePlanId - b.ratePlanId);
     const lead = plans[0] as EvaluatedPlan;
     evaluated.push({
       offerId: offer.offerId,
-      roomsLeft: Math.min(passingUnits.size, 4),
+      roomsLeft: Math.min(atOnce, 4),
       totalIdr: lead.totalIdr,
       perNightIdr: lead.perNightIdr,
       originalTotalIdr: lead.originalTotalIdr,

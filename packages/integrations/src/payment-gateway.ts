@@ -39,7 +39,8 @@ export type WebhookVerification =
       ok: true;
       invoiceNumber: string;
       paidAmountIdr: number;
-      status: 'paid' | 'expired' | 'failed';
+      /** "pending" means that the guest or the gateway has not finished. It changes nothing. */
+      status: 'paid' | 'pending' | 'expired' | 'failed';
       providerTxnId: string;
       sanitizedPayload: Record<string, unknown>;
     }
@@ -233,6 +234,18 @@ export function createXenditAdapter(fetchFn: typeof fetch = fetch): PaymentGatew
   };
 }
 
+/**
+ * A card payment ("capture") is paid only when the fraud check says "accept". "challenge" waits for a
+ * person, so it stays pending. https://docs.midtrans.com/docs/transaction-status-cycle
+ */
+function midtransStatus(txStatus: string, fraud: string): 'paid' | 'pending' | 'expired' | 'failed' {
+  if (fraud === 'deny') return 'failed';
+  if (txStatus === 'settlement' || (txStatus === 'capture' && fraud === 'accept')) return 'paid';
+  if (txStatus === 'expire') return 'expired';
+  if (txStatus === 'deny' || txStatus === 'cancel' || txStatus === 'failure') return 'failed';
+  return 'pending';
+}
+
 export function createMidtransAdapter(fetchFn: typeof fetch = fetch): PaymentGatewayAdapter {
   const snapBase = (env: PaymentEnvironment) =>
     env === 'production' ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com';
@@ -300,17 +313,16 @@ export function createMidtransAdapter(fetchFn: typeof fetch = fetch): PaymentGat
       const json = (await res.json()) as Record<string, unknown>;
       const txStatus = String(json.transaction_status ?? '').toLowerCase();
       const fraud = String(json.fraud_status ?? '').toLowerCase();
-      if (txStatus === 'settlement' || (txStatus === 'capture' && fraud !== 'deny')) {
+      const status = midtransStatus(txStatus, fraud);
+      if (status === 'paid') {
         return {
-          status: 'paid',
+          status,
           paidAmountIdr: Math.round(Number(json.gross_amount ?? 0)),
           providerTxnId: String(json.transaction_id ?? invoiceNumber),
           sanitizedPayload: stripCardData(json),
         };
       }
-      if (txStatus === 'expire') return { status: 'expired' };
-      if (txStatus === 'deny' || txStatus === 'cancel' || txStatus === 'failure') return { status: 'failed' };
-      return { status: 'pending' };
+      return { status };
     },
 
     verifyWebhook(keys, headers, body, now) {
@@ -328,12 +340,7 @@ export function createMidtransAdapter(fetchFn: typeof fetch = fetch): PaymentGat
       if (!Number.isFinite(amount) || amount < 0) return { ok: false, reason: 'bad_amount' };
       const txStatus = String(body.transaction_status ?? '').toLowerCase();
       const fraud = String(body.fraud_status ?? '').toLowerCase();
-      const status: 'paid' | 'expired' | 'failed' =
-        txStatus === 'settlement' || (txStatus === 'capture' && fraud !== 'deny')
-          ? 'paid'
-          : txStatus === 'expire'
-            ? 'expired'
-            : 'failed';
+      const status = midtransStatus(txStatus, fraud);
       return {
         ok: true,
         invoiceNumber: orderId,

@@ -225,6 +225,8 @@ export interface QueueGuestMessageInput {
   now: Date;
   encKeys?: Keys;
   stopLinkBaseUrl?: string;
+  /** For a WhatsApp copy of an email that is queued already: skip it, do not send a second email. */
+  noEmailFallback?: boolean | undefined;
 }
 
 export type QueueMessageOutcome =
@@ -282,7 +284,7 @@ export async function queueGuestMessageInTx(
       .limit(1);
     const waBlocked = !waTpl || !phoneAddr || guest?.whatsappBouncedAt !== null;
     if (waBlocked) {
-      if (!emailAddr) return { kind: 'skipped', reason: 'whatsapp_unavailable_no_email' };
+      if (!emailAddr || input.noEmailFallback) return { kind: 'skipped', reason: 'whatsapp_unavailable_no_email' };
       channel = 'email';
       fallbackNote = !waTpl
         ? 'WhatsApp template not approved; sent by email.'
@@ -392,7 +394,14 @@ export interface DueMessageItem {
   guestEmailBounced: boolean;
 }
 
-/** Lists queued or held messages whose next_attempt_at <= now (23.2.3, 23.2.4, 23.5.8, 23.13.1). */
+// Longer than 1 batch of 1,200 messages needs at 25 at a time with a 10 second limit each.
+const SEND_LEASE_MS = 10 * 60_000;
+
+/**
+ * Takes the queued or held messages that are due, so that 1 sender only gets each message (23.2.2, 23.2.3,
+ * 23.2.4, 23.5.8, 23.13.1). The API and the worker both send. A message that is taken gets a later
+ * next_attempt_at. If the sender stops before it records a result, the message is due again after that time.
+ */
 export async function listDueQueuedMessagesInTx(
   tx: Transaction,
   accountId: number,
@@ -400,6 +409,26 @@ export async function listDueQueuedMessagesInTx(
   limit = 500,
   reservationId?: number,
 ): Promise<DueMessageItem[]> {
+  const due = tx
+    .select({ id: messageLogs.id })
+    .from(messageLogs)
+    .where(
+      and(
+        inArray(messageLogs.status, ['queued', 'held']),
+        or(lte(messageLogs.nextAttemptAt, now), isNull(messageLogs.nextAttemptAt)),
+        reservationId !== undefined ? eq(messageLogs.reservationId, reservationId) : undefined,
+      ),
+    )
+    .orderBy(asc(messageLogs.nextAttemptAt), asc(messageLogs.id))
+    .limit(limit)
+    .for('update', { skipLocked: true });
+  const taken = await tx
+    .update(messageLogs)
+    .set({ nextAttemptAt: new Date(now.getTime() + SEND_LEASE_MS) })
+    .where(inArray(messageLogs.id, due))
+    .returning({ id: messageLogs.id });
+  if (!taken.length) return [];
+
   const rows = await tx
     .select({
       id: messageLogs.id,
@@ -424,14 +453,12 @@ export async function listDueQueuedMessagesInTx(
     .leftJoin(properties, eq(properties.id, messageLogs.propertyId))
     .leftJoin(guests, eq(guests.id, messageLogs.guestId))
     .where(
-      and(
-        inArray(messageLogs.status, ['queued', 'held']),
-        or(lte(messageLogs.nextAttemptAt, now), isNull(messageLogs.nextAttemptAt)),
-        reservationId !== undefined ? eq(messageLogs.reservationId, reservationId) : undefined,
+      inArray(
+        messageLogs.id,
+        taken.map((message) => message.id),
       ),
     )
-    .orderBy(asc(messageLogs.nextAttemptAt), asc(messageLogs.id))
-    .limit(limit);
+    .orderBy(asc(messageLogs.id));
 
   const [fallbackHotel] = await tx
     .select({ name: properties.name, email: properties.email })
