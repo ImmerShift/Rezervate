@@ -163,6 +163,7 @@ export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
                   <TextField
                     label={text.email}
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -179,6 +180,7 @@ export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
                   <TextField
                     label={text.guestCodeLabel}
                     inputMode="numeric"
+                    autoComplete="one-time-code"
                     maxLength={6}
                     required
                     value={code}

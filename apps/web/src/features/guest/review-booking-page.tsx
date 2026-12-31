@@ -587,7 +587,7 @@ export function GuestReviewBookingPage({ data, initialLanguage, params, slug }: 
                         <dt className="text-muted">
                           {fill(text.amountBalance, { date: formatLongDate(balancePart.due_date, state.language) })}
                         </dt>
-                        <dd className="font-semibold text-ink">
+                        <dd className="whitespace-nowrap font-semibold text-ink">
                           {formatRupiah(balancePart.amount_idr)}
                           {state.currency !== 'IDR' && (
                             <span className="ml-2 text-small font-normal text-muted">
