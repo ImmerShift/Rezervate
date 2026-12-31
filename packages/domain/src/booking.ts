@@ -327,12 +327,15 @@ const overlaps = (aIn: string, aOut: string, bIn: string, bOut: string) => aIn <
 /**
  * Finds a free unit for [checkIn, checkOut), moving unfixed bookings inside the same pooled room type
  * when fragmented stays block a contiguous slot (3.4.27, T-35). Never moves blocks or fixed rooms.
+ * `units` are the rooms that can be sold to this guest. `destinations` are all rooms of the type,
+ * because a booking that exists can also move to a room that is closed for new sales.
  */
 export function planRoomMove(
   units: readonly number[],
   spans: readonly UnitSpan[],
   checkIn: string,
   checkOut: string,
+  destinations: readonly number[] = units,
 ): { unitId: number; moves: RoomMove[] } | null {
   // Pass 1: prefer a unit that is already free with zero moves.
   for (const unitId of units) {
@@ -358,7 +361,7 @@ export function planRoomMove(
     let ok = true;
 
     for (const item of toMove) {
-      const dest = units.find(
+      const dest = destinations.find(
         (candidate) =>
           candidate !== targetUnit &&
           !working.some(

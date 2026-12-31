@@ -1081,6 +1081,7 @@ export const id: Translation = {
     guestMyBookingsTitle: 'Reservasi Anda',
     guestNoBookings: 'Tidak ada reservasi untuk alamat email ini.',
     guestOpenBooking: 'Buka',
+    guestCodeWait: 'Kode baru belum bisa dikirim. Masukkan kode terakhir jika ada, atau coba lagi nanti.',
     guestCodeSent: 'Kami mengirim kode 6 angka ke email Anda.',
     guestAuthErrors: {
       CODE_WRONG: 'Kode ini tidak benar.',

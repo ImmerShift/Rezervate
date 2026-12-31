@@ -579,8 +579,51 @@ export async function reverseBillLineInTx(
   };
 }
 
+/** The service charge and tax lines that were written together with a charge that staff added. */
+async function ownTaxLinesInTx(tx: Transaction, charge: typeof folioLines.$inferSelect) {
+  if (charge.lineType !== 'charge' || charge.createdBy === null) return [];
+  // The description of the charge can end with the quantity. Its tax lines carry the note only.
+  const notes = [charge.description, charge.description.replace(/ x \d+$/, '')];
+  const names = notes.flatMap((note) =>
+    [`Service charge (${note})`, `Tax (${note})`].map((name) => name.slice(0, 255)),
+  );
+  const same = await tx
+    .select()
+    .from(folioLines)
+    .where(
+      and(
+        eq(folioLines.reservationId, charge.reservationId),
+        eq(folioLines.folioWindow, charge.folioWindow),
+        eq(folioLines.createdBy, charge.createdBy),
+        eq(folioLines.createdAt, charge.createdAt),
+        inArray(folioLines.lineType, ['service_charge', 'tax']),
+        inArray(folioLines.description, names),
+      ),
+    )
+    .orderBy(asc(folioLines.id));
+  if (!same.length) return [];
+  // A line that was moved away or reversed already has a minus line. Only a line that still counts can move.
+  const used = await tx
+    .select({ id: folioLines.reversesFolioLineId })
+    .from(folioLines)
+    .where(
+      inArray(
+        folioLines.reversesFolioLineId,
+        same.map((line) => line.id),
+      ),
+    );
+  const live = same.filter((line) => !used.some((row) => row.id === line.id));
+  // Prefer the line written after the charge. A line that staff moved on its own before is older.
+  return ['service_charge', 'tax'].flatMap((type) => {
+    const ofType = live.filter((line) => line.lineType === type);
+    return ofType.find((line) => line.id > charge.id) ?? ofType[0] ?? [];
+  });
+}
+
 /**
  * Moves a bill line to a different part (A, B or C) by appending a minus line and a plus line (C15, 11.1.3).
+ * A charge that staff added takes its own service charge and tax with it. The charges of the booking
+ * share 1 service charge line and 1 tax line, so those lines stay where they are.
  */
 export async function moveBillLineInTx(
   tx: Transaction,
@@ -594,7 +637,7 @@ export async function moveBillLineInTx(
 ): Promise<
   | { kind: 'not_found' }
   | { kind: 'state_not_allowed'; propertyId: number }
-  | { kind: 'ok'; propertyId: number; reservationId: number; lineIds: [number, number] }
+  | { kind: 'ok'; propertyId: number; reservationId: number; lineIds: number[] }
 > {
   const [target] = await tx.select().from(folioLines).where(eq(folioLines.id, input.lineId)).limit(1);
   if (!target) return { kind: 'not_found' };
@@ -618,47 +661,45 @@ export async function moveBillLineInTx(
   const { timezone } = await readHotelTaxInTx(tx);
   const businessDate = todayIn(timezone, input.now);
 
-  const minusLineType =
-    target.lineType === 'payment' ? 'payment' : target.lineType === 'refund' ? 'refund' : 'adjustment';
-
+  const moving = [target, ...(await ownTaxLinesInTx(tx, target))];
   const inserted = await tx
     .insert(folioLines)
     .values([
-      {
+      ...moving.map((line) => ({
         accountId: input.accountId,
-        reservationId: target.reservationId,
-        folioWindow: target.folioWindow,
+        reservationId: line.reservationId,
+        folioWindow: line.folioWindow,
         businessDate,
-        ledgerType: target.ledgerType,
-        lineType: minusLineType,
-        category: target.category,
-        description: `Moved to part ${input.targetPart}: ${target.description}`.slice(0, 255),
-        amountIdr: -target.amountIdr,
-        method: target.method,
+        ledgerType: line.ledgerType,
+        lineType: line.lineType === 'payment' || line.lineType === 'refund' ? line.lineType : ('adjustment' as const),
+        category: line.category,
+        description: `Moved to part ${input.targetPart}: ${line.description}`.slice(0, 255),
+        amountIdr: -line.amountIdr,
+        method: line.method,
         createdBy: input.actorUserId,
         createdAt: input.now,
         // Marks the old line as used, so it cannot be moved or reversed a second time.
-        reversesFolioLineId: target.id,
-      },
-      {
+        reversesFolioLineId: line.id,
+      })),
+      ...moving.map((line) => ({
         accountId: input.accountId,
-        reservationId: target.reservationId,
+        reservationId: line.reservationId,
         folioWindow: input.targetPart,
         businessDate,
-        ledgerType: target.ledgerType,
-        lineType: target.lineType,
-        category: target.category,
-        description: target.description,
-        amountIdr: target.amountIdr,
-        method: target.method,
-        // Keeps who added the charge. The guest page uses this to list charges added after booking.
-        createdBy: target.createdBy,
-        createdAt: target.createdAt,
-      },
+        ledgerType: line.ledgerType,
+        lineType: line.lineType,
+        category: line.category,
+        description: line.description,
+        amountIdr: line.amountIdr,
+        method: line.method,
+        // Keeps who added the charge and when. The guest page and the next move use both.
+        createdBy: line.createdBy,
+        createdAt: line.createdAt,
+      })),
     ])
     .returning({ id: folioLines.id });
 
-  const lineIds: [number, number] = [inserted[0]?.id as number, inserted[1]?.id as number];
+  const lineIds = inserted.map((row) => row.id);
 
   await tx.insert(activityLogs).values({
     accountId: input.accountId,

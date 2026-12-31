@@ -84,6 +84,17 @@ describe('booking domain rules (3.3, 3.4)', () => {
       moves: [{ reservationItemId: 2, fromUnitId: 102, toUnitId: 101 }],
     });
 
+    // Room 102 can be sold to this guest. Room 103 cannot, but Sari's booking can still move there.
+    const threeRooms: UnitSpan[] = [
+      { reservationItemId: null, unitId: 101, checkIn: '2027-03-12', checkOut: '2027-03-16', movable: false },
+      { reservationItemId: 2, unitId: 102, checkIn: '2027-03-12', checkOut: '2027-03-13', movable: true },
+    ];
+    assert.equal(planRoomMove([102], threeRooms, '2027-03-12', '2027-03-16'), null);
+    assert.deepEqual(planRoomMove([102], threeRooms, '2027-03-12', '2027-03-16', [101, 102, 103]), {
+      unitId: 102,
+      moves: [{ reservationItemId: 2, fromUnitId: 102, toUnitId: 103 }],
+    });
+
     // If both are blocks or fixed rooms, no move is permitted.
     const bothFixed: UnitSpan[] = [
       { reservationItemId: null, unitId: 101, checkIn: '2027-03-12', checkOut: '2027-03-14', movable: false },

@@ -380,6 +380,26 @@ describe('public cart quote and room hold (A04, A05)', () => {
     assert.equal(hold3.statusCode, 409);
     assert.equal(hold3.json().code, 'TOO_MANY_HOLDS');
 
+    // Another person types Ana's email. The hold limit still counts, and Ana's record does not change.
+    const stranger = { full_name: 'Someone Else', phone: '+6281200000000' };
+    const hold4 = await book(makePayload({ ...stranger, check_in: '2027-03-20', check_out: '2027-03-22' }));
+    assert.equal(hold4.json().code, 'TOO_MANY_HOLDS');
+    await app.sql("UPDATE reservations SET status = 'cancelled' WHERE reference = $1", [hold2.json().reference]);
+    const other = await book(makePayload({ ...stranger, check_in: '2027-03-23', check_out: '2027-03-25' }));
+    assert.equal(other.statusCode, 201, other.body);
+    const names = await app.sql(
+      `SELECT r.reference, g.full_name, g.whatsapp_e164 FROM reservations r JOIN guests g ON g.id = r.guest_id
+        WHERE g.email = 'ana@example.test' ORDER BY r.reference`,
+    );
+    assert.deepEqual(
+      names.map((row) => [row.reference, row.full_name, row.whatsapp_e164]),
+      [
+        [created.reference, 'Ana Dewi', '+6281234567890'],
+        [hold2.json().reference, 'Ana Dewi', '+6281234567890'],
+        [other.json().reference, 'Someone Else', '+6281200000000'],
+      ],
+    );
+
     // T-25: do_not_book guest cannot reserve any room.
     await app.sql(
       "INSERT INTO guests (account_id, full_name, email, status) VALUES ($1, 'Blocked Guest', 'blocked@example.test', 'do_not_book')",
@@ -648,6 +668,18 @@ describe('public cart quote and room hold (A04, A05)', () => {
     assert.equal(benBefore.length, 4);
 
     // Ana wants 12-16. Ben cannot move to GV2, because Sari has 10-12 there. Tom can move to GV1.
+    // GV1 is closed for new sales on the 12th. Tom's booking can still move there.
+    await app.sql(
+      "INSERT INTO date_overrides (account_id, unit_id, night_date, stop_sell) VALUES ($1, $2, '2027-09-12', true)",
+      [app.a.accountId, gv1Id],
+    );
+    // Search must offer the type, though no garden room is free for all 4 nights before the move.
+    const query = 'check_in=2027-09-12&check_out=2027-09-16&adults=2';
+    const found = (await app.ask(null, 'GET', `/public/search?${query}`)).json();
+    const garden = found.offers.find((o: { offer_id: string }) => o.offer_id === `type:${gardenTypeId}`);
+    assert.equal(garden?.rooms_left, 1);
+    const page = (await app.ask(null, 'GET', `/public/offers/type:${gardenTypeId}?${query}`)).json();
+    assert.ok(page.plans.length > 0);
     const ana = await stay(`type:${gardenTypeId}`, '2027-09-12', '2027-09-16', 'Ana');
     assert.equal(ana.statusCode, 201, ana.body);
     assert.deepEqual(await nightsOf(ben.json().reference), benBefore);
@@ -655,5 +687,8 @@ describe('public cart quote and room hold (A04, A05)', () => {
       { unit_id: String(gv1Id), night: '2027-09-14' },
       { unit_id: String(gv1Id), night: '2027-09-15' },
     ]);
+    // Now both garden rooms are full for those nights, so search hides the type.
+    const full = (await app.ask(null, 'GET', `/public/search?${query}`)).json();
+    assert.ok(!full.offers.some((o: { offer_id: string }) => o.offer_id === `type:${gardenTypeId}`));
   });
 });

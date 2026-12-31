@@ -411,10 +411,13 @@ describe('Build 09: bill lines, receipts and balance payments', () => {
     const spaLine = partB.find((l: { category: string }) => l.category === 'spa');
     const moved = await app.ask('reservations', 'POST', `/admin/bill-lines/${spaLine.id}/move`, { part: 'C' });
     assert.equal(moved.statusCode, 201, moved.body);
-    assert.equal((moved.json().line_ids as number[]).length, 2);
+    // The charge, its service charge and its tax each get a minus line and a plus line.
+    assert.equal((moved.json().line_ids as number[]).length, 6);
     const afterMove = await app.ask('owner', 'GET', `/admin/bookings/${bk.reservationId}/bill`);
     assert.equal(afterMove.json().totals.all.balance_idr, totals.all.balance_idr);
-    assert.equal(afterMove.json().totals.C.charges_idr, spaLine.amount_idr);
+    // 10 percent service charge and 10 percent tax on top of the spa charge move too.
+    assert.equal(afterMove.json().totals.C.charges_idr, (spaLine.amount_idr * 121) / 100);
+    assert.equal(afterMove.json().totals.B.charges_idr, totals.B.charges_idr - afterMove.json().totals.C.charges_idr);
 
     // Cross-tenant protection: hotel-b cannot access hotel-a's bill.
     const crossTenant = await app.ask('owner', 'GET', `/admin/bookings/${bk.reservationId}/bill`, undefined, 'hotel-b');
@@ -748,6 +751,29 @@ describe('Build 09: bill lines, receipts and balance payments', () => {
     assert.equal(first.statusCode, 201, first.body);
     const second = await app.ask('owner', 'POST', `/admin/bill-lines/${lineId}/move`, { part: 'C' });
     assert.equal(second.statusCode, 409, second.body);
+    // The moved charge can go back, and its tax goes back with it.
+    const movedCharge = (first.json().line_ids as number[])[(first.json().line_ids as number[]).length / 2];
+    const back = await app.ask('owner', 'POST', `/admin/bill-lines/${movedCharge}/move`, { part: 'B' });
+    assert.equal(back.statusCode, 201, back.body);
+    assert.equal((back.json().line_ids as number[]).length, (first.json().line_ids as number[]).length);
+    const readBill = async () => (await app.ask('owner', 'GET', `/admin/bookings/${bk.reservationId}/bill`)).json();
+    assert.equal((await readBill()).totals.C.balance_idr, 0);
+
+    // Staff move only the tax away and back. The next move of the charge still takes the tax along.
+    const move = async (id: number | undefined, part: string) => {
+      const res = await app.ask('owner', 'POST', `/admin/bill-lines/${id}/move`, { part });
+      assert.equal(res.statusCode, 201, res.body);
+      return res.json().line_ids as number[];
+    };
+    const ids = back.json().line_ids as number[];
+    const chargeNow = ids[ids.length / 2];
+    const taxNow = ids.at(-1);
+    const taxAway = await move(taxNow, 'C');
+    await move(taxAway.at(-1), 'B');
+    await move(chargeNow, 'A');
+    const after = await readBill();
+    assert.equal(after.totals.B.balance_idr, 0);
+    assert.equal(after.totals.C.balance_idr, 0);
 
     const page = await app.ask(null, 'GET', `/public/bookings/${bk.token}`);
     const spa = (page.json().added_charges as { category: string; amount_idr: number; date: string }[]).filter(

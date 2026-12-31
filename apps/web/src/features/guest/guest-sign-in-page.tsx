@@ -87,6 +87,12 @@ export function GuestSignInPage({ data, initialLanguage, slug }: Props) {
         setNotice(text.guestCodeSent);
         return;
       }
+      // 4.7.3: the address has a code already. Let the guest type it.
+      if (body?.code === 'CODE_WAIT') {
+        setStep('code');
+        setNotice(text.guestCodeWait);
+        return;
+      }
       setError(authErrorText(body?.code));
     } catch {
       setError(text.bookingLoadError);

@@ -1088,6 +1088,7 @@ export const en = {
     guestMyBookingsTitle: 'Your bookings',
     guestNoBookings: 'No bookings found for this email address.',
     guestOpenBooking: 'Open',
+    guestCodeWait: 'We cannot send a new code yet. Type the last code if you have it, or try again later.',
     guestCodeSent: 'We sent a 6-digit code to your email.',
     guestAuthErrors: {
       CODE_WRONG: 'This code is not correct.',

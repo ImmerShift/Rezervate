@@ -31,15 +31,12 @@ import {
   seasons,
   type Transaction,
   takeNights,
-  unitLinks,
-  unitNights,
   unitRatePlans,
   units,
   unitTypes,
   weekdayRules,
 } from '@rezervate/db';
 import {
-  addDays,
   allocateRoomDiscounts,
   BOOKING_MAX_ROOMS,
   type CalendarOverride,
@@ -69,13 +66,13 @@ import {
   stayTotal,
   type TaxRules,
   todayIn,
-  type UnitSpan,
   voucherValid,
   weekdayOf,
 } from '@rezervate/domain';
 import { type Language, STANDARD_TEXT_VERSION } from '@rezervate/i18n';
 import { ERROR_CODES } from '@rezervate/shared';
-import { and, asc, between, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, between, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { loadRoomSpans } from './room-spans.ts';
 import { latestTexts } from './text-routes.ts';
 
 const NO_CHANGE: Change = { type: 'none', value: 0 };
@@ -417,69 +414,6 @@ async function evaluateCart(
 
   const weekdayRows = await tx.select().from(weekdayRules).where(inArray(weekdayRules.unitId, unitIds));
 
-  // Active linked units (a room with unit_links cannot safely be shuffled blindly without checking links).
-  const linkRows = await tx.select().from(unitLinks).where(eq(unitLinks.propertyId, input.propertyId));
-  const linkedUnitSet = new Set<number>();
-  for (const link of linkRows) {
-    linkedUnitSet.add(link.wholeUnitId);
-    linkedUnitSet.add(link.partUnitId);
-  }
-
-  // Active bookings that overlap a date range, for pooled room moves (3.4.27).
-  const itemsBetween = (from: string, to: string) =>
-    tx
-      .select({
-        id: reservationItems.id,
-        unitId: reservationItems.unitId,
-        unitTypeId: reservationItems.unitTypeId,
-        roomAssignedAt: reservationItems.roomAssignedAt,
-        roomLocked: reservationItems.roomLocked,
-        checkIn: reservationItems.checkIn,
-        checkOut: reservationItems.checkOut,
-        reservationStatus: reservations.status,
-        holdExpiresAt: reservations.holdExpiresAt,
-      })
-      .from(reservationItems)
-      .innerJoin(reservations, eq(reservations.id, reservationItems.reservationId))
-      .where(
-        and(
-          eq(reservations.propertyId, input.propertyId),
-          eq(reservationItems.status, 'active'),
-          lt(reservationItems.checkIn, to),
-          gt(reservationItems.checkOut, from),
-          or(
-            eq(reservations.status, 'confirmed'),
-            eq(reservations.status, 'checked_in'),
-            and(eq(reservations.status, 'hold'), gt(reservations.holdExpiresAt, input.now)),
-          ),
-        ),
-      );
-
-  // A booking that moves must fit in its new room for all of its own nights, also those outside
-  // the new stay. So first find the longest reach of the bookings in the way, then load that range.
-  const inTheWay = await itemsBetween(input.checkIn, input.checkOut);
-  const from = [input.checkIn, ...inTheWay.map((item) => item.checkIn)].sort()[0] as string;
-  const to = [input.checkOut, ...inTheWay.map((item) => item.checkOut)].sort().at(-1) as string;
-  const activeItemRows = await itemsBetween(from, to);
-
-  // Unexpired occupancy nights across the same range.
-  const activeNightRows = await tx
-    .select({
-      unitId: unitNights.unitId,
-      date: unitNights.nightDate,
-      kind: unitNights.kind,
-      linkedUnitId: unitNights.linkedUnitId,
-      reservationItemId: unitNights.reservationItemId,
-    })
-    .from(unitNights)
-    .where(
-      and(
-        inArray(unitNights.unitId, unitIds),
-        between(unitNights.nightDate, from, addDays(to, -1)),
-        or(ne(unitNights.kind, 'hold'), gt(unitNights.holdExpiresAt, input.now)),
-      ),
-    );
-
   // Lock promo_codes row when creating a hold so 2 guests cannot consume the last use concurrently (3.4.18, T-30).
   const normalizedCode = input.voucherCode?.trim().toUpperCase() || '';
   const voucherRow = normalizedCode
@@ -573,33 +507,14 @@ async function evaluateCart(
   );
   if (placement.fault) return { fault: placement.fault };
 
-  // Build mutable span list for availability + pooled defragmentation across all rooms in this cart.
-  const allSpans: UnitSpan[] = [];
-  const itemUnitMap = new Map<number, number>();
-  for (const item of activeItemRows) {
-    itemUnitMap.set(item.id, item.unitId);
-    allSpans.push({
-      reservationItemId: item.id,
-      unitId: item.unitId,
-      checkIn: item.checkIn,
-      checkOut: item.checkOut,
-      // Movable only if room is not fixed/locked by staff and unit has no linked-room constraints (3.4.27, IMP-3.6).
-      movable: item.roomAssignedAt === null && !item.roomLocked && !linkedUnitSet.has(item.unitId),
-    });
-  }
-  // Add non-item nights (blocks & linked shadow nights) as immovable 1-night spans.
-  for (const night of activeNightRows) {
-    if (night.reservationItemId !== null && night.linkedUnitId === null && itemUnitMap.has(night.reservationItemId)) {
-      continue;
-    }
-    allSpans.push({
-      reservationItemId: null,
-      unitId: night.unitId,
-      checkIn: night.date,
-      checkOut: addDays(night.date, 1),
-      movable: false,
-    });
-  }
+  // 1 span list for all rooms in this cart. A later room sees the rooms that an earlier one took.
+  const allSpans = await loadRoomSpans(tx, {
+    propertyId: input.propertyId,
+    unitIds,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+    now: input.now,
+  });
 
   const plannedMoves: RoomMove[] = [];
   const allocatedRooms: AllocatedRoom[] = [];
@@ -736,7 +651,13 @@ async function evaluateCart(
     // Choose a free unit (or defragment movable stays in the same pooled room type, 3.4.27).
     const eligibleIds = rulePassing.map((entry) => entry.unit.unitId);
     const allocation = req.isPooled
-      ? planRoomMove(eligibleIds, allSpans, input.checkIn, input.checkOut)
+      ? planRoomMove(
+          eligibleIds,
+          allSpans,
+          input.checkIn,
+          input.checkOut,
+          unitRows.filter((row) => row.unitTypeId === req.sampleUnit.unitTypeId).map((row) => row.unitId),
+        )
       : planRoomMove(
           eligibleIds,
           allSpans.map((span) => ({ ...span, movable: false })),
@@ -1057,23 +978,29 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
 
   const normalizedEmail = input.email.trim().toLowerCase();
   const normalizedPhone = normalizePhone(input.phone) as string;
-  const [existingGuest] = await tx
+  const sameEmail = await tx
     .select()
     .from(guests)
     .where(and(sql`lower(${guests.email}) = ${normalizedEmail}`, isNull(guests.mergedIntoId)))
-    .orderBy(asc(guests.id))
-    .limit(1);
+    .orderBy(asc(guests.id));
+  // Anyone can type another person's email. So a record is used again only when the name and the number
+  // are the same too. A public booking never changes the name or number that an earlier booking shows.
+  const typedName = input.fullName.trim().toLowerCase();
+  const existingGuest = sameEmail.find(
+    (guest) => guest.fullName.toLowerCase() === typedName && guest.whatsappE164 === normalizedPhone,
+  );
 
   // 3.4.10: refuse do_not_book guests without reserving any room.
-  if (existingGuest?.status === 'do_not_book') {
+  if (sameEmail.some((guest) => guest.status === 'do_not_book')) {
     return { status: 403, body: { code: ERROR_CODES.bookingNotAllowed } };
   }
 
   // 3.4.11 & 3.4.12: check existing unexpired unpaid holds for this email.
-  if (existingGuest) {
+  if (sameEmail.length) {
     const activeHolds = await tx
       .select({
         id: reservations.id,
+        guestId: reservations.guestId,
         reference: reservations.reference,
         holdExpiresAt: reservations.holdExpiresAt,
         amountDueNowIdr: reservations.amountDueNowIdr,
@@ -1082,7 +1009,10 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
       .where(
         and(
           eq(reservations.propertyId, input.propertyId),
-          eq(reservations.guestId, existingGuest.id),
+          inArray(
+            reservations.guestId,
+            sameEmail.map((guest) => guest.id),
+          ),
           eq(reservations.status, 'hold'),
           eq(reservations.paymentStatus, 'unpaid'),
           gt(reservations.holdExpiresAt, input.now),
@@ -1125,7 +1055,7 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
               holdExpiresAt: hold.holdExpiresAt,
               amountDueNowIdr: hold.amountDueNowIdr,
               guestEmail: normalizedEmail,
-              guestName: existingGuest.fullName,
+              guestName: sameEmail.find((guest) => guest.id === hold.guestId)?.fullName ?? input.fullName.trim(),
               locale: input.locale,
             },
           };
@@ -1220,8 +1150,6 @@ export async function createPublicBooking(tx: Transaction, input: CreateBookingI
     await tx
       .update(guests)
       .set({
-        fullName: input.fullName.trim(),
-        whatsappE164: normalizedPhone,
         countryCode: input.countryCode?.trim().toUpperCase() || existingGuest.countryCode,
         preferredLocale: input.locale,
         marketingOptIn: existingGuest.marketingOptIn || input.marketingOptIn,

@@ -7,6 +7,7 @@ export const ERROR_CODES = {
   // Staff sign in (section 26.10).
   loginFailed: 'LOGIN_FAILED',
   tooManyAttempts: 'TOO_MANY_ATTEMPTS',
+  codeWait: 'CODE_WAIT',
   unauthenticated: 'UNAUTHENTICATED',
   forbidden: 'FORBIDDEN',
   codeWrong: 'CODE_WRONG',
