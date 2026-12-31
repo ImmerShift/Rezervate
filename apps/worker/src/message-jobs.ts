@@ -132,8 +132,11 @@ export async function processMessageQueueJob(
   let sent = 0;
   let failed = 0;
   let retried = 0;
+  const started = Date.now();
   for (const accountId of accountIds) {
-    const res = await processAccountMessageQueue(pool, accountId, adapters, now, options);
+    // The time of this claim, not of the start of the job. A slow earlier business must not shorten the lease.
+    const time = new Date(now.getTime() + (Date.now() - started));
+    const res = await processAccountMessageQueue(pool, accountId, adapters, time, options);
     sent += res.sent;
     failed += res.failed;
     retried += res.retried;

@@ -354,7 +354,8 @@ export function paymentRoutes(
         )
         .map((line) => ({
           id: line.id,
-          date: line.businessDate,
+          // The day the charge was added. A move to a different part keeps it.
+          date: todayIn(timeZone, line.createdAt),
           description: line.description,
           category: line.category,
           amount_idr: line.amountIdr,

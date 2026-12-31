@@ -283,7 +283,12 @@ export async function queueBookingMessageInTx(tx: Transaction, input: BookingMes
       .where(and(eq(consents.reservationId, resv.id), eq(consents.type, 'whatsapp')))
       .limit(1);
     if (consent) {
-      await queueGuestMessageInTx(tx, { ...message, channel: 'whatsapp', sendKey: `${input.sendKey}:whatsapp` });
+      await queueGuestMessageInTx(tx, {
+        ...message,
+        channel: 'whatsapp',
+        sendKey: `${input.sendKey}:whatsapp`,
+        noEmailFallback: true,
+      });
     }
   }
   return email.kind === 'queued' ? email.logId : null;

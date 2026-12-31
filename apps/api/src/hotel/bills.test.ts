@@ -724,7 +724,8 @@ describe('Build 09: bill lines, receipts and balance payments', () => {
 
   test('11.1.5 4.2.7 a moved line cannot move again, and the guest sees 1 charge', async () => {
     // Earlier tests move the clock forward. Go back, so the staff sessions are valid.
-    clock = new Date('2027-02-01T10:00:00Z');
+    // 15:55 UTC is 23:55 in Bali, so the move below happens on the next hotel day.
+    clock = new Date('2027-02-01T15:55:00Z');
     const bk = await createConfirmedBooking({
       checkIn: '2027-07-05',
       checkOut: '2027-07-07',
@@ -741,18 +742,20 @@ describe('Build 09: bill lines, receipts and balance payments', () => {
     );
     assert.equal(added.statusCode, 201, added.body);
     const lineId = (added.json().line_ids as number[])[0];
+    const addedOn = '2027-02-01';
+    clock = new Date('2027-02-01T16:05:00Z');
     const first = await app.ask('owner', 'POST', `/admin/bill-lines/${lineId}/move`, { part: 'C' });
     assert.equal(first.statusCode, 201, first.body);
     const second = await app.ask('owner', 'POST', `/admin/bill-lines/${lineId}/move`, { part: 'C' });
     assert.equal(second.statusCode, 409, second.body);
 
     const page = await app.ask(null, 'GET', `/public/bookings/${bk.token}`);
-    const spa = (page.json().added_charges as { category: string; amount_idr: number }[]).filter(
+    const spa = (page.json().added_charges as { category: string; amount_idr: number; date: string }[]).filter(
       (line) => line.category === 'spa',
     );
     assert.deepEqual(
-      spa.map((line) => line.amount_idr),
-      [250_000],
+      spa.map((line) => [line.date, line.amount_idr]),
+      [[addedOn, 250_000]],
     );
   });
 
@@ -823,6 +826,7 @@ describe('Build 09: bill lines, receipts and balance payments', () => {
       email: 'payhotel@example.test',
       phone: '+6281234567890',
       accept_terms: true,
+      whatsapp_opt_in: true,
       expected_total_idr: priced.json().total_idr,
       turnstile_token: DEV_TURNSTILE_TOKEN,
     };

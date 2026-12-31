@@ -225,6 +225,8 @@ export interface QueueGuestMessageInput {
   now: Date;
   encKeys?: Keys;
   stopLinkBaseUrl?: string;
+  /** For a WhatsApp copy of an email that is queued already: skip it, do not send a second email. */
+  noEmailFallback?: boolean | undefined;
 }
 
 export type QueueMessageOutcome =
@@ -282,7 +284,7 @@ export async function queueGuestMessageInTx(
       .limit(1);
     const waBlocked = !waTpl || !phoneAddr || guest?.whatsappBouncedAt !== null;
     if (waBlocked) {
-      if (!emailAddr) return { kind: 'skipped', reason: 'whatsapp_unavailable_no_email' };
+      if (!emailAddr || input.noEmailFallback) return { kind: 'skipped', reason: 'whatsapp_unavailable_no_email' };
       channel = 'email';
       fallbackNote = !waTpl
         ? 'WhatsApp template not approved; sent by email.'

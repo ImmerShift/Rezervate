@@ -35,7 +35,13 @@ export async function ensureStayFolioLinesInTx(
   businessDate: string,
 ): Promise<void> {
   // 2 requests at the same time must not both write the stay lines, because a bill line cannot be deleted.
-  await tx.select({ id: reservations.id }).from(reservations).where(eq(reservations.id, resv.id)).for('update');
+  const [locked] = await tx
+    .select({ status: reservations.status })
+    .from(reservations)
+    .where(eq(reservations.id, resv.id))
+    .for('update');
+  // Cancelled while this request waited: write nothing.
+  if (locked?.status === 'cancelled' && resv.status !== 'cancelled') return;
   const existing = await tx
     .select({ id: folioLines.id })
     .from(folioLines)
@@ -647,7 +653,7 @@ export async function moveBillLineInTx(
         method: target.method,
         // Keeps who added the charge. The guest page uses this to list charges added after booking.
         createdBy: target.createdBy,
-        createdAt: input.now,
+        createdAt: target.createdAt,
       },
     ])
     .returning({ id: folioLines.id });
